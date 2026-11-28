@@ -2691,7 +2691,10 @@ fn a_run_scope_category_covers_the_sessions_in_it_rather_than_the_node() {
         .collect();
     assert_eq!(
         judged,
-        vec![fixture_run::WORKING_NODE_ID, fixture_run::SUPERVISED_NODE_ID],
+        vec![
+            fixture_run::WORKING_NODE_ID,
+            fixture_run::SUPERVISED_NODE_ID
+        ],
         "{spans:?}"
     );
     assert_eq!(
