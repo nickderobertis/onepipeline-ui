@@ -34,6 +34,7 @@ use serde_json::json;
 /// Every one of them is read back off the writer rather than chosen here — the
 /// session stem carries the writer's own clock and pid, and the project slug is
 /// its own sanitiser's answer.
+#[derive(Clone)]
 pub struct Recorded {
     /// Also the artifact id the event carries.
     pub history_id: String,
@@ -211,34 +212,118 @@ pub fn record_with_events(
     )
 }
 
-/// [`record_with_events`], for a judge call: run under `harness` (a composed
-/// identity, `codex:primary` or `claude-code:default`), under the history labels
-/// onejudge stamps on the call it makes, from a session named `name` in
-/// `project` — what a supervisor's or a verdict judge's invocation leaves.
-#[allow(clippy::too_many_arguments)] // each is one field of the record a judge call leaves, and a struct for them would be a second spelling of `Shape`
-pub fn record_judged(
-    dir: &Path,
-    project: &Path,
-    name: &str,
-    harness: &str,
-    labels: &[(&str, &str)],
-    prompt: &str,
-    events: &[serde_json::Value],
-    text: &str,
-) -> Recorded {
+/// One judge call onejudge makes, as the history record it leaves describes it.
+pub struct JudgeCall<'a> {
+    /// The directory the judge ran in, slugged into the store's project layer.
+    pub project: &'a Path,
+    /// The session's human-meaningful name.
+    pub name: &'a str,
+    /// The composed identity that ran it: `codex:primary`, `claude-code:alternate`.
+    pub harness: &'a str,
+    /// The history labels onejudge stamps on the call (`role`, `judge`, `session`,
+    /// `turn`, …), which the run's pointer line carries as well.
+    pub labels: &'a [(&'a str, &'a str)],
+    /// The run's pointer file, where the engine names the call there as it begins.
+    pub pointer_file: Option<&'a Path>,
+    pub prompt: &'a str,
+    /// What it streamed, in oneharness's own event shape.
+    pub events: &'a [serde_json::Value],
+}
+
+/// Record one judge call that finished on `text`: what a supervisor's or a
+/// verdict judge's invocation leaves.
+pub fn record_judged(dir: &Path, call: &JudgeCall<'_>, text: &str) -> Recorded {
+    let composed = composed_labels(call.labels);
+    let pointed = call.pointer_file.map(|pointer_file| Pointed {
+        pointer_file,
+        labels: &composed,
+    });
     record_session(
         dir,
-        name,
-        prompt,
+        call.name,
+        call.prompt,
         text,
         &Shape {
-            project: Some(project),
-            harness,
-            labels: Some(labels),
-            events,
+            project: Some(call.project),
+            harness: call.harness,
+            labels: Some(call.labels),
+            pointed: pointed.as_ref(),
+            events: call.events,
+            measured: true,
             ..Shape::default()
         },
     )
+}
+
+/// A judge call still running: begun, its events so far appended, and no
+/// closing record — what its history file holds while the judge works.
+pub struct Judging {
+    writer: HistoryWriter,
+    history_id: oneharness_core::domain::history::HistoryId,
+    harness: String,
+    /// Where it is being written, as [`Recorded`] names a finished one.
+    pub recorded: Recorded,
+}
+
+impl Judging {
+    /// Append one more event the judge streamed, as oneharness appends it.
+    pub fn append(&self, event: &serde_json::Value) {
+        self.writer
+            .append_event(
+                self.history_id,
+                &self.harness,
+                serde_json::from_value(event.clone()).expect("the event oneharness streams"),
+            )
+            .expect("append the event the judge streamed");
+    }
+}
+
+/// Begin one judge call and append `call.events`, leaving it running.
+pub fn begin_judging(dir: &Path, call: &JudgeCall<'_>) -> Judging {
+    fs::create_dir_all(call.project).expect("the project the judge ran in");
+    let labels = HistoryLabels::new(
+        call.labels
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect(),
+    )
+    .expect("the labels onejudge stamps");
+    let writer = HistoryWriter::open(dir, call.project, call.name, labels)
+        .expect("open the history store")
+        .with_pointer_file(call.pointer_file.map(Path::to_path_buf));
+    let identity: HarnessIdentity = call.harness.parse().expect("an identity");
+    let history_id = writer.begin_harness_run(&identity, call.prompt);
+    let path = writer.path().to_path_buf();
+    let judging = Judging {
+        history_id,
+        harness: call.harness.to_owned(),
+        recorded: Recorded {
+            history_id: history_id.to_string(),
+            dir: fs::canonicalize(dir).expect("the store the writer opened"),
+            project: named(path.parent().expect("the project directory")),
+            session: path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .expect("the session file's stem")
+                .to_owned(),
+            path,
+            in_flight: Some(history_id.to_string()),
+        },
+        writer,
+    };
+    for event in call.events {
+        judging.append(event);
+    }
+    judging
+}
+
+/// A label set in oneharness's `key=value,…` wire format.
+fn composed_labels(labels: &[(&str, &str)]) -> String {
+    labels
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The identity the harness minted for the call [`record_with_tool`] records.
@@ -303,6 +388,10 @@ struct Shape<'a> {
     harness: &'a str,
     /// The history labels it was recorded under, where not a pointed launch's.
     labels: Option<&'a [(&'a str, &'a str)]>,
+    /// Whether the run closed with its provider and tool time measured, as a
+    /// trace-capable harness (codex) closes every run and as every run whose
+    /// tool calls carry their own timing must.
+    measured: bool,
 }
 
 impl Default for Shape<'_> {
@@ -317,6 +406,7 @@ impl Default for Shape<'_> {
             events: &[],
             harness: "claude-code:alternate",
             labels: None,
+            measured: false,
         }
     }
 }
@@ -332,6 +422,7 @@ fn record_session(dir: &Path, name: &str, prompt: &str, text: &str, shape: &Shap
         events,
         harness,
         labels: stamped,
+        measured,
     } = *shape;
     // The directory the harness ran in. oneharness canonicalizes it and slugs
     // the result into the store's project layer, so it has to be a real one.
@@ -386,7 +477,7 @@ fn record_session(dir: &Path, name: &str, prompt: &str, text: &str, shape: &Shap
             )
             .expect("append the event the run streamed");
     }
-    let result = result(harness, prompt, text, model);
+    let result = result(harness, prompt, text, model, measured);
     writer
         .append_streamed(
             history_id,
@@ -446,7 +537,13 @@ fn named(path: &Path) -> String {
 /// store the reader silently makes nothing of. The refusal is spelled with that
 /// library's own `FailureKind`, so the token this store carries is the one the
 /// linked contract declares and not a copy of it.
-fn result(harness_id: &str, prompt: &str, text: &str, model: Model<'_>) -> RunResult {
+fn result(
+    harness_id: &str,
+    prompt: &str,
+    text: &str,
+    model: Model<'_>,
+    measured: bool,
+) -> RunResult {
     let (harness, variant) = harness_id
         .split_once(':')
         .expect("a composed identity names its variant");
@@ -496,6 +593,18 @@ fn result(harness_id: &str, prompt: &str, text: &str, model: Model<'_>) -> RunRe
         "stderr": "",
         "error": Option::<String>::None,
     });
+    if measured {
+        // The run's wall clock and its provider/tool split, as oneharness closes
+        // a traced run: the split never exceeds the run, which is 4.2 s.
+        result["telemetry"] = json!({
+            "source": "provider_measured",
+            "started_at": "2026-08-07T12:00:40.000Z",
+            "finished_at": "2026-08-07T12:00:44.200Z",
+            "model_ms": 3_000,
+            "tool_ms": 400,
+            "time_to_first_token_ms": 300,
+        });
+    }
     if refused {
         // Refused before the turn started: no exit code, no text, nothing
         // spent, and the classified kind beside the harness's own words for

@@ -393,7 +393,7 @@ pub const TELEMETRY_SCHEMA_VERSION: u32 = 31;
 /// whether the transcript holds that turn yet, with `gap: true` where the row at
 /// that position records a different turn. Additive: every field 17 served is
 /// served unchanged.
-pub const TIMELINE_SCHEMA_VERSION: u32 = 18;
+pub const TIMELINE_SCHEMA_VERSION: u32 = 19;
 
 /// The largest run-list page any request can ask for.
 ///

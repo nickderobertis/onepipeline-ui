@@ -381,8 +381,12 @@ export const TELEMETRY_SCHEMA_VERSION = 31;
  * every supervisor `turn-started`, `turn-message` and `turn-completed`, carries
  * its conversation `reference`, and every turn-level row and conversation span
  * gains `conversation_item`, the turn of that conversation it is and which part.
+ *
+ * `19` says how far each judge is in its work: a live node view carries
+ * `judge_activity`, how many bytes of each judge conversation's newest call the
+ * history record holds, so a reader re-reads the judge as it writes.
  */
-export const TIMELINE_SCHEMA_VERSION = 18;
+export const TIMELINE_SCHEMA_VERSION = 19;
 
 export const timingQualitySchema = z.enum(["complete", "partial", "legacy"]);
 export const linkageQualitySchema = z.enum(["native", "labelled", "inferred"]);
@@ -2034,6 +2038,12 @@ export const runTimelineSchema = openObject({
   spans: z.array(timelineSpanSchema),
   /** What this payload still holds back; absent from a complete document. */
   progress: progressSchema.optional(),
+  /**
+   * On a node view a subscription keeps live (schema 19): by judge conversation
+   * id, how many bytes its newest call's history record holds. It moves as the
+   * judge writes, while the journal records nothing.
+   */
+  judge_activity: z.record(z.string().min(1), counter).optional(),
 });
 
 /** One row of a page: a span's event, and the span it belongs to. */

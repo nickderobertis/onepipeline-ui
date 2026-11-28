@@ -94,7 +94,10 @@ import {
   transcriptEntries,
   transcriptRuns,
 } from "./timeline-model";
-import { useJudgeConversations } from "./useJudgeConversations";
+import {
+  judgeConversationId,
+  useJudgeConversations,
+} from "./useJudgeConversations";
 import { useTimelineHistory } from "./useTimelineHistory";
 
 /**
@@ -549,12 +552,18 @@ function NodeExecution({
               {
                 id: segment.card.id,
                 conversation: segment.card.conversation,
-                stamp: segment.card.judgeStamp,
+                // The journal's judge records, and how far the judge's history
+                // record has been written: the judge is read again as it works.
+                stamp: `${segment.card.judgeStamp}|${
+                  timeline.judge_activity?.[
+                    judgeConversationId(segment.card.conversation)
+                  ] ?? ""
+                }`,
               },
             ]
           : [],
       ),
-    [unjudged],
+    [unjudged, timeline.judge_activity],
   );
   const judges = useJudgeConversations(client, runId, judgeTargets);
   // What the event list reads: each dispatch a card of its turns, the judge's

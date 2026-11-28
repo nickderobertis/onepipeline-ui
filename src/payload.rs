@@ -5645,39 +5645,98 @@ fn judge_conclusion(
     })
 }
 
-/// One judge call of a dispatch still running: its own `oneharness-session`
-/// record, the only account of it a run holds before the report exists.
-struct LiveJudge<'a> {
-    event: &'a Envelope,
+/// One judge call of a dispatch still running, before it is served: which kind
+/// it is, the worker turn it rules on, where its oneharness history record is,
+/// and when it began.
+struct LiveJudge {
     kind: JudgeTurnKind,
     rules_on: Option<String>,
+    history: Option<(ArtifactId, Located)>,
+    at: String,
 }
 
-impl<'a> LiveJudge<'a> {
-    /// Every supervisor call the member has recorded so far, in record order
-    /// (the manager's ruling `a0` on live judge conversations). The kind is its
-    /// history record's `labels.role`, as on a settled dispatch; with no report
-    /// there is no `processes[]` op to fall back on, so a record that names none
-    /// is a supervisor's. A verdict call is left for the settled reading: no
-    /// verdict or conclusion turn is served until the member settles.
-    fn of(view: &Run<'a>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
+impl LiveJudge {
+    /// Every judge call the member has begun so far, in the order each began —
+    /// a supervisor's or the verdict judge's, finished or still running.
+    ///
+    /// Read first off the run's pointer file, whose line the engine writes as
+    /// each call **begins**, under the labels onejudge stamps on it
+    /// (`labels.role`, `labels.session`, `labels.turn`): it is the one record
+    /// naming a call while it runs, which is what lets a reader watch the judge
+    /// work as they watch the worker (the user's ruling on live judge
+    /// conversations). A run whose pointer file names none for the session is
+    /// read off its `oneharness-session` records instead, each a supervisor's
+    /// unless its closing record names the verdict call.
+    fn of(view: &Run<'_>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
+        let pointed = Self::pointed(view, transcript);
+        if !pointed.is_empty() {
+            return pointed;
+        }
         judge_sessions(view, transcript.session.as_str())
             .into_iter()
-            .filter_map(|event| {
-                let record = relayed_history(event)
+            .map(|event| {
+                let history = relayed_history(event)
                     .and_then(|id| ArtifactId::try_from(id).ok())
-                    .zip(relayed_location(event))
-                    .and_then(|(id, located)| located.closing_record(&id));
-                let kind =
-                    JudgeTurnKind::labelled(record.as_ref()).unwrap_or(JudgeTurnKind::Supervisor);
+                    .zip(relayed_location(event));
+                let kind = JudgeTurnKind::labelled(
+                    history
+                        .as_ref()
+                        .and_then(|(id, located)| located.closing_record(id))
+                        .as_ref(),
+                )
+                .unwrap_or(JudgeTurnKind::Supervisor);
                 let number = relayed_turn(event).unwrap_or_default();
-                (kind == JudgeTurnKind::Supervisor).then(|| Self {
-                    event,
+                Self {
                     kind,
                     rules_on: ruled_on(transcript, kind, number),
-                })
+                    history,
+                    at: event.ts.clone(),
+                }
             })
             .collect()
+    }
+
+    /// The judge calls the run's pointer file names for this session, in the
+    /// order they began.
+    fn pointed(view: &Run<'_>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
+        let Ok(agents) = onepipeline::verbs::agents(view.paths, AgentScope::Run) else {
+            return Vec::new();
+        };
+        let session = transcript.session.as_str();
+        let mut calls: Vec<Self> = agents
+            .sessions
+            .iter()
+            .filter_map(|pointed| {
+                let labels = pointed.labels.as_map();
+                // Only a call onejudge stamped: without `judge`, `role: judge`
+                // may label the simulated user rather than the verdict judge.
+                labels.get("judge")?;
+                if labels.get("session").map(String::as_str) != Some(session) {
+                    return None;
+                }
+                let kind = JudgeTurnKind::of_word(labels.get(graph::ROLE)?)?;
+                let number = labels
+                    .get(graph::TURN)
+                    .and_then(|turn| turn.parse::<u64>().ok())
+                    .unwrap_or_default();
+                let run = pointed.runs.last()?;
+                let id = ArtifactId::try_from(run.history_id.to_string().as_str()).ok()?;
+                let located = Located::of(
+                    Some(&pointed.history_dir),
+                    &pointed.history_project,
+                    &pointed.history_session,
+                    id.as_str(),
+                )?;
+                Some(Self {
+                    kind,
+                    rules_on: ruled_on(transcript, kind, number),
+                    history: Some((id, located)),
+                    at: run.started.to_string(),
+                })
+            })
+            .collect();
+        calls.sort_by(|left, right| left.at.cmp(&right.at));
+        calls
     }
 }
 
@@ -5697,21 +5756,20 @@ fn live_judge_conversation(
     events: &[&Envelope],
 ) -> Option<Value> {
     let live = LiveJudge::of(view, transcript);
-    let last = live.last()?.event;
+    let last_kind = live.last()?.kind;
+    let first_at = live.first()?.at.clone();
     let session = transcript.session.as_str();
     let id = judge_session(session);
     let first = events.first().copied();
     let mut harnesses: Vec<Value> = Vec::new();
+    let mut running = false;
     let turns: Vec<Value> = live
-        .iter()
+        .into_iter()
         .enumerate()
         .map(|(index, judged)| {
-            let served = relayed_history(judged.event)
-                .and_then(|history| ArtifactId::try_from(history).ok())
-                .zip(relayed_location(judged.event))
-                .and_then(|(history, located)| {
-                    harness_session(located, &history, &judged.event.ts)
-                });
+            let served = judged
+                .history
+                .and_then(|(history, located)| harness_session(located, &history, &judged.at));
             let mut turn = served
                 .and_then(|mut served| served["turns"].as_array_mut()?.pop())
                 .unwrap_or_else(|| {
@@ -5722,13 +5780,14 @@ fn live_judge_conversation(
                         "model": Value::Null,
                         "reasoning": Value::Null,
                         "status": "unknown",
-                        "timestamp": judged.event.ts,
+                        "timestamp": judged.at,
                         "tools": [],
                         "unknown": {},
                         "usage": {},
                         "user": "",
                     })
                 });
+            running |= turn["status"] == json!("running");
             if !harnesses.contains(&turn["harness"]) {
                 harnesses.push(turn["harness"].clone());
             }
@@ -5740,7 +5799,7 @@ fn live_judge_conversation(
     let started_at = turns
         .first()
         .and_then(|turn| turn["startedAt"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| live[0].event.ts.clone());
+        .unwrap_or(first_at);
     let mut attribution = Map::new();
     attribution.insert("runId".into(), json!(view.paths.run));
     if let Some(step) = first.and_then(|event| event.labels.step.clone()) {
@@ -5770,7 +5829,9 @@ fn live_judge_conversation(
             "name": node.unwrap_or_else(|| view.paths.run.clone()),
             "project": view.paths.run,
             "startedAt": started_at,
-            "state": last.kind.0,
+            // A call still writing its record is the judge at work; otherwise
+            // the last call's own kind of turn is what the judge last did.
+            "state": if running { "running" } else { last_kind.as_str() },
             "turns": turns,
         },
         "attribution": Value::Object(attribution),

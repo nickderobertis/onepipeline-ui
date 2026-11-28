@@ -1201,3 +1201,62 @@ fn stopping_the_server_leaves_no_process_it_started_alive() {
         );
     }
 }
+
+/// Serving one member's judge conversation reads that member's judge history
+/// and no other member's: a run of twenty settled, judged members, each judge
+/// call's record a file of its own, and the route builds the conversation it
+/// was asked for rather than every conversation the run holds to pick one.
+#[test]
+fn a_judge_conversation_opens_only_its_own_members_history() {
+    use crate::judge_conversation::{self, Call, Member, Naming};
+
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let members: Vec<Member> = (0..20)
+        .map(|n| Member {
+            stream: format!("node-scope-17960000000{n:02}-60{n:02}"),
+            worker_turns: 2,
+            calls: vec![
+                Call::supervisor(1, r#"{"completion":false,"message":"Go on."}"#),
+                Call::supervisor(2, r#"{"completion":true,"reason":"Done."}"#),
+                Call::codex_verdict(r#"{"value":true,"reason":"Met."}"#),
+            ],
+        })
+        .collect();
+    let mut written = Vec::new();
+    let serving = Traced::start(|root| {
+        let dir = judge_conversation::run_dir(root);
+        for member in &members {
+            written.push(judge_conversation::settle(
+                &dir,
+                &store,
+                member,
+                Naming::Report,
+            ));
+        }
+    });
+    let asked = 7;
+    let marker = serving.mark("marker-judge-conversation");
+    let served =
+        judge_conversation::conversation(serving.address, &members[asked].judge_conversation());
+    assert_eq!(
+        served["turns"].as_array().map(Vec::len),
+        Some(4),
+        "{served}"
+    );
+    let cost = serving.finish().since(&marker);
+    for (n, calls) in written.iter().enumerate() {
+        for (_, recorded) in calls {
+            let path = &recorded.as_ref().expect("written").path;
+            let opens = cost.under(path).opens;
+            if n == asked {
+                assert!(
+                    opens > 0,
+                    "the asked member's judge history was never read: {path:?}"
+                );
+            } else {
+                assert_eq!(opens, 0, "member {n}'s judge history was opened: {path:?}");
+            }
+        }
+    }
+}
