@@ -647,6 +647,16 @@ function NodeExecution({
     () => groupHolding(dispatches, selectedItemId),
     [dispatches, selectedItemId],
   );
+  // A group an address opened stays open once the address moves on, as one the
+  // reader opened does: closing the drawer must not hide the row they just read.
+  useEffect(() => {
+    if (selectedGroup === undefined) return;
+    setToggled((was) =>
+      was.get(selectedGroup) === true
+        ? was
+        : new Map(was).set(selectedGroup, true),
+    );
+  }, [selectedGroup]);
   const groupState = useMemo(
     (): GroupState => ({
       isOpen: (group: TurnGroup) =>

@@ -1,4 +1,10 @@
-import { ChevronRight, Gavel, Power, UserRound } from "lucide-react";
+import {
+  ChevronRight,
+  Gavel,
+  Power,
+  SquareArrowOutUpRight,
+  UserRound,
+} from "lucide-react";
 import { memo, useCallback, useMemo } from "react";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
@@ -56,6 +62,7 @@ export function DispatchCardView({
       </header>
       {card.groups.map((group) => (
         <TurnGroupView
+          dispatch={card.label}
           group={group}
           key={group.id}
           onOpen={onOpen}
@@ -80,6 +87,7 @@ function kindCounts(rows: readonly ListRow[]) {
 }
 
 function TurnGroupView({
+  dispatch,
   group,
   open,
   onToggle,
@@ -89,6 +97,8 @@ function TurnGroupView({
   selectedItemId,
   widened,
 }: {
+  /** The dispatch the turn is of, which each of its rows names. */
+  readonly dispatch: string;
   readonly group: TurnGroup;
   readonly open: boolean;
   readonly onToggle: (group: TurnGroup, open: boolean) => void;
@@ -114,48 +124,68 @@ function TurnGroupView({
       data-open={open}
       data-role={group.role}
     >
-      <button
-        aria-expanded={open}
-        className="turn-group-head"
-        onClick={() => onToggle(group, !open)}
-        type="button"
-      >
-        <ChevronRight
-          aria-hidden="true"
-          className="turn-group-chevron size-3"
-        />
-        <Icon aria-hidden="true" className="turn-group-role size-3" />
-        <span className="turn-group-title">{title}</span>
-        {group.word !== undefined && (
-          <span className="turn-group-word">· {group.word}</span>
-        )}
-        {!open && counts.length > 0 && (
-          <span className="turn-group-counts">
-            {counts.map(([kind, count]) => (
-              <span
-                className={`turn-group-count row-label-${kind}`}
-                data-kind={kind}
-                key={kind}
-              >
-                <RowLabelIcon kind={kind} />
-                {count}
-              </span>
-            ))}
+      <div className="turn-group-bar">
+        <button
+          aria-expanded={open}
+          className="turn-group-head"
+          onClick={() => onToggle(group, !open)}
+          type="button"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className="turn-group-chevron size-3"
+          />
+          <Icon aria-hidden="true" className="turn-group-role size-3" />
+          <span className="turn-group-title">{title}</span>
+          {group.word !== undefined && (
+            <span className="turn-group-word">· {group.word}</span>
+          )}
+          {!open && counts.length > 0 && (
+            <span className="turn-group-counts">
+              {counts.map(([kind, count]) => (
+                <span
+                  className={`turn-group-count row-label-${kind}`}
+                  data-kind={kind}
+                  key={kind}
+                >
+                  <RowLabelIcon kind={kind} />
+                  {count}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="turn-group-meta">
+            {group.startedAt !== undefined && (
+              <Timestamp at={group.startedAt} />
+            )}
+            {duration !== undefined &&
+              !Number.isNaN(duration) &&
+              ` · ${formatDuration(Math.max(0, duration))}`}
           </span>
+        </button>
+        {/* The turn itself, opened at its start: what a turn with no row of its
+            own — its history lost, or not written yet — is reached by. */}
+        {group.opener !== undefined && (
+          <button
+            aria-label={`Open ${title}`}
+            className="turn-group-open"
+            onClick={() => {
+              if (group.opener !== undefined) onOpen(group.opener);
+            }}
+            title={`Open ${title}`}
+            type="button"
+          >
+            <SquareArrowOutUpRight aria-hidden="true" className="size-3" />
+          </button>
         )}
-        <span className="turn-group-meta">
-          {group.startedAt !== undefined && <Timestamp at={group.startedAt} />}
-          {duration !== undefined &&
-            !Number.isNaN(duration) &&
-            ` · ${formatDuration(Math.max(0, duration))}`}
-        </span>
-      </button>
+      </div>
       {/* Every row is drawn, and only the shown ones are visible: a folded
           group's rows and those past the first few stay in the list, hidden, so
           the list still holds every record and opening a group draws nothing new. */}
       <div className="turn-group-rows" hidden={!open}>
         {group.rows.map((row, at) => (
           <GroupRow
+            dispatch={dispatch}
             hidden={!open || (!widened && at >= GROUP_ROW_LIMIT)}
             key={row.id}
             onOpen={onOpen}
@@ -188,12 +218,14 @@ function TurnGroupView({
  * on one line cut with an ellipsis.
  */
 const GroupRow = memo(function GroupRow({
+  dispatch,
   hidden,
   row,
   selected,
   register,
   onOpen,
 }: {
+  readonly dispatch: string;
   /** Drawn but not shown: in a folded group, or past the rows a group shows. */
   readonly hidden: boolean;
   readonly row: ListRow;
@@ -213,6 +245,7 @@ const GroupRow = memo(function GroupRow({
       aria-current={selected ? "true" : undefined}
       aria-label={row.title}
       className="transcript-item group-row"
+      data-dispatch-group={dispatch}
       data-kind={row.label}
       data-journal-seq={
         row.row.rowKind === "event" ? row.row.event.seq : undefined

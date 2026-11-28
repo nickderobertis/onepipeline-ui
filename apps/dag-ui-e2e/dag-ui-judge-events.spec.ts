@@ -106,7 +106,8 @@ async function openList(page: Page, query = ""): Promise<Locator> {
 const card = (list: Locator, n: number) =>
   list.getByRole("region", { name: `Dispatch ${n}` });
 const groups = (scope: Locator) => scope.locator("section.turn-group");
-const head = (group: Locator) => group.locator(":scope > .turn-group-head");
+const head = (group: Locator) =>
+  group.locator(":scope > .turn-group-bar > .turn-group-head");
 const rows = (group: Locator) =>
   group.locator("article.group-row:not([hidden])");
 

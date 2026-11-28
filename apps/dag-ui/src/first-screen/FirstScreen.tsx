@@ -722,23 +722,30 @@ function FirstCard({
             data-role={group.role}
             key={group.id}
           >
-            <Reserved className="turn-group-head">
-              <IconRoom size={12} />
-              <IconRoom size={12} />
-              <span className="turn-group-title">{title}</span>
-              {group.word !== undefined && (
-                <span className="turn-group-word">· {group.word}</span>
-              )}
-              {!open && <span className="turn-group-counts" />}
-              <span className="turn-group-meta">
-                {group.startedAt !== undefined && (
-                  <Timestamp at={group.startedAt} />
+            <div className="turn-group-bar">
+              <Reserved className="turn-group-head">
+                <IconRoom size={12} />
+                <IconRoom size={12} />
+                <span className="turn-group-title">{title}</span>
+                {group.word !== undefined && (
+                  <span className="turn-group-word">· {group.word}</span>
                 )}
-                {duration !== undefined &&
-                  !Number.isNaN(duration) &&
-                  ` · ${formatDuration(Math.max(0, duration))}`}
-              </span>
-            </Reserved>
+                {!open && <span className="turn-group-counts" />}
+                <span className="turn-group-meta">
+                  {group.startedAt !== undefined && (
+                    <Timestamp at={group.startedAt} />
+                  )}
+                  {duration !== undefined &&
+                    !Number.isNaN(duration) &&
+                    ` · ${formatDuration(Math.max(0, duration))}`}
+                </span>
+              </Reserved>
+              {group.opener !== undefined && (
+                <Reserved className="turn-group-open">
+                  <IconRoom size={12} />
+                </Reserved>
+              )}
+            </div>
             {open && (
               <div className="turn-group-rows">
                 {group.rows.slice(0, GROUP_ROW_LIMIT).map((row) => (

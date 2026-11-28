@@ -67,7 +67,7 @@ async function openWorkerTurn(page: Page, list: Locator, turn: number) {
   const group = list
     .getByRole("region", { name: "Dispatch 3" })
     .getByRole("region", { name: `Worker turn ${turn}` });
-  const head = group.locator(":scope > .turn-group-head");
+  const head = group.locator(":scope > .turn-group-bar > .turn-group-head");
   if ((await head.getAttribute("aria-expanded")) === "false")
     await head.click();
   // The turn's closing message: the record its answer is.

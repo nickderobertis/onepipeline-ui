@@ -153,7 +153,7 @@ export async function unfoldTurns(page: Page): Promise<void> {
   const list = page.getByRole("region", { name: "Node transcript" });
   // Re-asked each time round: opening one group changes which are folded.
   const folded = list.locator(
-    "section.turn-group > button.turn-group-head[aria-expanded='false']",
+    "section.turn-group > .turn-group-bar > button.turn-group-head[aria-expanded='false']",
   );
   while ((await folded.count()) > 0) await folded.first().click();
   const more = list.getByRole("button", { name: /^Show \d+ more$/ });
@@ -167,9 +167,27 @@ export async function revealRow(row: Locator): Promise<void> {
   const group = row.locator(
     "xpath=ancestor::section[contains(concat(' ', @class, ' '), ' turn-group ')][1]",
   );
-  const head = group.locator(":scope > button.turn-group-head");
+  const head = group.locator(
+    ":scope > .turn-group-bar > button.turn-group-head",
+  );
   if ((await head.getAttribute("aria-expanded")) === "false")
     await head.click();
   const more = group.getByRole("button", { name: /^Show \d+ more$/ });
   if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
+}
+
+/**
+ * [`unfoldTurns`], on a node view that draws dispatch cards at all: a node that
+ * dispatched nothing — or a view that is not a node's — has no turn to open.
+ */
+export async function unfoldTurnsIfAny(page: Page): Promise<void> {
+  const cards = page
+    .getByRole("region", { name: "Node transcript" })
+    .locator("section.dispatch-card");
+  try {
+    await cards.first().waitFor({ state: "attached", timeout: 5_000 });
+  } catch {
+    return;
+  }
+  await unfoldTurns(page);
 }

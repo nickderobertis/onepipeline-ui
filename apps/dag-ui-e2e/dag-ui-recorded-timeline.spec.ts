@@ -128,11 +128,14 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
         .first(),
     ).toBeAttached();
   }
-  for (const kind of ["graph-started", "member-started", "turn-started"]) {
+  for (const name of [
+    "Open graph-started",
+    "Open member-started",
+    // The drafter's turn, opened at its start from its header.
+    "Open Worker turn 1",
+  ]) {
     await expect(
-      drafter
-        .getByRole("button", { name: `Open ${kind}`, exact: true })
-        .first(),
+      drafter.getByRole("button", { name, exact: true }).first(),
     ).toBeAttached();
   }
   // Each turn of a card reads in recorded order.

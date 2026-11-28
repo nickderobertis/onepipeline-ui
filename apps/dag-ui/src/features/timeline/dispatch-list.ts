@@ -71,6 +71,12 @@ export interface TurnGroup {
   readonly endedAt?: string;
   /** The rows the reader's filter keeps, in order. */
   readonly rows: readonly ListRow[];
+  /**
+   * What opens the turn at its start, where the run recorded one: its
+   * `turn-started` record, or a served judge turn's prompt. A turn is reachable
+   * from its header whether or not it holds a row.
+   */
+  readonly opener?: string;
 }
 
 export interface DispatchCard {
@@ -359,6 +365,8 @@ export function conversationItemId(
 interface Gathering {
   startedAt?: string;
   endedAt?: string;
+  /** The turn's own `turn-started` record, which opens it at its prompt. */
+  opener?: string;
   readonly rows: TimelineRow[];
 }
 
@@ -456,8 +464,10 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
         fields.role === SUPERVISOR_ROLE
           ? gathering(card.rulings, turn)
           : gathering(card.workers, turn);
-      if (event.kind === "turn-started") held.startedAt ??= row.startedAt;
-      else {
+      if (event.kind === "turn-started") {
+        held.startedAt ??= row.startedAt;
+        held.opener ??= row.id;
+      } else {
         held.endedAt = row.startedAt;
         if (fields.role === SUPERVISOR_ROLE) card.supervisorEnds += 1;
       }
@@ -546,12 +556,28 @@ function journalRow(row: TimelineRow, result?: TimelineRow): ListRow {
   };
 }
 
-/**
- * A worker turn's rows: its calls folded with their results, its words beside —
- * every message record, the turn's closing `turn-message` among them.
- */
+/** A worker turn's rows: its calls folded with their results, its words beside. */
 function workerRows(rows: readonly TimelineRow[]): ListRow[] {
-  const kept = [...rows];
+  // The turn's closing words are relayed twice — as its last `message`
+  // activity and as its `turn-message` — and are one message to a reader: the
+  // activity's row stands for both, so an address naming either opens it.
+  const said = new Map<string, TimelineRow>();
+  for (const row of rows)
+    if (
+      row.rowKind === "event" &&
+      row.event.kind === "turn-activity" &&
+      row.event.fields?.kind === "message"
+    )
+      said.set(row.event.description ?? "", row);
+  const echoes = new Map<string, string[]>();
+  const kept = rows.filter((row) => {
+    if (row.rowKind !== "event" || row.event.kind !== "turn-message")
+      return true;
+    const activity = said.get(row.event.description ?? "");
+    if (activity === undefined) return true;
+    echoes.set(activity.id, [...(echoes.get(activity.id) ?? []), row.id]);
+    return false;
+  });
   const tools = kept.filter((row) => labelOf(row) === "tool");
   const folded = foldTools(tools, (row) => {
     const event = row.rowKind === "event" ? row.event : undefined;
@@ -576,7 +602,13 @@ function workerRows(rows: readonly TimelineRow[]): ListRow[] {
   );
   return kept
     .filter((row) => !results.has(row.id))
-    .map((row) => journalRow(row, answer.get(row.id)));
+    .map((row) => {
+      const listed = journalRow(row, answer.get(row.id));
+      const also = echoes.get(row.id);
+      return also === undefined
+        ? listed
+        : { ...listed, aliases: [...listed.aliases, ...also] };
+    });
 }
 
 /** One served judge turn's rows: its calls, reasoning and messages, then its ruling. */
@@ -708,6 +740,7 @@ function servedRulings(
         key: turn.id,
         role: kind,
         turn: number,
+        opener: conversationItemId(turn.id, "prompt"),
         ...(read.word === undefined ? {} : { word: read.word }),
         ...(turn.startedAt === undefined || turn.startedAt === null
           ? {}
@@ -762,6 +795,7 @@ function journalRulings(card: CardGathering) {
           key: `journal.${turn}`,
           role: "supervisor" as const,
           turn,
+          ...(held.opener === undefined ? {} : { opener: held.opener }),
           ...(ruling?.word === null || ruling === undefined
             ? {}
             : { word: ruling.word }),
@@ -824,6 +858,7 @@ function buildCard(
       key: `worker.${turn}`,
       role: "worker",
       turn,
+      ...(held.opener === undefined ? {} : { opener: held.opener }),
       ...(held.startedAt === undefined ? {} : { startedAt: held.startedAt }),
       ...(held.endedAt === undefined ? {} : { endedAt: held.endedAt }),
       rows: workerRows(held.rows),

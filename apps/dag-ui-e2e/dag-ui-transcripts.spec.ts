@@ -145,13 +145,12 @@ test("a member that died is read whole off its history file, and a gone file is 
   await expect(detail(page).getByText("Cut by the recorder")).toHaveCount(0);
 
   // Its second turn points at a file the store no longer holds: said, naming
-  // the file and why, on the row and in the conversation — never a blank.
+  // the file and why, in the conversation its header opens — never a blank.
   const gone = `${facts.sessions.removed?.session}.jsonl: missing-file`;
   await page.getByRole("button", { name: "Close detail" }).click();
   await page
     .getByRole("region", { name: "Node transcript" })
-    .getByRole("button", { name: "Open turn-started" })
-    .nth(1)
+    .getByRole("button", { name: "Open Worker turn 2", exact: true })
     .click();
   await expect(
     detail(page).getByRole("article", { name: /^Turn .*\.1 from / }),
@@ -223,7 +222,8 @@ test("a run recorded before references is read whole wherever a whole copy exist
     ["neither", false],
   ] as const) {
     await openNode(page, facts.legacyRun, node);
-    await openRow(page, "turn-started");
+    // A turn is opened at its start from its header.
+    await openRow(page, "Worker turn 1");
     const turn = detail(page).getByRole("article", { name: /^Turn / });
     await expect(turn).toBeVisible();
     if (whole) {
@@ -497,7 +497,7 @@ for (const [reading, node, settled] of [
     await openNode(page, facts.run, node);
     await page
       .getByRole("region", { name: "Node transcript" })
-      .getByRole("button", { name: "Open turn-started" })
+      .getByRole("button", { name: "Open Worker turn 1", exact: true })
       .first()
       .click();
     const turn = detail(page).getByRole("article", {

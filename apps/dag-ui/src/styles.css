@@ -1037,6 +1037,32 @@ p {
 .turn-group {
   border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
+.turn-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.turn-group-bar > .turn-group-head {
+  flex: 1 1 auto;
+}
+.turn-group-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.turn-group-open:hover,
+.turn-group-open:focus-visible {
+  background: color-mix(in oklab, var(--accent) 50%, transparent);
+  color: var(--foreground);
+}
 .turn-group-head {
   display: flex;
   min-width: 0;
