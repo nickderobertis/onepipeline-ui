@@ -1242,7 +1242,11 @@ export const conversationAgentEventSchema = openObject({
   text: z.string(),
 });
 /** What a judge turn is: the supervisor's ruling, the verdict, or the conclusion. */
-export const judgeTurnKindSchema = z.enum(["supervisor", "verdict", "conclusion"]);
+export const judgeTurnKindSchema = z.enum([
+  "supervisor",
+  "verdict",
+  "conclusion",
+]);
 /** A turn of one conversation, by its conversation's id and its `turns[].id`. */
 export const conversationTurnRefSchema = openObject({
   conversation: z.string().min(1),
