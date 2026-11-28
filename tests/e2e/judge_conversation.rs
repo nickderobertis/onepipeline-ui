@@ -180,6 +180,10 @@ pub enum Naming {
     Report,
     /// Neither: the member's `oneharness-session` records are the join.
     Journal,
+    /// No judge session row at all, each call named only by its attribution
+    /// row's `history_file` and the history id of the candidate that ran it —
+    /// what this host's onejudge writes for a judge that kept no native session.
+    AttributionOnly,
 }
 
 /// The session names each call's history record is written under, by role.
@@ -344,7 +348,7 @@ fn report(member: &Member, recorded: &[(Call, Option<Recorded>)], naming: Naming
         vec![json!({"role": "agent", "op": "respond", "program": "claude", "pid": 1})];
     for (place, (call, written)) in recorded.iter().enumerate() {
         let index = u32::try_from(place).expect("a few calls") + 1;
-        let history = written.as_ref().filter(|_| naming == Naming::Report);
+        let history = written.as_ref().filter(|_| naming != Naming::Journal);
         let mut row = json!({"session_id": format!("judge-{place}"), "role": "judge",
             "turn_index": if call.role == "supervisor" { call.turn } else { index },
             "started_at": AT, "finished_at": AT});
@@ -363,7 +367,9 @@ fn report(member: &Member, recorded: &[(Call, Option<Recorded>)], naming: Naming
             attributed["history_file"] = json!(history.path);
         }
         attributed["candidates"] = json!([candidate]);
-        sessions.push(row);
+        if naming != Naming::AttributionOnly {
+            sessions.push(row);
+        }
         attribution.push(attributed);
         processes.push(json!({"role": "judge",
             "op": if call.role == "supervisor" { "supervisor" } else { "judge" },
@@ -906,4 +912,41 @@ fn a_judge_still_running_is_served_as_far_as_its_record_is_written() {
         again[1]
     );
     assert_eq!(again[1]["status"], json!("running"));
+}
+
+/// A report that names no judge session row, only each judge call's attribution
+/// row with the history file and id of the candidate that ran it, is served the
+/// same judge conversation, its turns' times their history records' own.
+#[test]
+fn a_report_attributing_its_judge_calls_alone_is_served_from_their_history() {
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let member = Member {
+        stream: "node-scope-1795000000008-5008".to_owned(),
+        worker_turns: 1,
+        calls: vec![Call::supervisor(1, DONE), Call::claude_verdict(MARKDOWN)],
+    };
+    let serving = Serving::start(|root| {
+        settle(&run_dir(root), &store, &member, Naming::AttributionOnly);
+    });
+    let workers = worker_turn_ids(&serving, &member);
+    let served = turns(&conversation(serving.address, &member.judge_conversation()));
+    assert_eq!(
+        served.len(),
+        3,
+        "the ruling, the verdict and the conclusion: {served:?}"
+    );
+    assert_read_from(&served[0], &member.calls[0]);
+    assert_read_from(&served[1], &member.calls[1]);
+    assert_eq!(served[0]["judge"]["kind"], json!("supervisor"));
+    assert_eq!(served[1]["judge"]["kind"], json!("verdict"));
+    for turn in &served {
+        assert_eq!(
+            turn["judge"]["rules_on"]["turn"],
+            json!(workers[0]),
+            "{turn}"
+        );
+    }
+    assert_eq!(served[0]["startedAt"], json!("2026-08-07T12:00:40.000Z"));
+    assert_eq!(served[0]["timestamp"], json!("2026-08-07T12:00:44.200Z"));
 }

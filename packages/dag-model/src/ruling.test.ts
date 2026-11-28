@@ -28,6 +28,14 @@ describe("readRuling", () => {
     });
   });
 
+  it("reads the ruling a judge's remarks close on", () => {
+    expect(
+      readRuling(
+        'I\'ll verify the diff first.\n{"completion":true,"reason":"Verified."}',
+      ),
+    ).toEqual({ sentence: "Done: Verified.", word: "done" });
+  });
+
   it("reads JSON a judge fenced as a code block", () => {
     expect(
       readRuling('```json\n{"value":true,"reason":"Fenced."}\n```'),

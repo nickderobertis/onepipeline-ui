@@ -379,12 +379,14 @@ fn unstamped(mut payload: Value) -> Value {
 }
 
 /// What a subscription's payload and a route's complete document have in common:
-/// the subscription's `progress`, `telemetry.as_of` and each span's windowed
-/// list are its own, and a span's list is held to the complete one by page.
+/// the subscription's `progress`, a node view's `judge_activity` (timeline schema
+/// 19), `telemetry.as_of` and each span's windowed list are its own, and a span's
+/// list is held to the complete one by page.
 fn comparable(payload: &Value) -> Value {
     let mut payload = payload.clone();
     if let Some(object) = payload.as_object_mut() {
         object.remove("progress");
+        object.remove("judge_activity");
         if let Some(telemetry) = object.get_mut("telemetry").and_then(Value::as_object_mut) {
             telemetry.remove("as_of");
         }

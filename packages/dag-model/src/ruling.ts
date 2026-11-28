@@ -44,13 +44,24 @@ const FENCED = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/;
 function parsedObject(text: string): unknown {
   const trimmed = text.trim();
   const body = FENCED.exec(trimmed)?.[1] ?? trimmed;
-  if (!body.startsWith("{")) return undefined;
-  try {
-    return JSON.parse(body);
-  } catch {
-    // Text that opens like JSON and is not JSON is prose to this reader.
-    return undefined;
+  for (const candidate of [body, closingObject(body)]) {
+    if (candidate === undefined || !candidate.startsWith("{")) continue;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Text that opens like JSON and is not JSON is prose to this reader.
+    }
   }
+  return undefined;
+}
+
+/**
+ * The JSON object a text closes on, where a judge said something first: a codex
+ * judge's recorded text is its remarks and then its ruling, on a line of its own.
+ */
+function closingObject(text: string): string | undefined {
+  const at = text.lastIndexOf("\n{");
+  return at < 0 ? undefined : text.slice(at + 1).trim();
 }
 
 function sentence(lead: string, said: string | undefined): string {

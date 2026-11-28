@@ -1037,10 +1037,20 @@ fn a_run_detail_serves_its_graph_plan_and_transcripts() {
 
     // One transcript per session the run relayed, and the pair each was run
     // under: the worker's own side, and the judge member that reviewed it. Beside
-    // the second sits the judge that supervised *it*, which no session relayed
-    // and only that member's settled report records.
+    // each sits the judge that supervised it, which no session relayed and only
+    // that member's settled report records — the worker's by its attributed calls.
     let conversations = body["conversations"].as_array().expect("conversations");
-    assert_eq!(conversations.len(), 3);
+    assert_eq!(conversations.len(), 4);
+    assert_eq!(
+        conversations[1]["conversation"]["id"],
+        json!(format!("{}.judge", fixture_run::CONVERSATION_ID))
+    );
+    let conversations: Vec<&Value> = conversations
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| *at != 1)
+        .map(|(_, document)| document)
+        .collect();
     assert_eq!(
         conversations[0]["conversation"]["id"],
         json!(fixture_run::CONVERSATION_ID)
@@ -4605,10 +4615,11 @@ fn the_conversation_label_a_producer_stamps_is_what_makes_a_turn_reachable() {
         listed,
         vec![
             fixture_run::CONVERSATION_ID,
+            &format!("{}.judge", fixture_run::CONVERSATION_ID),
             fixture_run::REVIEW_CONVERSATION_ID,
             fixture_run::REVIEW_JUDGE_CONVERSATION_ID
         ],
-        "one transcript per labelled session — plus the judge the first one's report \
+        "one transcript per labelled session — plus the judge each one's report \
          holds — and none for the unlabelled record: {detail}"
     );
     // And the count beside the node is the same reading: an unlabelled record
@@ -9553,8 +9564,10 @@ fn a_dispatchs_own_transcript_gains_no_judge_figure_beside_it() {
             "{turn}"
         );
     }
-    // That report records no judge turn, so there is no second conversation to
-    // open beside it — a verdict alone does not make one.
+    // That report names no judge session row and still attributes the judge's
+    // calls — as this host's onejudge writes for a judge that kept no native
+    // session — so the judge's conversation beside it is one turn per attributed
+    // call, read off that attribution, and its figures stay on the judge's turns.
     let asked = http::get(
         serving.address,
         &format!(
@@ -9563,7 +9576,23 @@ fn a_dispatchs_own_transcript_gains_no_judge_figure_beside_it() {
             fixture_run::CONVERSATION_ID
         ),
     );
-    assert_eq!(asked.status, 404, "{}", asked.body);
+    assert_eq!(asked.status, 200, "{}", asked.body);
+    let judged = asked.json()["conversation"]["turns"]
+        .as_array()
+        .expect("the judge's turns")
+        .clone();
+    let attributed: Vec<&Value> = judged
+        .iter()
+        .filter(|turn| turn["judge"]["kind"] != json!("conclusion"))
+        .collect();
+    assert!(!attributed.is_empty(), "{judged:?}");
+    for turn in &attributed {
+        assert_eq!(
+            turn["unknown"]["attribution"]["role"],
+            json!("judge"),
+            "{turn}"
+        );
+    }
 
     // The other dispatch, whose report *does* hold the judge's rows: its own turn
     // has no `role: agent` row, and must be served bounds-absent rather than
