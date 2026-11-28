@@ -1,0 +1,95 @@
+import { z } from "zod";
+
+/**
+ * A judge's ruling, read as a person reads it: one sentence, and the word a
+ * ruling's header carries.
+ *
+ * A codex judge answers in the JSON its prompt asks for — a supervisor
+ * `{"completion", "reason" | "message"}`, a verdict judge `{"value", "reason"}` —
+ * and a reader must never be shown that JSON. A judge that answers in prose (a
+ * claude-code judge's Markdown) is shown as recorded; its word is then the
+ * member's settled verdict for a verdict judge and none for a supervisor, because
+ * prose carries no decision this reader could parse without guessing.
+ *
+ * The read API serves the recorded text unchanged (`docs/contract.md`); this is
+ * the one place the browser turns it into words, so a row, a header and the
+ * drawer cannot word one ruling two ways.
+ */
+export type RulingWord =
+  | "done"
+  | "not done"
+  | "criteria met"
+  | "criteria not met";
+
+export interface Ruling {
+  /** What the ruling says, as a sentence, or the recorded text where it is prose. */
+  readonly sentence: string;
+  /** The header's verdict word, or `null` where nothing decides one. */
+  readonly word: RulingWord | null;
+}
+
+const completionRuling = z.object({
+  completion: z.boolean(),
+  reason: z.string().optional(),
+  message: z.string().optional(),
+});
+const verdictRuling = z.object({
+  value: z.boolean(),
+  reason: z.string().optional(),
+});
+
+/** A JSON object a judge may have wrapped in a Markdown code fence. */
+const FENCED = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/;
+
+function parsedObject(text: string): unknown {
+  const trimmed = text.trim();
+  const body = FENCED.exec(trimmed)?.[1] ?? trimmed;
+  if (!body.startsWith("{")) return undefined;
+  try {
+    return JSON.parse(body);
+  } catch {
+    // Text that opens like JSON and is not JSON is prose to this reader.
+    return undefined;
+  }
+}
+
+function sentence(lead: string, said: string | undefined): string {
+  const reason = said?.trim();
+  return reason ? `${lead}: ${reason}` : lead;
+}
+
+/**
+ * `text` read as a ruling. `settled` is the member's settled verdict for a
+ * verdict judge — `true` when every criterion was met — and is consulted only
+ * when `text` is not one of the JSON shapes; omit it for a supervisor.
+ */
+export function readRuling(text: string, settled?: boolean | null): Ruling {
+  const parsed = parsedObject(text);
+  const completion = completionRuling.safeParse(parsed);
+  if (completion.success) {
+    const { completion: done, reason, message } = completion.data;
+    return done
+      ? { sentence: sentence("Done", reason ?? message), word: "done" }
+      : {
+          sentence: sentence("Not done", message ?? reason),
+          word: "not done",
+        };
+  }
+  const verdict = verdictRuling.safeParse(parsed);
+  if (verdict.success) {
+    const { value, reason } = verdict.data;
+    return value
+      ? { sentence: sentence("Criteria met", reason), word: "criteria met" }
+      : {
+          sentence: sentence("Criteria not met", reason),
+          word: "criteria not met",
+        };
+  }
+  const word: RulingWord | null =
+    settled === true
+      ? "criteria met"
+      : settled === false
+        ? "criteria not met"
+        : null;
+  return { sentence: text, word };
+}
