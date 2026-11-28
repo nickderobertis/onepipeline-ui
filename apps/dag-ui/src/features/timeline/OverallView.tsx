@@ -36,6 +36,7 @@ import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration, formatDurationSeconds } from "../../lib/time";
 import type { Read } from "../../lib/useRead";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
+import { conversationItemRow } from "./dispatch-list";
 import { EventListHeader, FilteredEmpty } from "./EventList";
 import {
   type GraphRow,
@@ -146,7 +147,10 @@ export function OverallView({
       .flatMap((span) => span.events)
       .find((event) => event.id === selectedItemId);
   const listedRow =
-    selectedItemId === undefined ? undefined : findRow(listed, selectedItemId);
+    selectedItemId === undefined
+      ? undefined
+      : (findRow(listed, selectedItemId) ??
+        conversationItemRow(selectedItemId));
   const opened: TimelineRow | undefined =
     openedSpan === undefined
       ? (listedRow ??
@@ -310,7 +314,12 @@ export function OverallView({
           >
             <X />
           </Button>
-          <TimelineItemDetail client={client} row={opened} runId={runId} />
+          <TimelineItemDetail
+            client={client}
+            onOpenItem={onSelectItem}
+            row={opened}
+            runId={runId}
+          />
           {/* The opened span's own read, said where the person who opened it is
               looking, and gone with the panel. */}
           {spanFailure !== undefined && <HistoryFailed failure={spanFailure} />}

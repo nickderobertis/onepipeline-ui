@@ -1127,6 +1127,26 @@ p {
   cursor: pointer;
 }
 
+/* A turn's links to the rulings on it, and a ruling's to the turn it ruled on. */
+.turn-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+.turn-link {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--primary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.turn-link:hover,
+.turn-link:focus-visible {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
 /* On a phone a row is its label and what happened, and a folded header its title
    and verdict word: the times, counts and durations are what gives way. */
 @media (max-width: 640px) {

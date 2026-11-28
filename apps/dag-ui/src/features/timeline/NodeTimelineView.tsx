@@ -909,6 +909,7 @@ function NodeExecution({
           <TimelineItemDetail
             client={client}
             node={node}
+            onOpenItem={openRow}
             row={selected}
             runId={runId}
           />
