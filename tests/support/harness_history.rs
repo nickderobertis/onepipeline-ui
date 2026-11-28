@@ -211,6 +211,36 @@ pub fn record_with_events(
     )
 }
 
+/// [`record_with_events`], for a judge call: run under `harness` (a composed
+/// identity, `codex:primary` or `claude-code:default`), under the history labels
+/// onejudge stamps on the call it makes, from a session named `name` in
+/// `project` — what a supervisor's or a verdict judge's invocation leaves.
+#[allow(clippy::too_many_arguments)] // each is one field of the record a judge call leaves, and a struct for them would be a second spelling of `Shape`
+pub fn record_judged(
+    dir: &Path,
+    project: &Path,
+    name: &str,
+    harness: &str,
+    labels: &[(&str, &str)],
+    prompt: &str,
+    events: &[serde_json::Value],
+    text: &str,
+) -> Recorded {
+    record_session(
+        dir,
+        name,
+        prompt,
+        text,
+        &Shape {
+            project: Some(project),
+            harness,
+            labels: Some(labels),
+            events,
+            ..Shape::default()
+        },
+    )
+}
+
 /// The identity the harness minted for the call [`record_with_tool`] records.
 pub const TOOL_CALL_ID: &str = "toolu_01RecordedCall";
 
@@ -269,6 +299,10 @@ struct Shape<'a> {
     tool: Option<(&'a str, &'a str)>,
     /// Events the run streamed, in oneharness's own shape.
     events: &'a [serde_json::Value],
+    /// The composed identity that ran it.
+    harness: &'a str,
+    /// The history labels it was recorded under, where not a pointed launch's.
+    labels: Option<&'a [(&'a str, &'a str)]>,
 }
 
 impl Default for Shape<'_> {
@@ -281,6 +315,8 @@ impl Default for Shape<'_> {
             in_flight: None,
             tool: None,
             events: &[],
+            harness: "claude-code:alternate",
+            labels: None,
         }
     }
 }
@@ -294,26 +330,35 @@ fn record_session(dir: &Path, name: &str, prompt: &str, text: &str, shape: &Shap
         in_flight,
         tool,
         events,
+        harness,
+        labels: stamped,
     } = *shape;
     // The directory the harness ran in. oneharness canonicalizes it and slugs
     // the result into the store's project layer, so it has to be a real one.
     let project = project.map_or_else(|| dir.join("project"), Path::to_path_buf);
     fs::create_dir_all(&project).expect("the project the harness ran in");
-    let labels = match pointed {
-        Some(pointed) => parse_labels(pointed.labels.split(',').map(str::trim))
+    let labels = match (pointed, stamped) {
+        (Some(pointed), _) => parse_labels(pointed.labels.split(',').map(str::trim))
             .expect("the labels the engine composed"),
-        None => HistoryLabels::new(BTreeMap::new()).expect("no labels"),
+        (None, Some(stamped)) => HistoryLabels::new(
+            stamped
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        )
+        .expect("the labels onejudge stamps"),
+        (None, None) => HistoryLabels::new(BTreeMap::new()).expect("no labels"),
     };
     let writer = HistoryWriter::open(dir, &project, name, labels)
         .expect("open the history store")
         .with_pointer_file(pointed.map(|pointed| pointed.pointer_file.to_path_buf()));
     // The identity the fixture result below reports, begun the way oneharness
     // begins one: this is what appends the pointer line.
-    let identity: HarnessIdentity = "claude-code:alternate".parse().expect("an identity");
+    let identity: HarnessIdentity = harness.parse().expect("an identity");
     let history_id = writer.begin_harness_run(&identity, prompt);
     if streamed {
         writer
-            .append_event(history_id, "claude-code:alternate", message(text))
+            .append_event(history_id, harness, message(text))
             .expect("append the event the run streamed");
     }
     if let Some((command, output)) = tool {
@@ -326,7 +371,7 @@ fn record_session(dir: &Path, name: &str, prompt: &str, text: &str, shape: &Shap
             writer
                 .append_event(
                     history_id,
-                    "claude-code:alternate",
+                    harness,
                     serde_json::from_value(event).expect("the event oneharness streams"),
                 )
                 .expect("append the call the run made");
@@ -336,12 +381,12 @@ fn record_session(dir: &Path, name: &str, prompt: &str, text: &str, shape: &Shap
         writer
             .append_event(
                 history_id,
-                "claude-code:alternate",
+                harness,
                 serde_json::from_value(event.clone()).expect("the event oneharness streams"),
             )
             .expect("append the event the run streamed");
     }
-    let result = result(prompt, text, model);
+    let result = result(harness, prompt, text, model);
     writer
         .append_streamed(
             history_id,
@@ -355,7 +400,7 @@ fn record_session(dir: &Path, name: &str, prompt: &str, text: &str, shape: &Shap
     let in_flight = in_flight.map(|said| {
         let running = writer.begin_harness_run(&identity, prompt);
         writer
-            .append_event(running, "claude-code:alternate", message(said))
+            .append_event(running, harness, message(said))
             .expect("append the event of the run in flight");
         running.to_string()
     });
@@ -401,7 +446,10 @@ fn named(path: &Path) -> String {
 /// store the reader silently makes nothing of. The refusal is spelled with that
 /// library's own `FailureKind`, so the token this store carries is the one the
 /// linked contract declares and not a copy of it.
-fn result(prompt: &str, text: &str, model: Model<'_>) -> RunResult {
+fn result(harness_id: &str, prompt: &str, text: &str, model: Model<'_>) -> RunResult {
+    let (harness, variant) = harness_id
+        .split_once(':')
+        .expect("a composed identity names its variant");
     let (requested, observed, refused) = match model {
         Model::Observed(model) => (model, Some(model), false),
         Model::Unreported => ("a-model", None, false),
@@ -411,10 +459,10 @@ fn result(prompt: &str, text: &str, model: Model<'_>) -> RunResult {
         } => (requested, Some(observed), true),
     };
     let mut result = json!({
-        "harness": "claude-code",
-        "variant": "alternate",
-        "harness_id": "claude-code:alternate",
-        "bin": "claude",
+        "harness": harness,
+        "variant": variant,
+        "harness_id": harness_id,
+        "bin": harness,
         "available": true,
         "status": "ok",
         "prompt": Option::<String>::None,
@@ -423,7 +471,7 @@ fn result(prompt: &str, text: &str, model: Model<'_>) -> RunResult {
         "exit_code": 0,
         "duration_ms": 4_200,
         "telemetry": Option::<String>::None,
-        "command": ["claude", "-p", prompt],
+        "command": [harness, "-p", prompt],
         "output_format": "json",
         "text": text,
         "text_source": "json:result",
