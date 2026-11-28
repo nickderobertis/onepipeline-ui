@@ -1,3 +1,4 @@
+import { cn } from "@oneharness/ui";
 import {
   CircleCheck,
   CircleDashed,
@@ -57,7 +58,14 @@ export function RunStateBadge({
         role="group"
         title={state.word}
       >
-        <Icon aria-label={state.word} role="img" size={size} />
+        {/* Running turns as a working graph card's icon does, so a run in motion
+            never reads as a frozen one. */}
+        <Icon
+          aria-label={state.word}
+          className={cn(state.known && state.word === "Running" && "spin")}
+          role="img"
+          size={size}
+        />
         <span aria-hidden="true">{state.word}</span>
       </span>
       {state.failed > 0 && (

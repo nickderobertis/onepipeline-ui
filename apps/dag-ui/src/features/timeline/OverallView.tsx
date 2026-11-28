@@ -305,15 +305,19 @@ export function OverallView({
       </ScrollArea>
       {opened !== undefined && (
         <aside aria-label="Item detail panel" className="detail-drawer">
-          <Button
-            aria-label="Close detail"
-            className="drawer-close"
-            onClick={() => onSelectItem()}
-            size="icon"
-            variant="ghost"
-          >
-            <X />
-          </Button>
+          {/* Close has a bar of its own above the reading, in the panel's flow:
+              floated over it, it covered whatever the reading put at its top. */}
+          <div className="drawer-bar">
+            <Button
+              aria-label="Close detail"
+              className="drawer-close"
+              onClick={() => onSelectItem()}
+              size="icon"
+              variant="ghost"
+            >
+              <X />
+            </Button>
+          </div>
           <TimelineItemDetail
             client={client}
             onOpenItem={onSelectItem}
@@ -403,7 +407,7 @@ function GraphExecution({
       <Timeline
         {...TIMELINE_TIME_MARKS}
         axis={{ origin: graph.range[0] }}
-        expanded={false}
+        expanded={rowsOpen}
         items={graph.line.items}
         label="Graph timeline"
         lanes={lineLanes}

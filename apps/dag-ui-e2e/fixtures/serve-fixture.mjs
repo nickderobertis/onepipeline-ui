@@ -25,7 +25,8 @@
  *                      | --transcripts-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
- *                      | --readability-corpus | --human-items-world NAME]
+ *                      | --readability-corpus | --human-items-world NAME
+ *                      | --run-state-corpus --live-driver-pid PID]
  *                                                  build the fixture and serve it,
  *                                                  the browser view beside it with --ui;
  *                                                  the shutdown journeys' own runs
@@ -54,11 +55,15 @@
  *                                                  --human-items-world, a host
  *                                                  whose items and runs the
  *                                                  engine itself raised
- *                                                  (`human-items-world.mjs`)
+ *                                                  (`human-items-world.mjs`);
+ *                                                  the run-state badge's with
+ *                                                  --run-state-corpus, a run on
+ *                                                  this host driven by PID
  *   serve-fixture.mjs --workspace DIR --settle-dashboard | --remove-run ID
  *                     | --remove-page-runs | --grow-worker-session N
  *                     | --record-activity NAME --activity-detail TEXT
  *                     | --record-words KIND --words-text TEXT
+ *                     | --record-driver-write
  *                     | --churn-live N --churn-interval MS
  *   serve-fixture.mjs --stall --port N [--refuse-port N]
  */
@@ -104,6 +109,7 @@ import {
   buildReadabilityRuns,
   buildRefusalsRuns,
   buildReviewLoopRuns,
+  buildRunStateRuns,
   buildRuns,
   buildShutdownRuns,
   buildTranscriptRuns,
@@ -122,11 +128,13 @@ import {
   projectCentricFacts,
   readabilityFacts,
   recordActivity,
+  recordDriverWrite,
   recordWords,
   refusalsFacts,
   removePageRuns,
   removeRun,
   reviewLoopFacts,
+  runStateFacts,
   SUPERVISOR_SESSION,
   settleDashboard,
   shutdownFacts,
@@ -530,6 +538,8 @@ function parseArgs(argv) {
     "--large-run-views-corpus",
     "--node-timeline-corpus",
     "--readability-corpus",
+    "--run-state-corpus",
+    "--record-driver-write",
   ]);
   const valued = new Set([
     "--workspace",
@@ -545,6 +555,7 @@ function parseArgs(argv) {
     "--refuse-port",
     "--origin-port",
     "--live-dispatch-pid",
+    "--live-driver-pid",
     "--human-items-world",
   ]);
   const out = {};
@@ -588,6 +599,7 @@ const ACTIONS = [
   "churn-live",
   "record-activity",
   "record-words",
+  "record-driver-write",
 ];
 const asked = ACTIONS.filter((action) => args[action] !== undefined);
 if (args.ui && asked.length > 0) {
@@ -681,6 +693,16 @@ if (args["live-dispatch-pid"] !== undefined && !args["shutdown-corpus"]) {
   die(
     "--live-dispatch-pid names a dispatch of the shutdown corpus",
     "pass it beside --shutdown-corpus",
+  );
+}
+if (
+  (args["run-state-corpus"] === true) !==
+    (args["live-driver-pid"] !== undefined) ||
+  (args["run-state-corpus"] && asked.length > 0)
+) {
+  die(
+    "--run-state-corpus serves a run driven by --live-driver-pid, and each needs the other",
+    "pass --run-state-corpus with --live-driver-pid, --workspace, --port and --ui alone",
   );
 }
 if (asked.length > 1) {
@@ -839,6 +861,8 @@ if (args.stall) {
         );
       }
       recordWords(runsRoot, args["record-words"], args["words-text"]);
+    } else if (args["record-driver-write"]) {
+      recordDriverWrite(runsRoot);
     } else if (args["words-text"] !== undefined) {
       die(
         "--words-text needs --record-words",
@@ -943,6 +967,18 @@ if (args.stall) {
         // launched and items raised by the provisioned CLI, served over the
         // journal they wrote. Built once; a later start serves the same world.
         corpus = humanItemsWorld(workspace, args["human-items-world"]);
+      } else if (args["run-state-corpus"]) {
+        const driver = Number(args["live-driver-pid"]);
+        if (!Number.isInteger(driver) || driver < 1) {
+          die(
+            `'${args["live-driver-pid"]}' is not a pid`,
+            "pass --live-driver-pid the pid of a process this caller started",
+          );
+        }
+        corpus = {
+          build: (runsRoot) => buildRunStateRuns(runsRoot, driver),
+          facts: runStateFacts,
+        };
       } else if (args["shutdown-corpus"]) {
         const pid = args["live-dispatch-pid"];
         const livePid = pid === undefined ? undefined : Number(pid);

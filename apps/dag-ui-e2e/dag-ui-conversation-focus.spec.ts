@@ -234,7 +234,7 @@ async function expectPlaced(
       throw new Error(
         `${at}: the drawer has no marked item or scroll viewport`,
       );
-    // A harness record pins no card of its own; Close is what it clears.
+    // A harness record pins no card of its own: its edge is the viewport's top.
     const edge = harness ? viewport.top : frame.cardBottom;
     if (edge === undefined)
       throw new Error(`${at}: the pinned card is not drawn`);
@@ -802,5 +802,125 @@ for (const size of [
       releaseRest();
       await page.unrouteAll({ behavior: "wait" });
     });
+
+    for (const [name, node, conversation] of [
+      ["a worker's conversation", "panels", () => facts.sessions.panels],
+      [
+        "a judge's conversation",
+        "reviewed",
+        () => `${facts.sessions.reviewed}.judge`,
+      ],
+      ["a record that is no conversation", "panels", undefined],
+    ] as const)
+      test(`${name} closes from a Close inside the panel that lies over nothing of it`, async ({
+        page,
+      }) => {
+        const drawer = page.getByRole("complementary", {
+          name: "Item detail panel",
+        });
+        const detail = drawer.getByRole("region", {
+          name: "Timeline item detail",
+        });
+        if (conversation === undefined) {
+          const dispatched = (await nodeTimeline(page, node)).spans
+            .flatMap((span) => span.events)
+            .find((event) => event.kind === "node-dispatched");
+          if (dispatched === undefined)
+            throw new Error(`the corpus dispatches no ${node}`);
+          await openNode(page, node);
+          await clickRow(page, dispatched.record_id ?? dispatched.id);
+          await expect(detail.getByRole("heading", { level: 2 })).toBeVisible();
+        } else {
+          const span = await servedSpan(page, node, conversation());
+          await openNode(page, node);
+          await clickRow(page, span.id);
+          // The conversation's own header, its state badge drawn: the one
+          // element that sat under Close while Close floated over the reading.
+          // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
+          const badge = detail.locator(
+            '.transcript-header [data-slot="badge"]',
+          );
+          // llmlint: ignore-end[e2e_uses_accessible_selectors]
+          await expect(badge).toBeVisible();
+          await expect(detail.locator(MARKED)).toHaveCount(1);
+        }
+        await stopRecording(page);
+        const close = drawer.getByRole("button", { name: "Close detail" });
+        const placed = await drawer.evaluate((panel) => {
+          const button = panel.querySelector<HTMLElement>(
+            'button[aria-label="Close detail"]',
+          );
+          if (button === null) throw new Error("the panel has no Close");
+          const at = button.getBoundingClientRect();
+          const border = panel.getBoundingClientRect();
+          const covered: string[] = [];
+          for (const element of panel.querySelectorAll("*")) {
+            if (element.contains(button) || button.contains(element)) continue;
+            const style = getComputedStyle(element);
+            if (style.display === "none" || style.visibility === "hidden")
+              continue;
+            // What of it is painted: its box, clipped by every scrolling or
+            // clipping container it sits in, so a turn scrolled up out of the
+            // reading is not counted where it no longer shows.
+            const box = element.getBoundingClientRect();
+            let [left, top, right, bottom] = [
+              box.left,
+              box.top,
+              box.right,
+              box.bottom,
+            ];
+            for (
+              let parent = element.parentElement;
+              parent !== null && parent !== panel.parentElement;
+              parent = parent.parentElement
+            ) {
+              const clips = getComputedStyle(parent);
+              if (
+                clips.overflowX === "visible" &&
+                clips.overflowY === "visible"
+              )
+                continue;
+              const frame = parent.getBoundingClientRect();
+              left = Math.max(left, frame.left);
+              top = Math.max(top, frame.top);
+              right = Math.min(right, frame.right);
+              bottom = Math.min(bottom, frame.bottom);
+            }
+            // A visually hidden copy is a pixel, and paints nothing.
+            if (right - left <= 1 || bottom - top <= 1) continue;
+            if (
+              left < at.right &&
+              at.left < right &&
+              top < at.bottom &&
+              at.top < bottom
+            )
+              covered.push(
+                `${element.tagName.toLowerCase()}.${element.className}: ${element.textContent?.slice(0, 40) ?? ""}`,
+              );
+          }
+          const hit = document.elementFromPoint(
+            at.left + at.width / 2,
+            at.top + at.height / 2,
+          );
+          return {
+            inside:
+              at.left >= border.left &&
+              at.right <= border.right &&
+              at.top >= border.top &&
+              at.bottom <= border.bottom,
+            covered,
+            hit: hit !== null && button.contains(hit),
+          };
+        });
+        expect(placed.inside, "Close lies inside the panel's border box").toBe(
+          true,
+        );
+        expect(placed.covered, "Close lies over nothing of the panel").toEqual(
+          [],
+        );
+        expect(placed.hit, "a tap at Close's centre is Close").toBe(true);
+        await close.click();
+        await expect(drawer).toHaveCount(0);
+      });
   });
 }

@@ -792,6 +792,49 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   await expectThePageItselfDoesNotScroll(page);
 });
 
+test("expands the run's graph timeline into its rows and collapses it back to the line it was", async ({
+  page,
+}) => {
+  await open(page, DESKTOP, `/?run=${runs().live}&view=overall`);
+  const line = page.getByRole("region", {
+    name: "Graph timeline",
+    exact: true,
+  });
+  const rows = page.getByRole("region", {
+    name: "Run-level timeline",
+    exact: true,
+  });
+  // The plot's rows as it draws them: one overlay row while collapsed, one per
+  // lane while expanded.
+  const lanes = line.getByTestId("timeline-lane");
+  const laneIds = () =>
+    lanes.evaluateAll((drawn) =>
+      drawn.map((lane) => lane.getAttribute("data-lane-id")),
+    );
+  await expect(lanes).toHaveCount(1);
+  const folded = await laneIds();
+  const foldedHeight = (await line.boundingBox())?.height;
+  await expect(rows).toHaveCount(0);
+
+  await line.getByRole("button", { name: "Expand timeline" }).click();
+  await expect(rows).toBeVisible();
+  const collapse = line.getByRole("button", { name: "Collapse timeline" });
+  await expect(collapse).toBeVisible();
+  await expect.poll(() => lanes.count()).toBeGreaterThan(1);
+
+  // Pressed again, it folds: no per-row timeline, the plot back on its one row at
+  // the height it had, and the control offering Expand once more.
+  await collapse.click();
+  await expect(rows).toHaveCount(0);
+  await expect(lanes).toHaveCount(1);
+  expect(await laneIds()).toEqual(folded);
+  expect((await line.boundingBox())?.height).toBe(foldedHeight);
+  await expect(
+    line.getByRole("button", { name: "Expand timeline" }),
+  ).toBeVisible();
+  await expect(collapse).toHaveCount(0);
+});
+
 test("reads a segment the keyboard reached", async ({ page }) => {
   // Tabbed to from the top of the document, with no pointer involved at all — which
   // proves both halves at once: that a plot's segments are on the tab path in the
