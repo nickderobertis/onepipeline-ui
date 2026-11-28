@@ -968,22 +968,20 @@ p {
   display: flex;
   flex-direction: column;
 }
-.drawer-close {
-  position: absolute;
-  z-index: 2;
-  top: 12px;
-  right: 12px;
+/* The panel's own bar, holding Close above the reading rather than over it: in the
+   column's flow, so nothing the reading draws at its top lies under the control. */
+.drawer-bar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 6px 8px 0;
 }
-/* Pinned within its card, beneath the panel's own controls: the close button
-   (z-index 2) stays above it, and it is painted in the card's own colour so the
-   turns scrolling under it never show through around it. Its right edge stops
-   short of where the panel's Close sits once it is pinned at the top, so no control
-   of the timeline lies under Close. */
+/* Pinned within its card, painted in the card's own colour so the turns scrolling
+   under it never show through around it. */
 .conversation-timeline-sticky {
   position: sticky;
   z-index: 1;
   top: 0;
-  padding-right: 44px;
   padding-bottom: 10px;
   background: var(--card);
 }
@@ -1033,11 +1031,6 @@ p {
 }
 .conversation-focus-room {
   height: 100vh;
-}
-/* An oneharness invocation opened from the timeline has no pinned card: its item
-   is placed clear of the panel's own Close control instead. */
-.harness-conversation-focused {
-  --conversation-focus-offset: 52px;
 }
 .node-timeline-sticky [data-testid="timeline-cursor"] {
   pointer-events: none;
@@ -1190,12 +1183,6 @@ p {
 .detail-title h2 {
   margin: 0;
   font-size: 19px;
-}
-
-/* The panel's own close control floats over its content, so the record's heading
-   keeps a lane clear for it rather than putting its status badge underneath. */
-.detail-drawer .detail-title {
-  padding-right: 40px;
 }
 
 .section-heading {
@@ -1994,6 +1981,11 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     position: fixed;
     inset: 0;
     width: 100vw;
+  }
+  /* A thumb's target, like every other control at this width. */
+  .drawer-close {
+    width: 44px;
+    height: 44px;
   }
 
   .metric-grid,

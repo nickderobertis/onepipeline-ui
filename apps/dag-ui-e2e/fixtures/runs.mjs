@@ -7127,3 +7127,99 @@ export function buildConversationFocusRuns(root) {
 export function conversationFocusFacts() {
   return FOCUS;
 }
+
+// The run-state corpus: one run launched on this host under a driver the journey
+// started, so the engine's own liveness reading — that driver's pid and start
+// token, and how long the journal has been quiet — moves as the journey drives it.
+// `dag-ui-run-state.spec.ts` holds the run's badge to each move.
+
+/** The run whose driver the run-state journey parks, resumes and ends. */
+export const RUN_STATE_RUN = "dag-ui-run-state";
+
+/** The node its driver has at work, so nothing waits on a person. */
+const RUN_STATE_NODE = "draft";
+
+/**
+ * Write the run-state corpus under `root`: the run, launched on this host by
+ * `driverPid` under the start token the engine proves that pid by, its one node
+ * dispatched just now. Refused for a pid with no start token, which the engine
+ * would read as a driver it cannot prove rather than the live one asked for.
+ */
+export function buildRunStateRuns(root, driverPid) {
+  const started = startToken(driverPid);
+  if (started === undefined)
+    throw new Error(
+      `pid ${driverPid} has no start token this host will give, so it cannot be recorded as the run's driver`,
+    );
+  mkdirSync(root, { recursive: true });
+  const dir = runDir(root, RUN_STATE_RUN);
+  const plan = {
+    schema_version: 3,
+    goal: { text: "Show how the run is being driven, as it changes" },
+    name: RUN_STATE_RUN,
+    concurrency: 1,
+    tasks: [
+      { id: RUN_STATE_NODE, persona: "worker", task: readableTask("Draft it.") },
+    ],
+  };
+  writeJson(join(dir, "plan.json"), plan);
+  // The wall clock, not the corpus's: the engine judges a quiet journal against
+  // the time it reads it at, which is what this run is for.
+  const at = Date.now();
+  writeJson(join(dir, "launch.json"), {
+    ...launch(
+      RUN_STATE_RUN,
+      "claude-code",
+      SUPERVISOR_SESSION,
+      stamp(at),
+      driverPid,
+    ),
+    host: thisHost(),
+    started,
+  });
+  const journal = new Journal(dir, streamOf(RUN_STATE_RUN), at);
+  journal.emit("pipeline", "run-started", { run_id: RUN_STATE_RUN }, { plan });
+  readableNode(journal, RUN_STATE_RUN, RUN_STATE_NODE);
+  journal.write();
+}
+
+export function runStateFacts() {
+  return { run: RUN_STATE_RUN, node: RUN_STATE_NODE };
+}
+
+/**
+ * Record the run-state run's worker at work, stamped as the record is written:
+ * the write a parked run resumes on, a tool summary as `oneagentgraph` relays one,
+ * numbered after the session's activity so far.
+ */
+export function recordDriverWrite(root) {
+  const dir = join(root, RUN_STATE_RUN);
+  const session = `${streamOf(RUN_STATE_RUN)}.worker`;
+  const index = readFileSync(join(dir, "events.jsonl"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter(
+      (event) =>
+        event.kind === "turn-activity" && event.labels.session === session,
+    ).length;
+  appendEvent(
+    dir,
+    "agentgraph",
+    "turn-activity",
+    {
+      run_id: RUN_STATE_RUN,
+      node: RUN_STATE_NODE,
+      member: "worker",
+      persona: "worker",
+      session,
+    },
+    {
+      kind: "tool_use",
+      name: "Read",
+      detail: "plan.json",
+      truncated: false,
+      index,
+    },
+  );
+}

@@ -24,7 +24,7 @@ import { useRead } from "./useRead";
  * names. Each asks by the opaque history id and never by a path.
  *
  * `focusFirstPrompt` is the timeline's: an `oneharness-session` record opens its
- * invocation at the prompt it ran, marked and placed clear of the panel's Close.
+ * invocation at the prompt it ran, marked and placed at the top of the panel.
  */
 export function HarnessConversation({
   artifactId,
@@ -67,13 +67,7 @@ export function HarnessConversation({
           <AlertDescription>{artifact.value.unavailable}</AlertDescription>
         </Alert>
       ) : (
-        <Card
-          className={
-            focusFirstPrompt
-              ? "harness-conversation-focused gap-0 py-3"
-              : "gap-0 py-3"
-          }
-        >
+        <Card className="gap-0 py-3">
           <CardContent className="px-3">
             {turns.map((turn) => (
               <TurnCard
