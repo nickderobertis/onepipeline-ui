@@ -982,6 +982,12 @@ p {
   width: auto;
   margin-inline: 0;
 }
+/* A folded group's rows, and those past the ones a group shows, are drawn and
+   not shown: `hidden` has to win over the grid each of them is laid out in. */
+.turn-group-rows[hidden],
+.turn-group-rows > .transcript-item[hidden] {
+  display: none;
+}
 .node-transcript .transcript-item > button {
   grid-column: 1 / -1;
   column-gap: 10px;

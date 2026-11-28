@@ -16,7 +16,11 @@ import {
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fixture, runs } from "./fixture-facts";
 import { startFixtureServer } from "./fixture-server";
-import { expandProjects, graphNodes } from "./observatory-locators";
+import {
+  expandProjects,
+  graphNodes,
+  unfoldTurns,
+} from "./observatory-locators";
 import { DESKTOP, PHONE, VIEWPORTS, type Viewport } from "./viewports";
 
 /**
@@ -952,6 +956,8 @@ test("reads a segment of an opened conversation's own timeline", async ({
   // area that clips. One layer at the app root is what makes all three the same
   // reading.
   await open(page, DESKTOP, `/?run=${runs().live}&node=dashboard`);
+  // The judge's session is a row of its dispatch's folded Session turn.
+  await unfoldTurns(page);
   await transcript(page)
     .getByRole("button", { name: /^Open worker · judge/ })
     .click();
@@ -995,6 +1001,8 @@ test("keeps an opened turn readable at the phone", async ({ page }) => {
   // read a turn's tool disclosure; a onepipeline journal records that a session
   // reported, never what it said, so the card itself is the widest thing served.)
   await open(page, PHONE, `/?run=${runs().live}&node=dashboard`);
+  // The judge's session is a row of its dispatch's folded Session turn.
+  await unfoldTurns(page);
   await transcript(page)
     .getByRole("button", { name: /^Open worker · judge/ })
     .click();

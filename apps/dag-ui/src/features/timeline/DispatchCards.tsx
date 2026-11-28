@@ -4,14 +4,12 @@ import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import {
   type DispatchCard,
+  GROUP_ROW_LIMIT,
   groupTitle,
   type ListRow,
   type TurnGroup,
 } from "./dispatch-list";
 import { RowLabel, RowLabelIcon, type RowLabelKind } from "./event-category";
-
-/** How many rows an open group shows before the reader asks for the rest. */
-export const GROUP_ROW_LIMIT = 8;
 
 const ROLE_ICONS = {
   session: Power,
@@ -32,6 +30,8 @@ export interface GroupState {
  * One dispatch, read as its turns: headed `Dispatch N` with when it began and how
  * many worker turns it took, and each turn a group that folds.
  */
+export { GROUP_ROW_LIMIT };
+
 export function DispatchCardView({
   card,
   groups,
@@ -101,8 +101,7 @@ function TurnGroupView({
   const title = groupTitle(group);
   const Icon = ROLE_ICONS[group.role];
   const counts = useMemo(() => kindCounts(group.rows), [group.rows]);
-  const shown = widened ? group.rows : group.rows.slice(0, GROUP_ROW_LIMIT);
-  const rest = group.rows.length - shown.length;
+  const rest = widened ? 0 : Math.max(0, group.rows.length - GROUP_ROW_LIMIT);
   const duration =
     group.startedAt === undefined || group.endedAt === undefined
       ? undefined
@@ -151,32 +150,34 @@ function TurnGroupView({
             ` · ${formatDuration(Math.max(0, duration))}`}
         </span>
       </button>
-      {open && (
-        <div className="turn-group-rows">
-          {shown.map((row) => (
-            <GroupRow
-              key={row.id}
-              onOpen={onOpen}
-              register={register}
-              row={row}
-              selected={
-                selectedItemId !== undefined &&
-                (row.id === selectedItemId ||
-                  row.aliases.includes(selectedItemId))
-              }
-            />
-          ))}
-          {rest > 0 && (
-            <button
-              className="turn-group-more"
-              onClick={() => onWiden(group)}
-              type="button"
-            >
-              Show {rest} more
-            </button>
-          )}
-        </div>
-      )}
+      {/* Every row is drawn, and only the shown ones are visible: a folded
+          group's rows and those past the first few stay in the list, hidden, so
+          the list still holds every record and opening a group draws nothing new. */}
+      <div className="turn-group-rows" hidden={!open}>
+        {group.rows.map((row, at) => (
+          <GroupRow
+            hidden={!open || (!widened && at >= GROUP_ROW_LIMIT)}
+            key={row.id}
+            onOpen={onOpen}
+            register={register}
+            row={row}
+            selected={
+              selectedItemId !== undefined &&
+              (row.id === selectedItemId ||
+                row.aliases.includes(selectedItemId))
+            }
+          />
+        ))}
+        {open && rest > 0 && (
+          <button
+            className="turn-group-more"
+            onClick={() => onWiden(group)}
+            type="button"
+          >
+            Show {rest} more
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -187,20 +188,24 @@ function TurnGroupView({
  * on one line cut with an ellipsis.
  */
 const GroupRow = memo(function GroupRow({
+  hidden,
   row,
   selected,
   register,
   onOpen,
 }: {
+  /** Drawn but not shown: in a folded group, or past the rows a group shows. */
+  readonly hidden: boolean;
   readonly row: ListRow;
   readonly selected: boolean;
   readonly register: (id: string, element: HTMLElement | null) => void;
   readonly onOpen: (id: string) => void;
 }) {
   const { id } = row;
+  // Only a shown row is a place the reading cursor can stand.
   const registered = useCallback(
-    (element: HTMLElement | null) => register(id, element),
-    [register, id],
+    (element: HTMLElement | null) => register(id, hidden ? null : element),
+    [register, id, hidden],
   );
   const failed = row.status === "failed";
   return (
@@ -209,9 +214,13 @@ const GroupRow = memo(function GroupRow({
       aria-label={row.title}
       className="transcript-item group-row"
       data-kind={row.label}
+      data-journal-seq={
+        row.row.rowKind === "event" ? row.row.event.seq : undefined
+      }
       data-row-id={row.id}
       data-selected={selected}
       data-status={row.status}
+      hidden={hidden}
       ref={registered}
     >
       <button

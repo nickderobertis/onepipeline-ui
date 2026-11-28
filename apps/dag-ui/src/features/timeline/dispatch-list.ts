@@ -114,6 +114,11 @@ export interface DispatchList {
   readonly counts: ReadonlyMap<EventType, number>;
   /** Every row a card draws, for an address to find it by. */
   readonly rows: readonly ListRow[];
+  /**
+   * Every record the cards took in, by row id — the turns' own bounds, which a
+   * card draws as its groups' spans rather than as rows, among them.
+   */
+  readonly held: readonly string[];
 }
 
 const SUPERVISOR_ROLE = "user";
@@ -535,28 +540,12 @@ function journalRow(row: TimelineRow, result?: TimelineRow): ListRow {
   };
 }
 
-/** A worker turn's rows: its calls folded with their results, its words beside. */
+/**
+ * A worker turn's rows: its calls folded with their results, its words beside —
+ * every message record, the turn's closing `turn-message` among them.
+ */
 function workerRows(rows: readonly TimelineRow[]): ListRow[] {
-  const ordered = [...rows];
-  const said = new Set(
-    ordered.flatMap((row) =>
-      row.rowKind === "event" &&
-      row.event.kind === "turn-activity" &&
-      row.event.fields?.kind === "message"
-        ? [row.event.description ?? ""]
-        : [],
-    ),
-  );
-  // The final answer is relayed twice — as the turn's last `message` activity and
-  // as its `turn-message` — and is one message to a reader.
-  const kept = ordered.filter(
-    (row) =>
-      !(
-        row.rowKind === "event" &&
-        row.event.kind === "turn-message" &&
-        said.has(row.event.description ?? "")
-      ),
-  );
+  const kept = [...rows];
   const tools = kept.filter((row) => labelOf(row) === "tool");
   const folded = foldTools(tools, (row) => {
     const event = row.rowKind === "event" ? row.event : undefined;
@@ -857,9 +846,26 @@ function buildCard(
 }
 
 /** The served groups' span rows that read outside every card. */
-function quiet(row: TimelineRow): boolean {
-  return row.rowKind === "span" && row.kind === "verification";
+/**
+ * Whether a row is the dispatched session's own and is read in its card: the
+ * session's sessions, its turns' records, its members' lifecycle and the
+ * records filed under its session. Everything else a dispatch's time holds — a
+ * verification, a surface, an edit, a check a host observed — is the node's,
+ * read in time order between the cards as it always was, where its loops still
+ * collapse and its surfaces still join.
+ */
+function inCard(row: TimelineRow): boolean {
+  if (row.rowKind === "span")
+    return row.kind === "dispatch" || row.kind === "pr-drafting";
+  if (row.rowKind !== "event") return false;
+  const { kind } = row.event;
+  return (
+    SESSION_KINDS.has(kind) ||
+    kind.startsWith("turn-") ||
+    kind.startsWith("member-")
+  );
 }
+const quiet = (row: TimelineRow): boolean => !inCard(row);
 
 /**
  * The event list of one node: its dispatches as cards of turns, and every record
@@ -913,6 +919,7 @@ export function dispatchList(
       });
   }
   const every: ListRow[] = [];
+  const held: string[] = [];
   const counts = new Map<EventType, number>();
   const segments: ListSegment[] = [];
   for (const part of chronological) {
@@ -927,6 +934,8 @@ export function dispatchList(
       continue;
     }
     gatherCard(part.card, part.members);
+    for (const member of part.members)
+      held.push(member.id, ...(member.aliases ?? []));
     const before = every.length;
     const card = buildCard(
       part.card,
@@ -938,7 +947,7 @@ export function dispatchList(
       counts.set(row.type, (counts.get(row.type) ?? 0) + 1);
     segments.push({ kind: "card", card });
   }
-  return { segments: segments.reverse(), counts, rows: every };
+  return { segments: segments.reverse(), counts, rows: every, held };
 }
 
 function withoutDispatch(row: TimelineRow): TimelineRow {
@@ -992,6 +1001,9 @@ export function groupHolding(
   }
   return undefined;
 }
+
+/** How many rows an open group shows before the reader asks for the rest. */
+export const GROUP_ROW_LIMIT = 8;
 
 /** What a group's header calls it. */
 export function groupTitle(group: TurnGroup): string {

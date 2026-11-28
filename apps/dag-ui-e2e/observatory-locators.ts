@@ -140,3 +140,33 @@ export async function openRepeatedLoops(page: Page): Promise<void> {
   const closed = page.getByRole("button", { name: /^Show all \d+$/u });
   while ((await closed.count()) > 0) await closed.first().click();
 }
+
+/**
+ * Open every folded turn of a node's event list, and show every row of each, as
+ * a reader opens the turns they came for: a dispatch's card opens its newest
+ * worker turn and the rulings on it, and folds the rest.
+ */
+export async function unfoldTurns(page: Page): Promise<void> {
+  const list = page.getByRole("region", { name: "Node transcript" });
+  // Re-asked each time round: opening one group changes which are folded.
+  const folded = list.locator(
+    "section.turn-group > button.turn-group-head[aria-expanded='false']",
+  );
+  while ((await folded.count()) > 0) await folded.first().click();
+  const more = list.getByRole("button", { name: /^Show \d+ more$/ });
+  while ((await more.count()) > 0) await more.first().click();
+}
+
+/** Show one row of the event list, opening the turn that holds it. */
+export async function revealRow(row: Locator): Promise<void> {
+  await row.waitFor({ state: "attached" });
+  if (await row.isVisible()) return;
+  const group = row.locator(
+    "xpath=ancestor::section[contains(concat(' ', @class, ' '), ' turn-group ')][1]",
+  );
+  const head = group.locator(":scope > button.turn-group-head");
+  if ((await head.getAttribute("aria-expanded")) === "false")
+    await head.click();
+  const more = group.getByRole("button", { name: /^Show \d+ more$/ });
+  if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
+}

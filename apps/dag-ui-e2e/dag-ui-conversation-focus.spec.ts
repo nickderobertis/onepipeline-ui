@@ -16,7 +16,7 @@ import {
   stopRecording,
 } from "./focus-recorder";
 import { appendLines } from "./load/journal";
-import { openRepeatedLoops } from "./observatory-locators";
+import { openRepeatedLoops, revealRow } from "./observatory-locators";
 
 /**
  * Every event and span that belongs to a conversation opens straight into that
@@ -158,6 +158,21 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
   );
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
   if ((await row.count()) === 0) await openRepeatedLoops(page);
+  if ((await row.count()) === 0) {
+    // A turn's own start and end are its group's span in the event list, never
+    // a row of it: the record is opened by its address, as a link to it opens
+    // it — pushed in place, so the recorder samples from before it opens.
+    await startRecording(page);
+    await page.evaluate((record) => {
+      const next = new URLSearchParams(window.location.search);
+      next.set("event", record);
+      window.history.pushState(null, "", `?${next}`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, id);
+    return;
+  }
+  // A row of a folded turn is shown by opening its turn, as a reader does.
+  await revealRow(row);
   await startRecording(page);
   await row.getByRole("button").first().click();
 }

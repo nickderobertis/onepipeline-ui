@@ -684,7 +684,7 @@ function NodeExecution({
       ),
     [readings, groupState],
   );
-  useNodeLoadProbe(projection, reading);
+  useNodeLoadProbe(projection, reading, dispatches.held);
   // The reading cursor measures every row it is given each time the rows change and
   // each time the list scrolls, which a node's read does once per batch it draws:
   // over a busy node's thousands of rows that measuring was most of the load. So
@@ -985,6 +985,7 @@ declare global {
 function useNodeLoadProbe(
   projection: ReturnType<typeof nodeTimelineV2>,
   reading: ReturnType<typeof transcriptEntries>,
+  carded: readonly string[],
 ): void {
   useLayoutEffect(() => {
     const probe = window.__nodeLoadProbe;
@@ -997,6 +998,9 @@ function useNodeLoadProbe(
     for (const entry of reading)
       if (entry.entryKind === "row") list.push(entry.row.id);
       else for (const member of entry.group.children) under(member);
+    // Every record a dispatch's card took in: its rows, drawn whether or not
+    // their group is open, and its turns' bounds, drawn as their groups' spans.
+    list.push(...carded);
     probe({
       chart: [
         ...projection.items.map((item) => item.id),
@@ -1004,7 +1008,7 @@ function useNodeLoadProbe(
       ],
       list,
     });
-  }, [projection, reading]);
+  }, [projection, reading, carded]);
 }
 
 /**
