@@ -152,12 +152,18 @@ export async function unfoldTurns(page: Page): Promise<void> {
   await nodeTimelineHeld(page);
   const list = page.getByRole("region", { name: "Node transcript" });
   // Re-asked each time round: opening one group changes which are folded.
-  const folded = list.locator(
-    "section.turn-group > .turn-group-bar > button.turn-group-head[aria-expanded='false']",
-  );
-  while ((await folded.count()) > 0) await folded.first().click();
-  const more = list.getByRole("button", { name: /^Show \d+ more$/ });
-  while ((await more.count()) > 0) await more.first().click();
+  const folded = list
+    .locator(
+      "section.turn-group > .turn-group-bar > button.turn-group-head[aria-expanded='false']",
+    )
+    .filter({ visible: true });
+  // Pressed from the keyboard, as a keyboard reader opens a turn: a drawer left
+  // open over the list does not stand between a key and the header it focused.
+  while ((await folded.count()) > 0) await folded.first().press("Enter");
+  const more = list
+    .getByRole("button", { name: /^Show \d+ more$/ })
+    .filter({ visible: true });
+  while ((await more.count()) > 0) await more.first().press("Enter");
 }
 
 /** Show one row of the event list, opening the turn that holds it. */

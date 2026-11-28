@@ -32,7 +32,7 @@ import {
 import { graphTimeline } from "../features/timeline/graph-timeline";
 import {
   cycleLabel,
-  eventList,
+  joinedEventList,
   nodeTimelineV2,
   readingRows,
   type TimelineRow,
@@ -533,7 +533,7 @@ function useFirstNodeTimeline(
       ? {
           ...segment,
           entries: transcriptEntries(
-            eventList(segment.rows, hidden),
+            joinedEventList(segment.rows, hidden),
             new Set(),
           ),
         }

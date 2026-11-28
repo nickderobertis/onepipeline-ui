@@ -694,6 +694,18 @@ export function eventList(
   return collapseCycles(onlyTypes(joinRows(rows), hidden));
 }
 
+/**
+ * [`eventList`], over rows already joined — a surface's records into its one
+ * row — which joining again would undo: the second pass sees one record of the
+ * surface and keeps no alias for the rest.
+ */
+export function joinedEventList(
+  rows: readonly TimelineRow[],
+  hidden: ReadonlySet<EventType> = new Set(),
+): readonly TimelineRow[] {
+  return collapseCycles(onlyTypes([...rows], hidden));
+}
+
 /** How many rows a list holds, however deeply nested. */
 export function rowCount(rows: readonly TimelineRow[]): number {
   return count(rows);

@@ -83,8 +83,8 @@ import { useTimelineHoverReport } from "./TimelinePopover";
 import {
   compactTimelineItems,
   compactTimelineMarkers,
-  eventList,
   findRow,
+  joinedEventList,
   nodeTimeline,
   nodeTimelineV2,
   pathTo,
@@ -587,7 +587,7 @@ function NodeExecution({
   const listed = useMemo(
     () =>
       dispatches.segments.flatMap((segment) =>
-        segment.kind === "rows" ? eventList(segment.rows, hidden) : [],
+        segment.kind === "rows" ? joinedEventList(segment.rows, hidden) : [],
       ),
     [dispatches, hidden],
   );
@@ -621,7 +621,7 @@ function NodeExecution({
           ? {
               ...segment,
               entries: transcriptEntries(
-                eventList(segment.rows, hidden),
+                joinedEventList(segment.rows, hidden),
                 openNow,
               ),
             }

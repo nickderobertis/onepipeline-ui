@@ -1037,6 +1037,11 @@ p {
 .turn-group {
   border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
+/* The turn the reader opened from its header, marked as the row they opened is. */
+.turn-group[data-selected="true"] > .turn-group-bar {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
 .turn-group-bar {
   display: flex;
   align-items: center;

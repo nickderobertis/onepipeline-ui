@@ -48,6 +48,7 @@ import {
   metrics as metricTiles,
   navigationTakesRowsLive,
   timelineLane,
+  unfoldTurns,
   unfoldTurnsIfAny,
 } from "./observatory-locators";
 import {
@@ -1380,10 +1381,13 @@ test("scrolls the transcript to the journal record a marker names", async ({
   const focused = transcript.locator('[data-selected="true"]');
   await expect(focused).toHaveCount(1);
   await expect(focused).toHaveAccessibleName(marked.replace(", marker", ""));
-  // Focusing is a move, not just a highlight: the reading position follows.
+  // Focusing is a move, not just a highlight: the reading position follows, to
+  // wherever the record sits — the newest dispatch reads first, so the latest
+  // marker's record can be above where the reader was.
   await expect
     .poll(() => transcript.evaluate((element) => element.scrollTop))
-    .toBeGreaterThan(before);
+    .not.toBe(before);
+  await expect(focused).toBeInViewport();
   // And the moment it moved to is in the address, so the reading is bookmarkable.
   await expect
     .poll(() => new URL(page.url()).searchParams.get("event"))
@@ -2440,6 +2444,8 @@ test("a repeated record is one block and different sessions are rows, even when 
     await readNodeTranscript(page, runId, node, () =>
       openObservatory(page, `/?run=${runId}&node=${node}`),
     );
+    // Its read was held past the wait for cards: its turns are opened now.
+    await unfoldTurns(page);
     // Each dispatch is its own session under its own name, so none repeats
     // another: every one is a row.
     await expect(
@@ -2482,6 +2488,8 @@ test("recovers a node transcript with Refresh after a connection reset", async (
   await readNodeTranscript(page, runId, narrow_node, () =>
     page.getByRole("button", { name: "Refresh", exact: true }).click(),
   );
+  // Each dispatch's session is a row of its card's Session turn.
+  await unfoldTurns(page);
   await expect(
     reading(page).getByRole("article", { name: /^worker \(/ }),
   ).toHaveCount(threshold - 1);
@@ -2510,7 +2518,8 @@ test("draws what a ready node was waiting for as spans of its own", async ({
     ).toHaveCount(1);
   }
   // And the queue clears before the dispatch it was holding: the last of them ends
-  // where the run said the hold cleared, and the session opens after that.
+  // where the run said the hold cleared, and the session opens after that — its
+  // card reading above the queue, as the newest dispatch reads first.
   const stamps = await reading(page)
     .getByRole("article")
     .evaluateAll((rows) =>
@@ -2521,7 +2530,8 @@ test("draws what a ready node was waiting for as spans of its own", async ({
   );
   const dispatched = stamps.findIndex((label) => label.startsWith("worker ("));
   expect(last).toBeGreaterThanOrEqual(0);
-  expect(dispatched).toBeGreaterThan(last);
+  expect(dispatched).toBeGreaterThanOrEqual(0);
+  expect(dispatched).toBeLessThan(last);
 
   // The plot draws it in a lane of its own, so the gap that used to read as the
   // harness having done nothing is now the queue it really was.
@@ -3956,6 +3966,8 @@ test("shows a turn the dispatch relays while its transcript is open", async ({
   await page
     .getByRole("button", { name: /dashboard: (running|done)/ })
     .press("Enter");
+  // The worker's session is a row of its dispatch's Session turn.
+  await unfoldTurnsIfAny(page);
   await page
     .getByRole("region", { name: "Node transcript" })
     .getByRole("button", { name: /^Open worker \(engineer-dashboard\)/ })
@@ -4011,6 +4023,8 @@ test("shows what a worker said and reasoned as its words, never as tool calls", 
   await page
     .getByRole("button", { name: /dashboard: (running|done)/ })
     .press("Enter");
+  // The worker's session is a row of its dispatch's Session turn.
+  await unfoldTurnsIfAny(page);
   await page
     .getByRole("region", { name: "Node transcript" })
     .getByRole("button", { name: /^Open worker \(engineer-dashboard\)/ })

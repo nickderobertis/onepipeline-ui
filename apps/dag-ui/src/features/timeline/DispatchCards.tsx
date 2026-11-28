@@ -119,10 +119,18 @@ function TurnGroupView({
   const named = group.word === undefined ? title : `${title} · ${group.word}`;
   return (
     <section
+      aria-current={
+        selectedItemId !== undefined && selectedItemId === group.opener
+          ? "true"
+          : undefined
+      }
       aria-label={named}
       className="turn-group"
       data-open={open}
       data-role={group.role}
+      data-selected={
+        selectedItemId !== undefined && selectedItemId === group.opener
+      }
     >
       <div className="turn-group-bar">
         <button
