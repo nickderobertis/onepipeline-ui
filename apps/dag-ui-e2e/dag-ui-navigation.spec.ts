@@ -769,6 +769,18 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   // between is the unplaced reading's, which the scroll below is then held against.
   await expect(reading).toBeVisible();
   await expect(reading).toContainText("Lane: monitor");
+  // The expanded run plot lays its lanes out as its rows' reads land, which moves
+  // everything below it: measured once the segment has stopped moving, so what is
+  // compared below is the scroll alone.
+  let settledAt: number | undefined;
+  await expect
+    .poll(async () => {
+      const at = (await segment.boundingBox())?.y;
+      const still = at !== undefined && at === settledAt;
+      settledAt = at;
+      return still;
+    })
+    .toBe(true);
   const before = await reading.boundingBox();
   const anchoredAt = await segment.boundingBox();
   await page.locator(".overall-hero").hover();
