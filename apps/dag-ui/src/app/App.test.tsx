@@ -174,15 +174,16 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
       // The member lanes are the run's own words, in the order the payload served
-      // them — this host's shape, served by nothing built in here.
+      // them — this host's shape, served by nothing built in here — and the
+      // judge's sessions in the judge lane after them.
     ).toEqual([
       "Queued",
       "worker",
-      "judge",
       "check-in",
       "pr-author",
       "llmlint",
       "monitor",
+      "Judge",
       "Verification",
       "Publication",
       "Lock waits",
@@ -1634,8 +1635,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
       "check-in",
       "worker",
       "llmlint",
-      "judge",
       "pr-author",
+      "Judge",
       "Lock waits",
       "Idle",
     ]);
