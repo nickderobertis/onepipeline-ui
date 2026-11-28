@@ -284,7 +284,7 @@ export const API_V2_FILTER_PROFILES = {
  * `assistant` is the reply alone, `reasoning` `null`. The literal moves because a
  * client written against `29` shows the reply and loses what was said before it.
  */
-export const TELEMETRY_SCHEMA_VERSION = 30;
+export const TELEMETRY_SCHEMA_VERSION = 31;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -1208,6 +1208,8 @@ export const conversationToolEventSchema = openObject({
   name: z.string().nullable().optional(),
   output: z.string().nullable().optional(),
   toolCallId: z.string().min(1).optional(),
+  /** A history record's terminal state for the event (schema 31), e.g. `failed`. */
+  status: z.string().min(1).optional(),
   output_truncated: z.literal(true).optional(),
   input_truncated: z.literal(true).optional(),
 });
@@ -1239,6 +1241,28 @@ export const conversationAgentEventSchema = openObject({
   kind: z.enum(["message", "reasoning"]),
   text: z.string(),
 });
+/**
+ * Which of the judge's turns a `<session>.judge` turn is (schema 31, plan `a0`):
+ * a supervisor's ruling on one worker turn, the verdict judge's, or the closing
+ * conclusion. The server decides it from the history record and the report.
+ */
+export const judgeTurnKindSchema = z.enum(["supervisor", "verdict", "conclusion"]);
+/** A conversation and one of its `turns[].id`, as the two directions name each other. */
+export const conversationTurnRefSchema = openObject({
+  conversation: z.string().min(1),
+  turn: z.string().min(1),
+});
+/** A judge turn's own kind and the worker turn it ruled on, where one is. */
+export const conversationJudgeSchema = openObject({
+  kind: judgeTurnKindSchema,
+  rules_on: conversationTurnRefSchema.optional(),
+});
+/** One judge turn that ruled on the worker turn it is served on. */
+export const conversationJudgedBySchema = openObject({
+  conversation: z.string().min(1),
+  turn: z.string().min(1),
+  kind: judgeTurnKindSchema,
+});
 export const conversationTurnSchema = openObject({
   /** The turn's words in index order; absent on a turn that said nothing. */
   agentEvents: z.array(conversationAgentEventSchema).optional(),
@@ -1248,6 +1272,10 @@ export const conversationTurnSchema = openObject({
   finishedAt: timestamp.nullable().optional(),
   harness: z.string(),
   id: z.string(),
+  /** On a judge conversation's turn: its kind and what it ruled on. */
+  judge: conversationJudgeSchema.optional(),
+  /** On a worker turn: every judge turn that ruled on it; absent where none did. */
+  judged_by: z.array(conversationJudgedBySchema).min(1).optional(),
   /** Each judge's decision on this turn; absent on a turn no judge decided on. */
   judges: z.array(conversationJudgeDecisionSchema).optional(),
   model: z.string().nullable(),

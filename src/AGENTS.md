@@ -386,9 +386,12 @@ fall-through.
 **And it is the whole of what any run holds about the judge that supervised the
 dispatch.** A plan node dispatches one graph member — `worker`, in
 `graphs/node-scope.yaml` — and the judge runs *inside* onejudge, so nothing
-relays a judge session and no producer change here can. The report does, and only
-once the member settles, which is why `payload::judge_conversation` and
-`payload::judge_span` exist at all.
+relays a judge session as a transcript and no producer change here can. The
+report does, once the member settles, which is why `payload::judge_conversation`
+and `payload::judge_span` exist at all; before it settles, the member's own
+`oneharness-session` records `{role: judge}` are all there is, so
+`payload::live_judge_conversation` serves the supervisor's turns from them and no
+verdict or conclusion (the manager's ruling `a0` on live judge conversations).
 
 Three constraints on that reading, each because the obvious alternative is worse:
 
@@ -396,23 +399,28 @@ Three constraints on that reading, each because the obvious alternative is worse
   only per-turn bounds any report here holds for that side, so a report holding
   none has no judge turn to serve — an empty conversation would say the judge
   recorded nothing, which is a different fact.
-- **A judge turn is bounded, not transcribed.** The report keys no text to one and
-  this crate invents no pairing: the two sides number their turns independently,
-  and the judge's authored prose already reaches the wire as each agent turn's
-  `user` message.
+- **A judge turn is transcribed from the history record its call wrote, and tied
+  to the worker turn it ruled on by plan `a0`'s rule, never by position.** The
+  report keys no text to one, but every judge call writes a oneharness history
+  record, located through the report row's `history_id` and the attribution's
+  `history_file` (or the member's `oneharness-session` records) and read through
+  the artifact route's reader (`RecordedTurn`). `payload::JudgePlan` is the one
+  reading both `judge` and `judged_by` come from, so the two directions cannot
+  disagree. Kind is the record's `labels.role` and, where no `labels.judge` key
+  vouches for it, the report's `processes[]` op — never the harness, because one
+  harness runs both the supervisor and the verdict judge. A turn no source locates
+  keeps its bounds and says so rather than borrowing another call's words.
 - **Its conclusion is keyed to the dispatch, not to a turn**, so it is one closing
-  turn rather than smeared over them, and it lands in the turn's `unknown` — the
-  field this wire already carries a producer's own record on. No field is added
-  and neither closed role vocabulary moves, because both already carry `judge`.
+  turn rather than smeared over them: its verdicts and completion reason are its
+  `assistant` text, and stay on its `unknown` as they were first served.
 
 **What each judge of a stacked panel decided is keyed to the turn it judged, and
 served on that row.** A report's `judge_decisions` holds one entry per supervisor
 turn, numbered by the agent turn that supervisor turn judged — the number every
 join above already uses — so `payload::judge_decisions` puts each judge's
 `JudgeDecision`, serialized by onejudge's own derives, on that agent turn's row as
-`judges` and on no other. Not on the judge's own conversation: a judge turn is
-bounded rather than transcribed, and nothing keys one of its rows to a panel
-member's decision. Where the run holds no report, the session's `judge-decided`
+`judges` and on no other. Not on the judge's own conversation: nothing keys a
+panel member's decision to one of its turns. Where the run holds no report, the session's `judge-decided`
 records fill the same field, joined the way a settlement is — `{stream}.{member}`,
 because they carry no `session` label — and they are never turns:
 `payload::is_turn_record` does not admit them.

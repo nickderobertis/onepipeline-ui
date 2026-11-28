@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Every successful response carries the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(30), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(31), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -9194,9 +9194,17 @@ fn a_settled_dispatch_serves_the_judge_that_supervised_it_as_its_own_conversatio
         );
     }
 
-    // No text against a judge turn, because the report keys none to one.
+    // This run names no history record for either judge call, so each is served
+    // bounded, saying so, and never with words that were not the judge's.
+    // (`judge_conversation.rs` serves judge turns from their history records.)
     for turn in turns.iter().take(2) {
-        assert_eq!(turn["assistant"], json!(null), "{turn}");
+        assert!(
+            turn["assistant"]
+                .as_str()
+                .is_some_and(|note| note.starts_with("transcript unavailable:")),
+            "{turn}"
+        );
+        assert_eq!(turn["judge"]["kind"], json!("supervisor"), "{turn}");
         assert_eq!(turn["user"], json!(""), "{turn}");
         assert_eq!(turn["tools"], json!([]), "{turn}");
         for prose in [fixture_run::REVIEW_PROMPT, fixture_run::REVIEW_REPLY] {
@@ -9207,7 +9215,21 @@ fn a_settled_dispatch_serves_the_judge_that_supervised_it_as_its_own_conversatio
 
     // The conclusion, which the report keys to the dispatch rather than a turn.
     let closing = &turns[2];
-    assert_eq!(closing["assistant"], json!(fixture_run::JUDGE_ASSESSMENT));
+    assert_eq!(closing["judge"]["kind"], json!("conclusion"));
+    let text = closing["assistant"]
+        .as_str()
+        .expect("the conclusion's text");
+    assert!(text.starts_with(fixture_run::JUDGE_ASSESSMENT), "{text}");
+    for (criterion, reason) in fixture_run::JUDGE_CRITERIA {
+        assert!(
+            text.contains(&format!("- {criterion} — **met**: {reason}")),
+            "{text}"
+        );
+    }
+    assert!(
+        text.contains("**Completion reason:** the change is approved"),
+        "{text}"
+    );
     let verdicts = closing["unknown"]["verdicts"]
         .as_array()
         .expect("the judge's verdicts");
@@ -9789,8 +9811,9 @@ fn a_judge_lane_the_run_never_closed_is_served_open_and_its_conclusion_whole() {
         "cut short at {} bytes",
         assessment.len()
     );
+    // Whole, and then the verdicts the conclusion lists after it (schema 31).
     assert!(
-        assessment.ends_with("and that is the whole of it."),
+        assessment.contains("and that is the whole of it.\n\n**Verdicts**"),
         "{closing}"
     );
     assert_eq!(

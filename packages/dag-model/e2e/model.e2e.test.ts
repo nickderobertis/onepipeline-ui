@@ -814,6 +814,48 @@ test("a package consumer reads one dispatch's two sessions, its turn timing, and
   ).toThrow();
 });
 
+test("a served judge conversation and the worker turns it ruled on name each other", async () => {
+  // Schema 31's two directions, as `tests/contract.rs` pins the server's: every
+  // judge turn carries its kind, and each `rules_on` a worker turn whose own
+  // `judged_by` names that judge turn back.
+  const judged = dagConversationSchema.parse(
+    await served("run-judge-conversation.json"),
+  );
+  const worker = dagConversationSchema.parse(
+    await served("run-judged-conversation.json"),
+  );
+  const kinds = judged.conversation.turns.map((turn) => turn.judge?.kind);
+  expect(kinds).toEqual(["supervisor", "supervisor", "conclusion"]);
+  const workerTurns = new Map(
+    worker.conversation.turns.map((turn) => [turn.id, turn]),
+  );
+  const ruling = judged.conversation.turns.filter((turn) => turn.judge?.rules_on);
+  expect(ruling.length).toBeGreaterThan(0);
+  for (const turn of ruling) {
+    const target = turn.judge?.rules_on;
+    expect(target?.conversation).toBe(worker.conversation.id);
+    const ruledOn = workerTurns.get(target?.turn ?? "");
+    expect(ruledOn?.judged_by).toContainEqual({
+      conversation: judged.conversation.id,
+      turn: turn.id,
+      kind: turn.judge?.kind,
+    });
+  }
+  // And a turn no judge ruled on carries no `judged_by` at all.
+  expect(() =>
+    conversationTurnSchema.parse({
+      ...worker.conversation.turns[0],
+      judged_by: [],
+    }),
+  ).toThrow();
+  expect(() =>
+    conversationTurnSchema.parse({
+      ...judged.conversation.turns[0],
+      judge: { kind: "judge" },
+    }),
+  ).toThrow();
+});
+
 test("this repository's own served goldens parse through the public parsers", async () => {
   // The corpus above is what a conforming server may serve; these are what the axum
   // server in this repository actually does serve, pinned byte for byte by

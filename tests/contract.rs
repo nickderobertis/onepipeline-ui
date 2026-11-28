@@ -525,7 +525,28 @@ fn every_route_serves_the_payload_its_golden_pins() {
          would be pinned absent — read the server's own account of why on stderr"
     );
 
-    let served: [(&str, Value); 7] = [
+    let served: [(&str, Value); 9] = [
+        // The judge's conversation of a settled dispatch and the worker
+        // conversation it ruled on: the two directions of schema 31's tie, each
+        // golden carrying one, so the browser's parser and this server fail
+        // together.
+        (
+            "run-judge-conversation.json",
+            enveloped(
+                store.conversation(
+                    &run,
+                    &ConversationId::try_from(fixture_run::REVIEW_JUDGE_CONVERSATION_ID)
+                        .expect("valid"),
+                ),
+            ),
+        ),
+        (
+            "run-judged-conversation.json",
+            enveloped(store.conversation(
+                &run,
+                &ConversationId::try_from(fixture_run::REVIEW_CONVERSATION_ID).expect("valid"),
+            )),
+        ),
         (
             "runs.json",
             enveloped(store.runs(&RunsQuery::Page(RunsPage {
@@ -1183,7 +1204,7 @@ fn the_acting_sessions_key_round_trips_when_present_and_is_omitted_when_absent()
 #[test]
 fn the_schema_version_the_envelope_carries_is_the_one_the_contract_names() {
     // The contract names the version in prose; the constant is what is served.
-    assert_eq!(TELEMETRY_SCHEMA_VERSION, 30);
+    assert_eq!(TELEMETRY_SCHEMA_VERSION, 31);
     assert!(contract_text().contains(&format!("schema {TELEMETRY_SCHEMA_VERSION}")));
     // The timeline's own meaning moves on its own, so the document names it on its
     // own: a bump nobody wrote a paragraph for is a payload a client is told
