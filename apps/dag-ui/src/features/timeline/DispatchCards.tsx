@@ -47,13 +47,13 @@ export function DispatchCardView({
 }) {
   return (
     <section aria-label={card.label} className="dispatch-card">
-      <h3 className="dispatch-card-head">
-        <span>{card.label}</span>
+      <header className="dispatch-card-head">
+        <h3>{card.label}</h3>
         <span className="dispatch-card-meta">
           <Timestamp at={card.startedAt} /> ·{" "}
           {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
         </span>
-      </h3>
+      </header>
       {card.groups.map((group) => (
         <TurnGroupView
           group={group}
@@ -242,6 +242,10 @@ const GroupRow = memo(function GroupRow({
             row.title
           ) : null}
           {failed && <span className="group-row-status">failed</span>}
+          {/* A session says how it stands, as its row always has. */}
+          {row.row.rowKind === "span" && row.status !== undefined && (
+            <span className="group-row-state">{row.status}</span>
+          )}
         </span>
         <span className="group-row-time">
           {row.at !== undefined && <Timestamp at={row.at} />}

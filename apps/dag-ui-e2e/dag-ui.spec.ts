@@ -48,6 +48,7 @@ import {
   metrics as metricTiles,
   navigationTakesRowsLive,
   timelineLane,
+  unfoldTurns,
 } from "./observatory-locators";
 import {
   FIXTURE_WORKSPACE,
@@ -90,6 +91,10 @@ async function openObservatory(
 ): Promise<void> {
   await page.goto(path);
   await expect(page.getByRole("main")).toBeVisible();
+  // A node's dispatches read as cards of turns, folded but the newest: each
+  // journey here reads every row, so every turn is opened as a reader would.
+  if (new URLSearchParams(path.split("?")[1] ?? "").has("node"))
+    await unfoldTurns(page);
 }
 
 /** All pages the real server currently serves, including settled recordings. */

@@ -1021,6 +1021,11 @@ p {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+.dispatch-card-head > h3 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
 .dispatch-card-meta {
   font-weight: 400;
   letter-spacing: 0;
@@ -1112,6 +1117,10 @@ p {
 .group-row-command {
   font-family: var(--font-mono);
   font-size: 11px;
+}
+.group-row-state {
+  margin-left: 6px;
+  color: var(--muted-foreground);
 }
 .group-row-status {
   margin-left: 6px;

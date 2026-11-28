@@ -15,6 +15,7 @@ import {
   loadRunRecords,
   nodeTimelineHeld,
   openRepeatedLoops,
+  unfoldTurns,
 } from "./observatory-locators";
 import { SERVED_UI_URL } from "./playwright.config";
 
@@ -100,24 +101,29 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
   });
   await expect(worker).toBeVisible();
   await expect(drafter).toBeVisible();
+  // Every turn of each card opened, as a reader opens the ones they came for.
+  await unfoldTurns(page);
+  const transcript = page.getByRole("region", { name: "Node transcript" });
   await expect(
     page.getByRole("region", { name: "Dispatch 2", exact: true }),
   ).toHaveCount(0);
-  for (const kind of [
-    "session-opened",
-    "graph-started",
-    "member-started",
-    "member-heartbeat",
-    "turn-activity",
-    "gate-run",
-    "session-closed",
-  ]) {
+  // The session's own records in its card; a gate the node ran in the
+  // session's time is the node's, read between the cards.
+  for (const [kind, inside] of [
+    ["session-opened", worker],
+    ["graph-started", worker],
+    ["member-started", worker],
+    ["member-heartbeat", worker],
+    ["turn-activity", worker],
+    ["gate-run", transcript],
+    ["session-closed", worker],
+  ] as const) {
     const recorded = served.spans
       .flatMap((span) => span.events)
       .find((event) => event.kind === kind);
     const label = recorded === undefined ? kind : rowLabel(recorded);
     await expect(
-      worker
+      inside
         .getByRole("button", { name: `Open ${label}`, exact: true })
         .first(),
     ).toBeAttached();
@@ -129,7 +135,12 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
         .first(),
     ).toBeAttached();
   }
-  for (const group of [worker, drafter]) {
+  // Each turn of a card reads in recorded order.
+  for (const group of [
+    ...(await worker.locator("section.turn-group").all()),
+    ...(await drafter.locator("section.turn-group").all()),
+  ]) {
+    if ((await group.getByRole("article").count()) === 0) continue;
     const stamps = await group
       .getByRole("article")
       .filter({
@@ -141,10 +152,14 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
       .evaluateAll((times) =>
         times.map((time) => Date.parse(time.getAttribute("datetime") ?? "")),
       );
-    expect(stamps.length).toBeGreaterThan(0);
+    if (stamps.length === 0) continue;
     expect(stamps).toEqual([...stamps].sort((a, b) => a - b));
   }
-  for (const kind of ["gate-run", "session-closed", "node-dispatched"]) {
+  for (const [kind, inside] of [
+    ["gate-run", transcript],
+    ["session-closed", worker],
+    ["node-dispatched", worker],
+  ] as const) {
     const record = served.spans
       .flatMap((span) => span.events)
       .find((event) => event.kind === kind);
@@ -157,7 +172,7 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
         .map(([key]) => key),
     );
     expect(record?.fields).toBeDefined();
-    await worker
+    await inside
       .getByRole("button", { name: `Open ${kind}`, exact: true })
       .first()
       .click();
@@ -565,15 +580,28 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   // are read through the page's own control before every record is counted.
   await nodeTimelineHeld(page);
   await openRepeatedLoops(page);
+  await unfoldTurns(page);
+  // Newest first, each dispatch a card of its own.
   const headings = await page
     .getByRole("heading", { level: 3 })
     .filter({
       hasText: /^(Dispatch \d+|Change request drafter|Review reply drafter)$/,
     })
     .allTextContents();
-  expect(headings).toEqual(groups);
-  for (const name of groups) {
-    const group = page.getByRole("region", { name, exact: true });
+  expect(headings).toEqual([...groups].reverse());
+  const turns = (
+    await Promise.all(
+      groups.map((name) =>
+        page
+          .getByRole("region", { name, exact: true })
+          .locator("section.turn-group")
+          .all(),
+      ),
+    )
+  ).flat();
+  let stamped = 0;
+  // Each turn of a card reads in recorded order.
+  for (const group of turns) {
     const stamps = await group
       .getByRole("article")
       .filter({
@@ -585,9 +613,10 @@ test("retries, equal timestamps and repeated relays keep every record under its 
       .evaluateAll((times) =>
         times.map((time) => Date.parse(time.getAttribute("datetime") ?? "")),
       );
-    expect(stamps.length).toBeGreaterThan(0);
+    stamped += stamps.length;
     expect(stamps).toEqual([...stamps].sort((a, b) => a - b));
   }
+  expect(stamped).toBeGreaterThan(0);
   const identity = fixture.records.find(
     (record) => record.kind === "session-opened",
   );
@@ -605,13 +634,14 @@ test("retries, equal timestamps and repeated relays keep every record under its 
       "member-started",
       "member-heartbeat",
       "turn-activity",
-      "gate-run",
       "session-closed",
     ]) {
       const labels = own.events
         .filter(
           (event) =>
             event.kind === kind &&
+            // A tool's result is read on its call's row, never a row of its own.
+            event.fields?.kind !== "tool_result" &&
             event.persona === "engineer" &&
             (index === 1
               ? event.stream?.endsWith("-retry")
@@ -624,6 +654,17 @@ test("retries, equal timestamps and repeated relays keep every record under its 
         ).toHaveCount(labels.filter((each) => each === label).length);
     }
   }
+  // A gate the node ran is the node's, read between the cards, once each.
+  const gates = own.events.filter((event) => event.kind === "gate-run");
+  expect(gates.length).toBeGreaterThan(0);
+  const outsideCards = await page
+    .getByRole("region", { name: "Node transcript" })
+    .locator("article.transcript-item")
+    .evaluateAll(
+      (rows) =>
+        rows.filter((row) => row.closest(".dispatch-card") === null).length,
+    );
+  expect(outsideCards).toBeGreaterThanOrEqual(gates.length);
   for (const name of ["Change request drafter", "Review reply drafter"]) {
     await expect(
       page
@@ -887,6 +928,8 @@ test("harness-only intervals and points open transcripts without consuming work 
     page.getByRole("region", { name: "Timeline item detail" }),
   ).toContainText("timeline-observer transcript");
   await page.goto(`/?run=${run}&node=${corpus.node}`);
+  // The harness session is a row of its dispatch's Session turn.
+  await unfoldTurns(page);
   await page
     .getByRole("button", {
       name: "Open node (timeline-worker · no recorded end)",
@@ -966,7 +1009,9 @@ test("keeps the reading cursor when an open event's timeline is expanded", async
   // about the cursor over a transcript already held, so it waits for that first.
   await nodeTimelineHeld(page);
   const initialReading = await cursor.getAttribute("style");
-  await worker
+  // A gate the node ran is read between the dispatch cards.
+  await page
+    .getByRole("region", { name: "Node transcript" })
     .getByRole("button", { name: "Open gate-run", exact: true })
     .first()
     .click();

@@ -11,6 +11,7 @@ import { z } from "zod";
 import { seen, watch } from "./dom-watch";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { appendRecords } from "./load/journal";
+import { unfoldTurns } from "./observatory-locators";
 import {
   backdrop,
   computedColour,
@@ -75,6 +76,9 @@ async function openNode(page: Page, run: string, node: string): Promise<void> {
   await expect(
     page.getByRole("region", { name: `Timeline for ${node}` }),
   ).toBeVisible();
+  // A dispatch's rows are its turns', folded but the newest: opened as a
+  // reader opens the turns they came for.
+  await unfoldTurns(page);
 }
 
 /** Open the transcript row whose one line is `label`. */

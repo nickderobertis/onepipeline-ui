@@ -698,13 +698,13 @@ function FirstCard({
 }) {
   return (
     <section aria-label={card.label} className="dispatch-card">
-      <h3 className="dispatch-card-head">
-        <span>{card.label}</span>
+      <header className="dispatch-card-head">
+        <h3>{card.label}</h3>
         <span className="dispatch-card-meta">
           <Timestamp at={card.startedAt} /> ·{" "}
           {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
         </span>
-      </h3>
+      </header>
       {card.groups.map((group) => {
         const open = opened.has(group.id);
         const duration =

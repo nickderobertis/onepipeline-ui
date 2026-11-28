@@ -673,12 +673,17 @@ test("a dropped stream resumes from its last frame, and every change made meanwh
     recordActivity(server, run, node, `on ${view} ${since}`);
     await page.waitForTimeout(1_000);
     // Opening a node reads its whole timeline once, as it opens; nothing else is
-    // read, and nothing at all for the view left behind.
-    expect(
-      requestsSince(wire, since).filter((request) =>
-        request.startsWith("GET /api/v2/runs/"),
-      ),
-    ).toEqual(
+    // read but each shown dispatch's judge conversation, once, for its rulings —
+    // and nothing at all for the view left behind.
+    const reads = requestsSince(wire, since).filter((request) =>
+      request.startsWith("GET /api/v2/runs/"),
+    );
+    const judged = reads.filter((request) =>
+      /\/conversations\/[^/]+\.judge$/u.test(request),
+    );
+    expect(new Set(judged).size).toBe(judged.length);
+    if (view !== "node") expect(judged).toEqual([]);
+    expect(reads.filter((request) => !judged.includes(request))).toEqual(
       view === "node" ? [`GET /api/v2/runs/${run}/timeline/node-stream`] : [],
     );
     // Only the view on screen is patched: a hidden timeline is not.

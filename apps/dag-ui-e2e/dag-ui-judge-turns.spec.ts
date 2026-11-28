@@ -70,7 +70,11 @@ async function openWorkerTurn(page: Page, list: Locator, turn: number) {
   const head = group.locator(":scope > .turn-group-head");
   if ((await head.getAttribute("aria-expanded")) === "false")
     await head.click();
-  await group.locator("article.group-row[data-kind='message'] button").click();
+  // The turn's closing message: the record its answer is.
+  await group
+    .locator("article.group-row[data-kind='message'] button")
+    .last()
+    .click();
   expect(await markedTurn(page)).toBe(`${facts.sessions[2]}.${turn - 1}`);
 }
 

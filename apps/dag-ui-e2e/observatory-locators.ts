@@ -147,6 +147,9 @@ export async function openRepeatedLoops(page: Page): Promise<void> {
  * worker turn and the rulings on it, and folds the rest.
  */
 export async function unfoldTurns(page: Page): Promise<void> {
+  // Once the node's whole read is held: a card a later page brings would
+  // otherwise arrive folded after the turns were opened.
+  await nodeTimelineHeld(page);
   const list = page.getByRole("region", { name: "Node transcript" });
   // Re-asked each time round: opening one group changes which are folded.
   const folded = list.locator(

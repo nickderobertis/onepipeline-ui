@@ -130,6 +130,8 @@ const SUPERVISOR_ROLE = "user";
 const SESSION_KINDS: ReadonlySet<string> = new Set([
   "session-opened",
   "session-closed",
+  "graph-started",
+  "graph-settled",
   "member-started",
   "member-settled",
   "oneharness-session",

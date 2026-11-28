@@ -18,6 +18,7 @@ import {
 import { z } from "zod";
 import { fixture, runs } from "./fixture-facts";
 import { startFixtureServer } from "./fixture-server";
+import { unfoldTurns } from "./observatory-locators";
 
 /**
  * Browser run controls and read panels, driven against the real read API over
@@ -203,6 +204,8 @@ test("observer and worker harness sessions open from their timelines", async ({
     (session) => session.labels["onepipeline.scope"] === "node",
   );
   if (worker === undefined) throw new Error("worker session");
+  // The harness sessions are rows of their dispatches' Session turns.
+  await unfoldTurns(page);
   await page
     .getByRole("button", {
       name: `Open node (${worker.name} · no recorded end)`,
