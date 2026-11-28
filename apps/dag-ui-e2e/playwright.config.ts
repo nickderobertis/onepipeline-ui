@@ -244,7 +244,11 @@ const OWN_SERVERS = [
  * appended to it, they took the tier past test-linux's step, and beside it they end
  * inside the shared-server lane (docs/linux-cold-cache-timing.md).
  */
-const CONVERSATION_FOCUS = ["**/dag-ui-conversation-focus.spec.ts"];
+const CONVERSATION_FOCUS = [
+  "**/dag-ui-conversation-focus.spec.ts",
+  "**/dag-ui-judge-events.spec.ts",
+  "**/dag-ui-judge-turns.spec.ts",
+];
 
 export default defineConfig({
   testDir: ".",

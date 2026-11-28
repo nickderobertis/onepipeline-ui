@@ -22,6 +22,7 @@
  *                      | --review-loop-corpus | --command-steps-corpus
  *                      | --refusals-corpus | --event-list-corpus
  *                      | --conversation-focus-corpus
+ *                      | --judge-turns-corpus
  *                      | --transcripts-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
@@ -63,6 +64,7 @@
  *                     | --remove-page-runs | --grow-worker-session N
  *                     | --record-activity NAME --activity-detail TEXT
  *                     | --record-words KIND --words-text TEXT
+ *                     | --judge-turns-step dispatch|judge:N|rule
  *                     | --record-driver-write
  *                     | --churn-live N --churn-interval MS
  *   serve-fixture.mjs --stall --port N [--refuse-port N]
@@ -103,6 +105,7 @@ import {
   buildConversationFocusRuns,
   buildEventListRuns,
   buildHeldTurnRuns,
+  buildJudgeTurnsRuns,
   buildLargeRunViews,
   buildPreservedRuns,
   buildProjectCentricRuns,
@@ -122,6 +125,8 @@ import {
   growTranscript,
   heldTurnEnvironment,
   heldTurnFacts,
+  judgeTurnsFacts,
+  judgeTurnsStep,
   largeRunViewsFacts,
   overridesDir,
   preservedFacts,
@@ -533,6 +538,7 @@ function parseArgs(argv) {
     "--command-steps-corpus",
     "--refusals-corpus",
     "--conversation-focus-corpus",
+    "--judge-turns-corpus",
     "--event-list-corpus",
     "--held-turn-corpus",
     "--large-run-views-corpus",
@@ -557,6 +563,7 @@ function parseArgs(argv) {
     "--live-dispatch-pid",
     "--live-driver-pid",
     "--human-items-world",
+    "--judge-turns-step",
   ]);
   const out = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -851,6 +858,10 @@ if (args.stall) {
         "--activity-detail needs --record-activity",
         "pass --record-activity the name of the tool the summary came from",
       );
+    } else if (args["judge-turns-step"] !== undefined) {
+      // One step of the judge-turns corpus's live dispatch: its opening, its
+      // supervisor's history record growing, or its ruling.
+      judgeTurnsStep(runsRoot, args["judge-turns-step"]);
     } else if (args["record-words"] !== undefined) {
       // Both halves or neither, as a tool summary is: a word's kind and what was
       // said, and the half that arrived alone is a mistyped command.
@@ -934,6 +945,8 @@ if (args.stall) {
         };
       } else if (args["refusals-corpus"]) {
         corpus = { build: buildRefusalsRuns, facts: refusalsFacts };
+      } else if (args["judge-turns-corpus"]) {
+        corpus = { build: buildJudgeTurnsRuns, facts: judgeTurnsFacts };
       } else if (args["event-list-corpus"]) {
         corpus = { build: buildEventListRuns, facts: eventListFacts };
       } else if (args["large-run-views-corpus"]) {

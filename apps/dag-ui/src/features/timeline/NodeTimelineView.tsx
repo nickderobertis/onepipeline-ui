@@ -506,6 +506,9 @@ export function NodeTimelineView({
   );
 }
 
+/** No judge to read, held once so a render passes the same list. */
+const NO_TARGETS: readonly never[] = [];
+
 function NodeExecution({
   client,
   hiddenTypes,
@@ -565,7 +568,15 @@ function NodeExecution({
       ),
     [unjudged, timeline.judge_activity],
   );
-  const judges = useJudgeConversations(client, runId, judgeTargets);
+  // Only once the node's whole timeline has been read: a stamp read off the
+  // first window's rows would ask each judge again as the older rows landed.
+  const judges = useJudgeConversations(
+    client,
+    runId,
+    history.nodeLoad === undefined || history.nodeLoad.state === "loading"
+      ? NO_TARGETS
+      : judgeTargets,
+  );
   // What the event list reads: each dispatch a card of its turns, the judge's
   // rows among them; outside the cards, one row per surface, the types the reader
   // kept, and every back-to-back repeat as one block. The plot reads every row.

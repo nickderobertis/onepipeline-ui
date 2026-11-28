@@ -12,7 +12,14 @@
  * appends to the same journals the initial build wrote, as an executor appends to them.
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { appendLines } from "../load/journal.ts";
@@ -7159,7 +7166,11 @@ export function buildRunStateRuns(root, driverPid) {
     name: RUN_STATE_RUN,
     concurrency: 1,
     tasks: [
-      { id: RUN_STATE_NODE, persona: "worker", task: readableTask("Draft it.") },
+      {
+        id: RUN_STATE_NODE,
+        persona: "worker",
+        task: readableTask("Draft it."),
+      },
     ],
   };
   writeJson(join(dir, "plan.json"), plan);
@@ -7222,4 +7233,1021 @@ export function recordDriverWrite(root) {
       index,
     },
   );
+}
+
+// The judge-turns corpus: one node dispatched four times, every dispatch's worker
+// turns judged by a supervisor and the dispatch by a verdict judge, each judge call
+// leaving the oneharness history record this host's judges leave — codex rulings in
+// the JSON their prompts ask for, a claude-code verdict judge in Markdown — and each
+// settled dispatch a report naming them. The fourth dispatch is not on disk when the
+// server starts: `judgeTurnsStep` writes it a step at a time, its supervisor's
+// history record growing while the journal says nothing, as a judge at work does.
+// `dag-ui-judge-turns.spec.ts` and `dag-ui-judge-events.spec.ts` read it.
+
+export const JUDGE_TURNS_RUN = "dag-ui-judge-turns";
+const JT_NODE = "judged";
+const JT_STREAMS = [
+  "node-scope-1794000000001-4701",
+  "node-scope-1794000000002-4702",
+  "node-scope-1794000000003-4703",
+  "node-scope-1794000000004-4704",
+];
+const JT_PROJECT = "home-operator-projects-observatory";
+const JT_HARNESS = {
+  codex: { harness: "codex", variant: "primary", harness_id: "codex:primary" },
+  claude: {
+    harness: "claude-code",
+    variant: "alternate",
+    harness_id: "claude-code:alternate",
+  },
+};
+const jtHistoryId = (dispatch, n) =>
+  `01a19000-0000-7000-8000-${String(dispatch * 1000 + n).padStart(12, "0")}`;
+
+/** One tool event as a traced harness records it, with its bounds and outcome. */
+function jtTimed(event, id, status, at) {
+  return {
+    ...event,
+    ...(id === null ? {} : { tool_call_id: id }),
+    started_at: stamp(at),
+    finished_at: stamp(at + 100),
+    duration_ms: 100,
+    status,
+  };
+}
+
+/** What a supervisor's or verdict judge's call recorded, by its ruling. */
+function jtJudgeEvents({ dispatch, turn, ruling, harness, ids = true, at }) {
+  const id = (n) => (ids ? `call_jt_${dispatch}_${turn}_${n}` : null);
+  if (harness === "claude")
+    return [
+      {
+        kind: "message",
+        name: null,
+        input: null,
+        output: "Reading the diff first.",
+        index: 0,
+      },
+      jtTimed(
+        {
+          kind: "tool_call",
+          name: "Bash",
+          input: {
+            command: "git diff --stat HEAD~1",
+            description: "Show what the last commit changed",
+          },
+          output: null,
+          index: 1,
+        },
+        `toolu_jt_${dispatch}_${turn}_1`,
+        "completed",
+        at,
+      ),
+      jtTimed(
+        {
+          kind: "tool_result",
+          name: "Bash",
+          input: null,
+          output: " 2 files changed, 14 insertions(+)",
+          index: 2,
+        },
+        `toolu_jt_${dispatch}_${turn}_1`,
+        "completed",
+        at,
+      ),
+      {
+        kind: "reasoning",
+        name: null,
+        input: null,
+        output:
+          "The change is the one asked for; the status tool settles the tree.",
+        index: 3,
+      },
+      jtTimed(
+        {
+          kind: "tool_call",
+          name: "git_status",
+          input: {},
+          output: null,
+          index: 4,
+        },
+        `toolu_jt_${dispatch}_${turn}_2`,
+        "failed",
+        at,
+      ),
+      jtTimed(
+        {
+          kind: "tool_result",
+          name: "git_status",
+          input: null,
+          output:
+            "<tool_use_error>Error: No such tool available: git_status</tool_use_error>",
+          index: 5,
+        },
+        `toolu_jt_${dispatch}_${turn}_2`,
+        "failed",
+        at,
+      ),
+      { kind: "message", name: null, input: null, output: ruling, index: 6 },
+    ];
+  const call = (index, n, command) =>
+    ids
+      ? jtTimed(
+          {
+            kind: "tool_call",
+            name: "command_execution",
+            input: { command: `/bin/bash -lc '${command}'` },
+            output: null,
+            index,
+          },
+          id(n),
+          "completed",
+          at,
+        )
+      : {
+          kind: "tool_call",
+          name: "command_execution",
+          input: { command: `/bin/bash -lc '${command}'` },
+          output: null,
+          index,
+        };
+  const result = (index, n, output) =>
+    ids
+      ? jtTimed(
+          {
+            kind: "tool_result",
+            name: "command_execution",
+            input: null,
+            output,
+            index,
+          },
+          id(n),
+          "completed",
+          at,
+        )
+      : {
+          kind: "tool_result",
+          name: "command_execution",
+          input: null,
+          output,
+          index,
+        };
+  return [
+    {
+      kind: "reasoning",
+      name: null,
+      input: null,
+      output: `Checking turn ${turn}'s commit against the brief.`,
+      index: 0,
+    },
+    call(1, 1, "git log -1 --stat"),
+    result(2, 1, `commit ${dispatch}${turn}abc style: tidy part ${turn}`),
+    {
+      kind: "message",
+      name: null,
+      input: null,
+      output: `Turn ${turn}'s commit is there.`,
+      index: 3,
+    },
+    call(4, 2, "git status --short"),
+    result(5, 2, ""),
+    { kind: "message", name: null, input: null, output: ruling, index: 6 },
+  ];
+}
+
+/** A history record's lines, as oneharness writes them, closed or still running. */
+function jtHistoryLines({
+  session,
+  historyId,
+  started,
+  prompt,
+  events,
+  text,
+  harness,
+  labels,
+}) {
+  const who = JT_HARNESS[harness];
+  const head = [
+    {
+      type: "run-started",
+      schema_version: "1.11",
+      history_id: historyId,
+      harness_id: who.harness_id,
+      prompt,
+      started: stamp(started),
+    },
+    ...events.map((event) => ({
+      type: "event",
+      schema_version: "1.10",
+      run_id: historyId,
+      ...who,
+      event,
+      session_name: session.replace(/-\d{8}T\d{6}Z-\d+$/u, ""),
+    })),
+  ];
+  if (text === null) return head;
+  return [
+    ...head,
+    {
+      type: "run",
+      schema_version: "1.1",
+      history_id: historyId,
+      session,
+      name: session,
+      labels,
+      project: "/home/operator/projects/observatory",
+      timestamp: stamp(started + 20_000),
+      ...who,
+      model: harness === "codex" ? "a-judge-model" : "a-model",
+      prompt,
+      permission_mode: "read-only",
+      status: "ok",
+      exit_code: 0,
+      duration_ms: 20_000,
+      started_at: stamp(started),
+      finished_at: stamp(started + 20_000),
+      model_ms: 16_000,
+      tool_ms: 300,
+      time_to_first_token_ms: 2_000,
+      text,
+      text_source:
+        harness === "codex" ? "json:codex-agent-message" : "stream-json:result",
+      usage: {
+        input_tokens: 51_204,
+        output_tokens: 311,
+        cache_read_tokens: 20_480,
+        cache_write_tokens: null,
+        cost_usd: null,
+      },
+      session_id: historyId,
+      failure_kind: null,
+    },
+  ];
+}
+
+/** One dispatch's member: its records, its history records, its judge calls. */
+class JudgedDispatch {
+  constructor({ store, dispatch, start }) {
+    this.store = store;
+    this.dispatch = dispatch;
+    this.stream = JT_STREAMS[dispatch - 1];
+    this.session = `${this.stream}.worker`;
+    this.journal = new Journal(join(store, "..", "unused"), this.stream, start);
+    this.histories = 0;
+    this.judgeCalls = [];
+    this.labels = {
+      run_id: this.stream,
+      node: JT_NODE,
+      member: "worker",
+      persona: "engineer",
+      "onepipeline.run_id": JUDGE_TURNS_RUN,
+      "onepipeline.node": JT_NODE,
+      "onepipeline.persona": "engineer",
+      session: this.session,
+    };
+    this.unsessioned = Object.fromEntries(
+      Object.entries(this.labels).filter(([key]) => key !== "session"),
+    );
+  }
+
+  /** Where the next history record goes, and the reference records carry. */
+  located(side) {
+    this.histories += 1;
+    const historyId = jtHistoryId(this.dispatch, this.histories);
+    const session = `${this.stream}-worker-${side}-20261128T1800${String(this.histories).padStart(2, "0")}Z-${4700 + this.histories}`;
+    const path = join(this.store, JT_PROJECT, `${session}.jsonl`);
+    return {
+      historyId,
+      session,
+      path,
+      at: (extra = {}) => ({
+        history_dir: this.store,
+        history_project: JT_PROJECT,
+        history_session: session,
+        history_id: historyId,
+        ...extra,
+      }),
+    };
+  }
+
+  write(path, lines) {
+    mkdirSync(join(this.store, JT_PROJECT), { recursive: true });
+    writeFileSync(
+      path,
+      `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
+    );
+  }
+
+  invoked(role, turn, written, identity) {
+    this.journal.advance(1).emit(
+      "agentgraph",
+      "oneharness-session",
+      this.unsessioned,
+      {
+        role,
+        turn,
+        identity,
+        history_id: written.historyId,
+        history_dir: this.store,
+        history_project: JT_PROJECT,
+        history_session: written.session,
+      },
+      [{ id: written.historyId, kind: "oneharness_session", bytes: 0 }],
+    );
+  }
+
+  started() {
+    this.journal
+      .advance(1)
+      .emit("agentgraph", "member-started", this.unsessioned, {});
+  }
+
+  /** One worker turn, its activity relayed record by record. */
+  workerTurn(turn) {
+    const written = this.located("skill");
+    const startedAt = this.journal.at;
+    const id = (n) => `toolu_jt_worker_${this.dispatch}_${turn}_${n}`;
+    const events = [
+      {
+        kind: "reasoning",
+        name: null,
+        input: null,
+        output: `Part ${turn}: reading its component first.`,
+        index: 0,
+      },
+      jtTimed(
+        {
+          kind: "tool_call",
+          name: "Read",
+          input: { file_path: `apps/dag-ui/src/parts/part-${turn}.tsx` },
+          output: null,
+          index: 1,
+        },
+        id(1),
+        "completed",
+        startedAt,
+      ),
+      jtTimed(
+        {
+          kind: "tool_result",
+          name: "Read",
+          input: null,
+          output: `1\texport const part${turn} = ${turn};`,
+          index: 2,
+        },
+        id(1),
+        "completed",
+        startedAt,
+      ),
+      jtTimed(
+        {
+          kind: "tool_call",
+          name: "Bash",
+          input: { command: `git commit -am "style: tidy part ${turn}"` },
+          output: null,
+          index: 3,
+        },
+        id(2),
+        "completed",
+        startedAt,
+      ),
+      jtTimed(
+        {
+          kind: "tool_result",
+          name: "Bash",
+          input: null,
+          output: `[jt ${turn}abc] style: tidy part ${turn}`,
+          index: 4,
+        },
+        id(2),
+        "completed",
+        startedAt,
+      ),
+      {
+        kind: "message",
+        name: null,
+        input: null,
+        output: `Part ${turn} is tidied and committed.`,
+        index: 5,
+      },
+    ];
+    this.write(
+      written.path,
+      jtHistoryLines({
+        session: written.session,
+        historyId: written.historyId,
+        started: startedAt,
+        prompt:
+          turn === 1
+            ? "## What\nTidy each part, one commit each."
+            : `Now tidy part ${turn}.`,
+        events,
+        text: events.at(-1).output,
+        harness: "claude",
+        labels: {},
+      }),
+    );
+    this.invoked("agent", turn, written, "claude-code:alternate");
+    this.journal.advance(1).emit("agentgraph", "turn-started", this.labels, {
+      transcript: written.at(),
+      turn,
+      role: "assistant",
+      started_at: stamp(startedAt),
+      origin: turn === 1 ? "task" : "supervisor",
+    });
+    for (const event of events)
+      this.journal.advance(1).emit("agentgraph", "turn-activity", this.labels, {
+        transcript: written.at({
+          index: event.index,
+          ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+        }),
+        kind: event.kind,
+        name: event.name,
+        ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+        index: event.index,
+      });
+    this.journal.advance(1).emit("agentgraph", "turn-message", this.labels, {
+      transcript: written.at(),
+      turn,
+      role: "assistant",
+    });
+    this.journal.advance(1).emit("agentgraph", "turn-completed", this.labels, {
+      turn,
+      role: "assistant",
+      usage: FOCUS_USAGE,
+      started_at: stamp(startedAt),
+      finished_at: stamp(this.journal.at),
+    });
+  }
+
+  /** The labels onejudge stamps on a judge call. */
+  judgeLabels(role, turn) {
+    return {
+      agent_role: "judge",
+      judge: "oneharness",
+      "onepipeline.node": JT_NODE,
+      "onepipeline.run_id": JUDGE_TURNS_RUN,
+      role,
+      session: this.session,
+      turn: String(turn),
+    };
+  }
+
+  /**
+   * A supervisor's ruling on worker turn `turn`: its history record, its
+   * `oneharness-session` record and its three journal records. `missing` leaves
+   * no history record behind, and its message carries the copy a record made
+   * before references did. `open` stops after the turn's start, the history
+   * record written as far as `upTo` events and no further.
+   */
+  supervisorTurn(
+    turn,
+    ruling,
+    { harness = "codex", missing = false, open = false, upTo } = {},
+  ) {
+    const written = this.located("user");
+    const startedAt = this.journal.at;
+    const events = jtJudgeEvents({
+      dispatch: this.dispatch,
+      turn,
+      ruling,
+      harness,
+      at: startedAt,
+    });
+    const prompt = `The worker's turn ${turn} ended: Part ${turn} is tidied and committed. Judge it.`;
+    const labels = this.judgeLabels("supervisor", turn);
+    const call = {
+      role: "supervisor",
+      turn,
+      written,
+      harness,
+      events,
+      prompt,
+      labels,
+      startedAt,
+      ruling,
+      missing,
+    };
+    this.judgeCalls.push(call);
+    if (!missing)
+      this.write(
+        written.path,
+        jtHistoryLines({
+          session: written.session,
+          historyId: written.historyId,
+          started: startedAt,
+          prompt,
+          events: open ? events.slice(0, upTo) : events,
+          text: open ? null : ruling,
+          harness,
+          labels,
+        }),
+      );
+    this.invoked("judge", turn, written, JT_HARNESS[harness].harness_id);
+    this.journal.advance(1).emit("agentgraph", "turn-started", this.labels, {
+      ...(missing ? { text: prompt } : { transcript: written.at() }),
+      turn,
+      role: "user",
+      started_at: stamp(startedAt),
+    });
+    if (open) return call;
+    this.journal.advance(20).emit("agentgraph", "turn-message", this.labels, {
+      ...(missing ? { text: ruling } : { transcript: written.at() }),
+      turn,
+      role: "user",
+      origin: "supervisor",
+    });
+    this.journal.advance(1).emit("agentgraph", "turn-completed", this.labels, {
+      turn,
+      role: "user",
+      usage: {
+        input_tokens: 51_204,
+        output_tokens: 311,
+        cache_read_tokens: 20_480,
+      },
+      started_at: stamp(startedAt),
+      finished_at: stamp(this.journal.at),
+    });
+    return call;
+  }
+
+  /** The verdict judge's call: a history record alone, as on this host. */
+  verdictJudge(ruling, { harness = "codex", ids = true } = {}) {
+    const written = this.located("judge");
+    const startedAt = this.journal.advance(5).at;
+    const events = jtJudgeEvents({
+      dispatch: this.dispatch,
+      turn: 9,
+      ruling,
+      harness,
+      ids,
+      at: startedAt,
+    });
+    const prompt =
+      "You are a strict, careful evaluator of an AI assistant's behavior.";
+    const labels = this.judgeLabels("judge", 1);
+    this.write(
+      written.path,
+      jtHistoryLines({
+        session: written.session,
+        historyId: written.historyId,
+        started: startedAt,
+        prompt,
+        events,
+        text: ruling,
+        harness,
+        labels,
+      }),
+    );
+    const call = {
+      role: "judge",
+      turn: 1,
+      written,
+      harness,
+      events,
+      prompt,
+      labels,
+      startedAt,
+      ruling,
+    };
+    this.judgeCalls.push(call);
+    this.journal.advance(20);
+    return call;
+  }
+
+  /** The report the settlement stores, naming every judge call's record. */
+  report(workerTurns, verdicts) {
+    const link = (role, index, at, historyId) => ({
+      session_id: `${role}-${index}-${this.stream}`,
+      role,
+      turn_index: index,
+      started_at: stamp(at),
+      finished_at: stamp(at + 20_000),
+      ...(historyId ? { history_id: historyId } : {}),
+    });
+    const sessions = Array.from({ length: workerTurns }, (_, n) =>
+      link("agent", n + 1, this.journal.at, undefined),
+    );
+    const attribution = [];
+    const processes = [
+      { role: "agent", op: "respond", program: "claude", pid: 4700 },
+    ];
+    this.judgeCalls.forEach((call, place) => {
+      const index =
+        call.role === "supervisor"
+          ? call.turn
+          : this.judgeCalls.filter((c) => c.role === "supervisor").length + 1;
+      sessions.push(
+        link("judge", index, call.startedAt, call.written.historyId),
+      );
+      const who = JT_HARNESS[call.harness];
+      attribution.push({
+        role: "judge",
+        turn_index: index,
+        ran: who.harness_id,
+        fell_through: [],
+        history_file: call.written.path,
+        candidates: [
+          {
+            harness: who.harness,
+            harness_id: who.harness_id,
+            variant: who.variant,
+            model: "a-judge-model",
+            status: "ok",
+            available: true,
+            ran: true,
+            failure_kind: null,
+            exit_code: 0,
+            duration_ms: 20_000,
+            history_id: call.written.historyId,
+            usage: {
+              input_tokens: 51_204,
+              output_tokens: 311,
+              cache_read_tokens: 20_480,
+            },
+          },
+        ],
+      });
+      processes.push({
+        role: "judge",
+        op: call.role === "supervisor" ? "supervisor" : "judge",
+        program: who.harness,
+        pid: 4800 + place,
+      });
+    });
+    return `${JSON.stringify({
+      schema_version: 14,
+      transcript: {
+        messages: Array.from({ length: workerTurns }, (_, n) => [
+          { role: "user", content: `Tidy part ${n + 1}.` },
+          {
+            role: "assistant",
+            content: `Part ${n + 1} is tidied and committed.`,
+          },
+        ]).flat(),
+      },
+      verdicts: verdicts.map(({ criterion, value, reason }) => ({
+        criterion,
+        kind: "boolean",
+        verdict: { value, reason },
+      })),
+      completion_reason: "every part is tidied",
+      telemetry: {
+        wall_ms: 400_000,
+        agent: {},
+        judge: {},
+        orchestration_ms: 1_000,
+        sessions,
+        attribution,
+      },
+      processes,
+      control: null,
+      supervisor_control: null,
+    })}\n`;
+  }
+
+  /** The member settling, with the report the run keeps. */
+  settle(dir, workerTurns, verdicts) {
+    const report = this.report(workerTurns, verdicts);
+    const seq = this.journal.advance(2).lines.length;
+    this.journal.emit(
+      "agentgraph",
+      "member-settled",
+      this.unsessioned,
+      {
+        completed: true,
+        verdict: verdicts.map(({ criterion, value, reason }) => ({
+          criterion,
+          kind: "boolean",
+          verdict: { value, reason },
+        })),
+        completion_reason: "every part is tidied",
+        report_path: "/a/producing/librarys/scratch/report.json",
+      },
+      [{ id: `report-${this.stream}`, kind: "report", bytes: 0 }],
+    );
+    retainReport(dir, this.stream, seq, report);
+  }
+
+  /** The pointer-file line the engine writes as a judge call begins. */
+  pointerLine(call) {
+    const who = JT_HARNESS[call.harness];
+    return JSON.stringify({
+      schema_version: "1.0",
+      history_id: call.written.historyId,
+      history_dir: this.store,
+      history_project: JT_PROJECT,
+      history_session: call.written.session,
+      history_file: call.written.path,
+      name: `${this.stream}-worker-user`,
+      project: "/home/operator/projects/observatory",
+      ...who,
+      started: stamp(call.startedAt).replace(/\.\d{3}Z$/u, "Z"),
+      labels: call.labels,
+    });
+  }
+}
+
+const JT_CRITERIA = (met) => [
+  {
+    criterion: "every change is committed",
+    value: true,
+    reason: "the tree is clean",
+  },
+  {
+    criterion: "the tests cover the change",
+    value: met,
+    reason: met ? "each part has its journey" : "no journey drives part three",
+  },
+];
+
+/** What the judge-turns journeys are told about the corpus, and the steps they take. */
+const JUDGE_TURNS = {
+  run: JUDGE_TURNS_RUN,
+  node: JT_NODE,
+  sessions: JT_STREAMS.map((stream) => `${stream}.worker`),
+  /** The newest settled dispatch's worker turns, and the steps the live one takes. */
+  newestTurns: 3,
+  steps: "judge-turns-steps.json",
+};
+
+export function buildJudgeTurnsRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const store = join(root, "..", "judge-history");
+  const start = now() - 50 * 60 * 1000;
+  const { dir, journal } = plannedRun(
+    root,
+    JUDGE_TURNS_RUN,
+    [[JT_NODE, "Tidy each part of the observatory, one commit each."]],
+    start,
+  );
+  const run = { run_id: JUDGE_TURNS_RUN };
+  for (const stream of JT_STREAMS) declareGraph(root, stream, ["worker"]);
+  const dispatched = (attempt, retry) => {
+    if (retry)
+      journal
+        .advance(1)
+        .emit(
+          "pipeline",
+          "retry-requested",
+          { ...run, node: JT_NODE },
+          { reason: "the verdict judge found the criteria not met" },
+        );
+    journal
+      .advance(1)
+      .emit(
+        "pipeline",
+        "node-dispatched",
+        { ...run, node: JT_NODE, persona: "engineer" },
+        { attempt, persona: "engineer" },
+      );
+  };
+
+  // Dispatch 1: a codex supervisor, and a codex verdict judge whose calls carry
+  // no identity of their own; criteria met, then retried for a failed check.
+  dispatched(1, false);
+  const first = new JudgedDispatch({
+    store,
+    dispatch: 1,
+    start: journal.at + 1_000,
+  });
+  first.started();
+  first.workerTurn(1);
+  first.supervisorTurn(
+    1,
+    '{"completion":false,"message":"Commit part two as well."}',
+  );
+  first.workerTurn(2);
+  first.supervisorTurn(
+    2,
+    '{"completion":true,"reason":"Both parts are committed and the tree is clean."}',
+  );
+  first.verdictJudge(
+    '{"value":true,"reason":"Both parts are committed and every check passes."}',
+    { ids: false },
+  );
+  first.settle(dir, 2, JT_CRITERIA(true));
+  journal.at = first.journal.at + 5_000;
+
+  // Dispatch 2: a claude-code verdict judge answering in Markdown, with a call
+  // whose result failed; its member settles with a criterion not met.
+  dispatched(2, true);
+  const second = new JudgedDispatch({
+    store,
+    dispatch: 2,
+    start: journal.at + 1_000,
+  });
+  second.started();
+  second.workerTurn(1);
+  second.supervisorTurn(
+    1,
+    '{"completion":true,"reason":"Part one is committed."}',
+  );
+  second.verdictJudge(
+    "**Verdict: not met.** Part one is committed, but no journey drives it yet.",
+    { harness: "claude" },
+  );
+  second.settle(dir, 1, JT_CRITERIA(false));
+  journal.at = second.journal.at + 5_000;
+
+  // Dispatch 3, the newest on disk: three worker turns, a ruling on each — the
+  // second's history record lost — and a codex verdict judge.
+  dispatched(3, true);
+  const third = new JudgedDispatch({
+    store,
+    dispatch: 3,
+    start: journal.at + 1_000,
+  });
+  third.started();
+  third.workerTurn(1);
+  third.supervisorTurn(
+    1,
+    '{"completion":false,"message":"Tidy part two next."}',
+  );
+  third.workerTurn(2);
+  third.supervisorTurn(
+    2,
+    '{"completion":false,"message":"Part three is still untouched."}',
+    { missing: true },
+  );
+  third.workerTurn(3);
+  third.supervisorTurn(
+    3,
+    '{"completion":true,"reason":"All three parts are committed."}',
+  );
+  third.verdictJudge(
+    '{"value":false,"reason":"No journey drives part three."}',
+  );
+  third.settle(dir, 3, JT_CRITERIA(false));
+
+  // Dispatch 4, written by `judgeTurnsStep`: retried, one worker turn, and a
+  // supervisor still at work on it — every record held back from the journal,
+  // stamped after everything the journal holds.
+  journal.at = third.journal.at + 60_000;
+  const from = journal.lines.length;
+  dispatched(4, true);
+  const live = journal.lines.splice(from);
+  journal.held = (journal.held ?? 0) + live.length;
+  const fourth = new JudgedDispatch({
+    store,
+    dispatch: 4,
+    start: journal.at + 1_000,
+  });
+  const opened = fourth.hold(() => {
+    fourth.started();
+    fourth.workerTurn(1);
+  });
+  const supervising = fourth.supervisorTurnHeld(
+    '{"completion":true,"reason":"Part one is committed again."}',
+  );
+  Journal.writeMerged(journal.path, [
+    journal,
+    first.journal,
+    second.journal,
+    third.journal,
+  ]);
+  writeJson(join(root, "..", JUDGE_TURNS.steps), {
+    journal: journal.path,
+    pointer: join(dir, "oneharness-sessions.jsonl"),
+    dispatch: { lines: [...live, ...opened, ...supervising.begun] },
+    supervisor: supervising.files,
+    rule: { lines: supervising.ended },
+  });
+}
+
+JudgedDispatch.prototype.hold = function hold(write) {
+  const from = this.journal.lines.length;
+  write();
+  const held = this.journal.lines.splice(from);
+  this.journal.held = (this.journal.held ?? 0) + held.length;
+  return held;
+};
+
+/**
+ * The live supervisor's call, staged rather than written: the journal records
+ * that open it and close it, and its history record's lines in the order the
+ * judge writes them — begun with its reasoning, then each call and message.
+ */
+JudgedDispatch.prototype.supervisorTurnHeld = function supervisorTurnHeld(
+  ruling,
+) {
+  const written = this.located("user");
+  const startedAt = this.journal.at + 1_000;
+  const events = jtJudgeEvents({
+    dispatch: this.dispatch,
+    turn: 1,
+    ruling,
+    harness: "codex",
+    at: startedAt,
+  });
+  const prompt =
+    "The worker's turn 1 ended: Part 1 is tidied and committed. Judge it.";
+  const labels = this.judgeLabels("supervisor", 1);
+  const call = {
+    role: "supervisor",
+    turn: 1,
+    written,
+    harness: "codex",
+    events,
+    prompt,
+    labels,
+    startedAt,
+    ruling,
+  };
+  const lines = jtHistoryLines({
+    session: written.session,
+    historyId: written.historyId,
+    started: startedAt,
+    prompt,
+    events,
+    text: ruling,
+    harness: "codex",
+    labels,
+  });
+  const begun = this.hold(() => {
+    this.journal.at = startedAt;
+    this.invoked("judge", 1, written, "codex:primary");
+    this.journal.advance(1).emit("agentgraph", "turn-started", this.labels, {
+      transcript: written.at(),
+      turn: 1,
+      role: "user",
+      started_at: stamp(startedAt),
+    });
+  });
+  const ended = this.hold(() => {
+    this.journal.advance(20).emit("agentgraph", "turn-message", this.labels, {
+      transcript: written.at(),
+      turn: 1,
+      role: "user",
+      origin: "supervisor",
+    });
+    this.journal.advance(1).emit("agentgraph", "turn-completed", this.labels, {
+      turn: 1,
+      role: "user",
+      started_at: stamp(startedAt),
+      finished_at: stamp(this.journal.at),
+    });
+  });
+  return {
+    begun,
+    ended,
+    files: {
+      path: written.path,
+      pointer: this.pointerLine(call),
+      // The record as it grows: begun with its first event, then one event at a
+      // time, then closed.
+      lines: lines.map((line) => JSON.stringify(line)),
+      events: events.map((event) => ({
+        index: event.index,
+        kind: event.kind,
+        output: event.output,
+      })),
+    },
+  };
+};
+
+export function judgeTurnsFacts() {
+  return JUDGE_TURNS;
+}
+
+/**
+ * Take one step of the live dispatch: `dispatch` relays its opening and the
+ * supervisor's start and names the supervisor's call on the pointer file, its
+ * history record holding the run's start and first event; `judge N` writes the
+ * record's next N events, with nothing in the journal; `rule` closes the record
+ * and relays the ruling's message and end.
+ */
+export function judgeTurnsStep(root, step) {
+  const steps = JSON.parse(
+    readFileSync(join(root, "..", JUDGE_TURNS.steps), "utf8"),
+  );
+  const progress = join(root, "..", "judge-turns-progress.json");
+  const written = existsSync(progress)
+    ? JSON.parse(readFileSync(progress, "utf8")).lines
+    : 0;
+  const record = steps.supervisor;
+  const writeTo = (count) => {
+    mkdirSync(dirname(record.path), { recursive: true });
+    appendFileSync(
+      record.path,
+      record.lines
+        .slice(written, count)
+        .map((line) => `${line}\n`)
+        .join(""),
+    );
+    writeJson(progress, { lines: count });
+  };
+  const [verb, count] = step.split(":");
+  if (verb === "dispatch") {
+    appendLines(steps.journal, steps.dispatch.lines);
+    writeTo(2);
+    appendFileSync(steps.pointer, `${record.pointer}\n`);
+  } else if (verb === "judge") {
+    writeTo(Math.min(written + Number(count ?? 1), record.lines.length - 1));
+  } else if (verb === "rule") {
+    writeTo(record.lines.length);
+    appendLines(steps.journal, steps.rule.lines);
+  } else {
+    throw new Error(`'${step}' is not a step of the live dispatch`);
+  }
 }

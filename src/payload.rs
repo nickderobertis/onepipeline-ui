@@ -9352,6 +9352,18 @@ fn role_rollups(
             Some(category) => category.fold(began, over),
             None => counted.push(Category::of(pair, began, over)),
         }
+        // The judge that supervised the session, in a category of its own: one
+        // party of the same member, bounded by the supervisor's own turn records
+        // relayed on the session (`role: user`) — the one account of the judge a
+        // journal holds — so the graph reads the rulings beside the work rather
+        // than as more of it, as the node view's judge lane does.
+        if let Some((judged_from, judged_until)) = supervised(&relayed) {
+            let judged = (JUDGE_PARTY, role);
+            match counted.iter_mut().find(|category| category.pair == judged) {
+                Some(category) => category.fold(judged_from, judged_until),
+                None => counted.push(Category::of(judged, judged_from, judged_until)),
+            }
+        }
     }
     if counted.is_empty() {
         // Dispatched and nothing relayed: still one category, because the node
@@ -9389,6 +9401,38 @@ fn role_rollups(
         })
         .collect()
 }
+
+/// When a session's supervisor first took a turn and when it last finished one,
+/// from its `role: user` turn records; the end is open while a supervisor turn
+/// has started and not completed. `None` for a session no supervisor judged.
+fn supervised(relayed: &[(usize, &Envelope)]) -> Option<(Moment, Option<Moment>)> {
+    let supervisor = |event: &Envelope| {
+        event.payload.get(graph::ROLE).and_then(Value::as_str) == Some(SUPERVISOR_ROLE)
+    };
+    let mut opened: Option<Moment> = None;
+    let mut closed: Option<Moment> = None;
+    let mut open = 0_usize;
+    for (_, event) in relayed {
+        if !supervisor(event) {
+            continue;
+        }
+        if event.kind.0 == graph::TURN_STARTED {
+            open += 1;
+            if opened.is_none() {
+                opened = Moment::of(event);
+            }
+        } else if event.kind.0 == graph::TURN_COMPLETED {
+            open = open.saturating_sub(1);
+            closed = Moment::of(event);
+        }
+    }
+    let opened = opened?;
+    Some((opened, if open > 0 { None } else { closed }))
+}
+
+/// The party word a supervisor's turn records carry: the other side of the pair,
+/// relayed on the worker's own session.
+const SUPERVISOR_ROLE: &str = "user";
 
 /// How far a category of sessions has got.
 ///

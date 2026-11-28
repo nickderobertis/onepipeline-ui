@@ -48,7 +48,12 @@
       "inputs": ["manifestText"]
     },
     "test": {
-      "command": "cd apps/dag-ui && npx vitest run --config vite.config.ts"
+      "command": "cd apps/dag-ui && npx vitest run --config vite.config.ts",
+      "//": "The tool-fold fixture is shared with the crate's own fold test (dispatch-list.test.ts reads it), so an edit to it re-runs both.",
+      "inputs": [
+        "default",
+        "{workspaceRoot}/tests/fixtures/turn-activity-tools.json"
+      ]
     },
     "typecheck": {
       "command": "npx tsc -p apps/dag-ui/tsconfig.json --noEmit"

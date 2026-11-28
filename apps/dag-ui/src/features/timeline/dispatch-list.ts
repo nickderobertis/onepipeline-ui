@@ -499,12 +499,18 @@ function journalRow(row: TimelineRow, result?: TimelineRow): ListRow {
       ? (result.event.status ?? result.status)
       : undefined;
   const status = resultStatus ?? (label === "tool" ? undefined : row.status);
-  const command =
+  // The server's one line for the call, which names the tool first for some
+  // harnesses (`Read apps/…`): the tool is already its own muted word.
+  const described =
     label === "tool" &&
     event?.description !== undefined &&
     event.description !== ""
       ? event.description
       : undefined;
+  const command =
+    tool !== undefined && described?.startsWith(`${tool} `) === true
+      ? described.slice(tool.length + 1)
+      : described;
   return {
     id: row.id,
     aliases: [
@@ -513,7 +519,14 @@ function journalRow(row: TimelineRow, result?: TimelineRow): ListRow {
     ],
     label,
     type: row.type,
-    title: row.displayLabel,
+    // A turn's message is what was said — the server's one line for the record —
+    // and a ruling's is said as its sentence, never as the JSON it was written in.
+    title:
+      event?.kind === "turn-message" &&
+      event.description !== undefined &&
+      event.description !== ""
+        ? readRuling(event.description).sentence
+        : row.displayLabel,
     ...(tool === undefined ? {} : { tool }),
     ...(command === undefined ? {} : { command }),
     at: row.startedAt,

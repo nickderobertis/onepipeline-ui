@@ -2678,8 +2678,22 @@ fn a_run_scope_category_covers_the_sessions_in_it_rather_than_the_node() {
     let workers: Vec<&str> = spans
         .iter()
         .filter(|span| span["agent_role"] == json!("worker"))
+        .filter(|span| span["transport_role"] == json!("agent"))
         .filter_map(|span| span["node_id"].as_str())
         .collect();
+    // And the supervisor that ruled on a node's turns is a category of its own:
+    // one party of the same member, read as the judge — on both nodes whose
+    // sessions relayed a supervisor's turns.
+    let judged: Vec<&str> = spans
+        .iter()
+        .filter(|span| span["kind"] == json!("rollup") && span["transport_role"] == json!("judge"))
+        .filter_map(|span| span["node_id"].as_str())
+        .collect();
+    assert_eq!(
+        judged,
+        vec![fixture_run::WORKING_NODE_ID, fixture_run::SUPERVISED_NODE_ID],
+        "{spans:?}"
+    );
     assert_eq!(
         workers,
         vec![

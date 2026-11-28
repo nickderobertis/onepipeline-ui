@@ -613,15 +613,18 @@ test("opens a node's timeline, reads one recorded moment, and returns", async ({
     timeline(page).getByRole("button", { name: "Expand timeline" }),
   ).toBeVisible();
   await timeline(page).getByRole("button", { name: "Expand timeline" }).click();
-  // The judge is drawn in the lane of the member it supervised — it is one party
-  // of the worker member, served under the worker's own word — and is told from
-  // the worker's own session by its transport, read beside that word. No lane is
-  // labelled `judge`: the judge is a transport here, never a member.
+  // The judge is one party of the worker member, served under the worker's own
+  // word and told from the worker's own session by its transport — and drawn in
+  // a judge lane of its own, so the rulings are not read as more of the work.
   const judge = timeline(page)
-    .locator('[data-lane-id="worker"]')
+    .locator('[data-lane-id="judge"]')
     .getByRole("button", { name: /^worker · judge \(/ });
   await expect(judge).toBeVisible();
-  await expect(timeline(page).locator('[data-lane-id="judge"]')).toHaveCount(0);
+  await expect(
+    timeline(page)
+      .locator('[data-lane-id="worker"]')
+      .getByRole("button", { name: /^worker · judge \(/ }),
+  ).toHaveCount(0);
   await expect(
     timeline(page).getByRole("button", { name: /^check-in/ }),
   ).toBeVisible();
@@ -641,6 +644,7 @@ test("opens a node's timeline, reads one recorded moment, and returns", async ({
       "llmlint",
       "node",
       "review-reply",
+      "Judge",
       "Verification",
       "Publication",
       "Lock waits",
@@ -3151,17 +3155,16 @@ test("reads the whole run as one clock, node by node, from one line", async ({
   await expect(dashboard.getByTestId("timeline-lane")).toHaveCount(1);
 
   // Opened again: that node's own category lanes, the same vocabulary its node view
-  // draws, one row per role the run recorded a session under — and none for the
-  // judge, which is drawn in the lane of the worker it supervised.
+  // draws, one row per role the run recorded a session under — and the judge that
+  // supervised the worker in a judge lane of its own.
   await dashboard.getByRole("button", { name: "Expand timeline" }).click();
-  for (const lane of ["worker", "check-in", "llmlint"]) {
+  for (const lane of ["worker", "check-in", "llmlint", "judge"]) {
     await expect(
       dashboard
         .getByTestId("timeline-lane")
         .and(page.locator(`[data-lane-id="${lane}"]`)),
     ).toHaveCount(1);
   }
-  await expect(dashboard.locator('[data-lane-id="judge"]')).toHaveCount(0);
   // And the other rows are untouched: opening one node is not opening the graph.
   await expect(
     graphRow(page, "publish").getByTestId("timeline-lane"),
