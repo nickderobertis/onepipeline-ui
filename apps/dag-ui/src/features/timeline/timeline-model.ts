@@ -775,7 +775,7 @@ function joinSurfaces(rows: readonly TimelineRow[]): TimelineRow[] {
 }
 
 /** One row per surface, and one per refused edit with the surface it raised. */
-function joinRows(rows: readonly TimelineRow[]): TimelineRow[] {
+export function joinRows(rows: readonly TimelineRow[]): TimelineRow[] {
   // Read before the surfaces are joined: joining keeps one record of each, which
   // need not be the one naming the refusal.
   return joinRefusals(joinSurfaces(rows), surfacesRaisedFor(rows));
@@ -1096,7 +1096,7 @@ function cycleRow(
   };
 }
 
-function flattenRows(
+export function flattenRows(
   rows: readonly TimelineRow[],
   includeGroupChildren = true,
 ): TimelineRow[] {
@@ -1489,6 +1489,9 @@ function eventRow(event: TimelineEvent): TimelineRow {
       kind: event.kind,
       surface: surfaceIdOf(event) !== undefined,
       note: event.redirection !== undefined,
+      ...(typeof event.fields?.kind === "string"
+        ? { activity: event.fields.kind }
+        : {}),
     }),
   };
 }

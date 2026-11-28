@@ -1,0 +1,243 @@
+import { ChevronRight, Gavel, Power, UserRound } from "lucide-react";
+import { memo, useCallback, useMemo } from "react";
+import { Timestamp } from "../../lib/Timestamp";
+import { formatDuration } from "../../lib/time";
+import {
+  type DispatchCard,
+  groupTitle,
+  type ListRow,
+  type TurnGroup,
+} from "./dispatch-list";
+import { RowLabel, RowLabelIcon, type RowLabelKind } from "./event-category";
+
+/** How many rows an open group shows before the reader asks for the rest. */
+export const GROUP_ROW_LIMIT = 8;
+
+const ROLE_ICONS = {
+  session: Power,
+  worker: UserRound,
+  supervisor: Gavel,
+  verdict: Gavel,
+} as const;
+
+/** What the reader has done to the groups: which they opened or folded, and widened. */
+export interface GroupState {
+  readonly isOpen: (group: TurnGroup) => boolean;
+  readonly onToggle: (group: TurnGroup, open: boolean) => void;
+  readonly widened: ReadonlySet<string>;
+  readonly onWiden: (group: TurnGroup) => void;
+}
+
+/**
+ * One dispatch, read as its turns: headed `Dispatch N` with when it began and how
+ * many worker turns it took, and each turn a group that folds.
+ */
+export function DispatchCardView({
+  card,
+  groups,
+  onOpen,
+  register,
+  selectedItemId,
+}: {
+  readonly card: DispatchCard;
+  readonly groups: GroupState;
+  readonly onOpen: (id: string) => void;
+  readonly register: (id: string, element: HTMLElement | null) => void;
+  readonly selectedItemId?: string;
+}) {
+  return (
+    <section aria-label={card.label} className="dispatch-card">
+      <h3 className="dispatch-card-head">
+        <span>{card.label}</span>
+        <span className="dispatch-card-meta">
+          <Timestamp at={card.startedAt} /> ·{" "}
+          {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
+        </span>
+      </h3>
+      {card.groups.map((group) => (
+        <TurnGroupView
+          group={group}
+          key={group.id}
+          onOpen={onOpen}
+          open={groups.isOpen(group)}
+          onToggle={groups.onToggle}
+          onWiden={groups.onWiden}
+          register={register}
+          selectedItemId={selectedItemId}
+          widened={groups.widened.has(group.id)}
+        />
+      ))}
+    </section>
+  );
+}
+
+/** Each kind a group's rows are, with how many rows are of it, in first-seen order. */
+function kindCounts(rows: readonly ListRow[]) {
+  const counts = new Map<RowLabelKind, number>();
+  for (const row of rows)
+    counts.set(row.label, (counts.get(row.label) ?? 0) + 1);
+  return [...counts.entries()];
+}
+
+function TurnGroupView({
+  group,
+  open,
+  onToggle,
+  onOpen,
+  onWiden,
+  register,
+  selectedItemId,
+  widened,
+}: {
+  readonly group: TurnGroup;
+  readonly open: boolean;
+  readonly onToggle: (group: TurnGroup, open: boolean) => void;
+  readonly onOpen: (id: string) => void;
+  readonly onWiden: (group: TurnGroup) => void;
+  readonly register: (id: string, element: HTMLElement | null) => void;
+  readonly selectedItemId?: string;
+  readonly widened: boolean;
+}) {
+  const title = groupTitle(group);
+  const Icon = ROLE_ICONS[group.role];
+  const counts = useMemo(() => kindCounts(group.rows), [group.rows]);
+  const shown = widened ? group.rows : group.rows.slice(0, GROUP_ROW_LIMIT);
+  const rest = group.rows.length - shown.length;
+  const duration =
+    group.startedAt === undefined || group.endedAt === undefined
+      ? undefined
+      : Date.parse(group.endedAt) - Date.parse(group.startedAt);
+  const named = group.word === undefined ? title : `${title} · ${group.word}`;
+  return (
+    <section
+      aria-label={named}
+      className="turn-group"
+      data-open={open}
+      data-role={group.role}
+    >
+      <button
+        aria-expanded={open}
+        className="turn-group-head"
+        onClick={() => onToggle(group, !open)}
+        type="button"
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className="turn-group-chevron size-3"
+        />
+        <Icon aria-hidden="true" className="turn-group-role size-3" />
+        <span className="turn-group-title">{title}</span>
+        {group.word !== undefined && (
+          <span className="turn-group-word">· {group.word}</span>
+        )}
+        {!open && counts.length > 0 && (
+          <span className="turn-group-counts">
+            {counts.map(([kind, count]) => (
+              <span
+                className={`turn-group-count row-label-${kind}`}
+                data-kind={kind}
+                key={kind}
+              >
+                <RowLabelIcon kind={kind} />
+                {count}
+              </span>
+            ))}
+          </span>
+        )}
+        <span className="turn-group-meta">
+          {group.startedAt !== undefined && <Timestamp at={group.startedAt} />}
+          {duration !== undefined &&
+            !Number.isNaN(duration) &&
+            ` · ${formatDuration(Math.max(0, duration))}`}
+        </span>
+      </button>
+      {open && (
+        <div className="turn-group-rows">
+          {shown.map((row) => (
+            <GroupRow
+              key={row.id}
+              onOpen={onOpen}
+              register={register}
+              row={row}
+              selected={
+                selectedItemId !== undefined &&
+                (row.id === selectedItemId ||
+                  row.aliases.includes(selectedItemId))
+              }
+            />
+          ))}
+          {rest > 0 && (
+            <button
+              className="turn-group-more"
+              onClick={() => onWiden(group)}
+              type="button"
+            >
+              Show {rest} more
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * One row of a turn: its kind's label, what happened, and when — a tool call as
+ * its tool, muted, the description its input gave and the command in monospace,
+ * on one line cut with an ellipsis.
+ */
+const GroupRow = memo(function GroupRow({
+  row,
+  selected,
+  register,
+  onOpen,
+}: {
+  readonly row: ListRow;
+  readonly selected: boolean;
+  readonly register: (id: string, element: HTMLElement | null) => void;
+  readonly onOpen: (id: string) => void;
+}) {
+  const { id } = row;
+  const registered = useCallback(
+    (element: HTMLElement | null) => register(id, element),
+    [register, id],
+  );
+  const failed = row.status === "failed";
+  return (
+    <article
+      aria-current={selected ? "true" : undefined}
+      aria-label={row.title}
+      className="transcript-item group-row"
+      data-kind={row.label}
+      data-row-id={row.id}
+      data-selected={selected}
+      data-status={row.status}
+      ref={registered}
+    >
+      <button
+        aria-label={`Open ${row.title}${failed ? " (failed)" : ""}`}
+        onClick={() => onOpen(row.id)}
+        type="button"
+      >
+        <RowLabel kind={row.label} />
+        <span className="group-row-text" title={row.title}>
+          {row.tool !== undefined && (
+            <span className="group-row-tool">{row.tool}</span>
+          )}
+          {row.lead !== undefined && (
+            <span className="group-row-lead">{row.lead}</span>
+          )}
+          {row.command !== undefined ? (
+            <code className="group-row-command">{row.command}</code>
+          ) : row.tool === undefined && row.lead === undefined ? (
+            row.title
+          ) : null}
+          {failed && <span className="group-row-status">failed</span>}
+        </span>
+        <span className="group-row-time">
+          {row.at !== undefined && <Timestamp at={row.at} />}
+        </span>
+      </button>
+    </article>
+  );
+});

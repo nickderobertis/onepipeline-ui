@@ -14,7 +14,7 @@
  */
 import { layoutDag } from "@onepipeline-ui/dag-layout";
 import type { LiveRunDetail, RunTimeline } from "@onepipeline-ui/dag-model";
-import { isEventType } from "@onepipeline-ui/timeline-categories";
+import { eventTypesNamed } from "@onepipeline-ui/timeline-categories";
 import {
   Fragment,
   type ReactNode,
@@ -514,9 +514,9 @@ function useFirstNodeTimeline(
   // The event list as the app reads it under the address's filter, so the swap
   // draws the same rows in the same blocks.
   const hidden = new Set(
-    new URLSearchParams(window.location.search)
-      .getAll("hide-event")
-      .filter(isEventType),
+    eventTypesNamed(
+      new URLSearchParams(window.location.search).getAll("hide-event"),
+    ),
   );
   const reading = transcriptEntries(
     eventList(projection.tree, hidden),

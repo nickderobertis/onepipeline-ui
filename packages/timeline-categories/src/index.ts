@@ -330,6 +330,44 @@ export function eventCategory(kind: string): EventCategory {
  * drawn with. So every row has exactly one type, and the list a journey counts
  * is this one.
  */
+/**
+ * The four kinds a dispatch's rows are read under, in place of the one `session`
+ * category every record of a conversation used to share: a tool call with its
+ * result folded on, a message, a reasoning step, and the session's own lifecycle.
+ *
+ * One list rather than four words scattered over the app, because three things
+ * read it — the event-type filter, each row's label, and each turn's per-kind
+ * counts — and a kind added to one and not the others is a row the filter cannot
+ * hide or a count that never matches the rows under it. Whose turn a row belongs
+ * to is its group's header, never its kind: a judge's tool call is a `tool` row.
+ */
+export const ROW_KINDS = [
+  "tool",
+  "message",
+  "reasoning",
+  "session-record",
+] as const;
+
+export type RowKind = (typeof ROW_KINDS)[number];
+
+/** The word each kind's label reads, before its glyph's colour says it again. */
+const ROW_KIND_WORDS: Readonly<Record<RowKind, string>> = {
+  tool: "Tool",
+  message: "Message",
+  reasoning: "Reasoning",
+  "session-record": "Session",
+};
+
+/** The word a row of one kind is labelled with: `TOOL`, `MESSAGE`, … once styled. */
+export function rowKindWord(kind: RowKind): string {
+  return ROW_KIND_WORDS[kind];
+}
+
+/** Whether an event type is one of the four row kinds. */
+export function isRowKind(value: string): value is RowKind {
+  return (ROW_KINDS as readonly string[]).includes(value);
+}
+
 export const EVENT_TYPES = [
   "surface",
   "reply",
@@ -337,10 +375,31 @@ export const EVENT_TYPES = [
   "note",
   "human",
   "command",
-  ...EVENT_CATEGORIES.filter((category) => category !== "human"),
+  ...ROW_KINDS,
+  ...EVENT_CATEGORIES.filter(
+    (category) => category !== "human" && category !== "session",
+  ),
 ] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];
+
+/** The type every record of a conversation was read under before the split. */
+const RETIRED_SESSION_TYPE = "session";
+
+/**
+ * What a word an address carries reads as now: the types it names, the retired
+ * `session` type standing for all four kinds it was split into, so a filter a
+ * reader kept from before the split keeps hiding exactly the rows it hid.
+ */
+export function eventTypesNamed(words: readonly string[]): EventType[] {
+  const named = new Set<EventType>();
+  for (const word of words) {
+    if (word === RETIRED_SESSION_TYPE)
+      for (const kind of ROW_KINDS) named.add(kind);
+    else if (isEventType(word)) named.add(word);
+  }
+  return [...named];
+}
 
 /** What each event type is called in the filter, where its word alone is not enough. */
 const EVENT_TYPE_LABELS: Readonly<Partial<Record<EventType, string>>> = {
@@ -350,6 +409,10 @@ const EVENT_TYPE_LABELS: Readonly<Partial<Record<EventType, string>>> = {
   note: "Notes",
   human: "Human items",
   command: "Command steps",
+  tool: "Tool call",
+  message: "Message",
+  reasoning: "Reasoning",
+  "session-record": "Session",
 };
 
 /** The event type as the filter names it. */
@@ -402,6 +465,12 @@ export interface TypedRow {
   readonly surface?: boolean;
   /** Whether the record is a note delivered into, or deferred from, a running turn. */
   readonly note?: boolean;
+  /**
+   * What a `turn-activity` holds, in the producer's word: `tool_call`,
+   * `tool_result`, `message` or `reasoning`. The kind alone says only that the
+   * agent did something inside its turn.
+   */
+  readonly activity?: string;
 }
 
 /**
@@ -409,8 +478,8 @@ export interface TypedRow {
  * work; everything else is read under the category its records would be.
  */
 const SPAN_TYPES: Readonly<Record<string, EventType>> = {
-  dispatch: "session",
-  "pr-drafting": "session",
+  dispatch: "session-record",
+  "pr-drafting": "session-record",
   queued: "contention",
   rollup: "contention",
   verification: "verification",
@@ -430,8 +499,13 @@ export function eventType(row: TypedRow): EventType {
   if (row.note === true || row.kind === "note-shown") return "note";
   if (EDIT_KINDS.has(row.kind)) return "edit";
   if (COMMAND_KINDS.has(row.kind)) return "command";
+  if (row.kind === "turn-activity")
+    return row.activity === "message" || row.activity === "reasoning"
+      ? row.activity
+      : "tool";
+  if (row.kind === "turn-message") return "message";
   const category = eventCategory(row.kind);
-  return category;
+  return category === "session" ? "session-record" : category;
 }
 
 /**

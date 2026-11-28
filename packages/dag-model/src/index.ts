@@ -1208,6 +1208,8 @@ export const conversationToolEventSchema = openObject({
   name: z.string().nullable().optional(),
   output: z.string().nullable().optional(),
   toolCallId: z.string().min(1).optional(),
+  /** How the call ended, as the history record's own event says it. */
+  status: z.string().min(1).optional(),
   output_truncated: z.literal(true).optional(),
   input_truncated: z.literal(true).optional(),
 });
@@ -1239,9 +1241,28 @@ export const conversationAgentEventSchema = openObject({
   kind: z.enum(["message", "reasoning"]),
   text: z.string(),
 });
+/** What a judge turn is: the supervisor's ruling, the verdict, or the conclusion. */
+export const judgeTurnKindSchema = z.enum(["supervisor", "verdict", "conclusion"]);
+/** A turn of one conversation, by its conversation's id and its `turns[].id`. */
+export const conversationTurnRefSchema = openObject({
+  conversation: z.string().min(1),
+  turn: z.string().min(1),
+});
 export const conversationTurnSchema = openObject({
   /** The turn's words in index order; absent on a turn that said nothing. */
   agentEvents: z.array(conversationAgentEventSchema).optional(),
+  /**
+   * On a `<session>.judge` turn: which ruling it is, and the worker turn it
+   * ruled on (plan `a0`, `docs/contract.md`).
+   */
+  judge: openObject({
+    kind: judgeTurnKindSchema,
+    rules_on: conversationTurnRefSchema.optional(),
+  }).optional(),
+  /** On a worker turn: every judge turn whose `rules_on` names it. */
+  judged_by: z
+    .array(conversationTurnRefSchema.extend({ kind: judgeTurnKindSchema }))
+    .optional(),
   assistant: z.string().nullable(),
   durationMs: usageValue.optional(),
   failureKind: z.string().nullable(),

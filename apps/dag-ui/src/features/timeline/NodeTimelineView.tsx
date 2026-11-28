@@ -66,6 +66,14 @@ import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { CheckRuntime } from "./CheckRuntime";
 import { CheckStatus } from "./CheckStatus";
 import { ControlBadge } from "./ControlBadge";
+import { DispatchCardView, type GroupState } from "./DispatchCards";
+import {
+  conversationItemRow,
+  dispatchList,
+  groupHolding,
+  openByDefault,
+  type TurnGroup,
+} from "./dispatch-list";
 import { CycleBlock, EventListHeader, FilteredEmpty } from "./EventList";
 import { EventCategoryIcon } from "./event-category";
 import { HistoryFailed, PartialMark, PlotHatches } from "./history-controls";
@@ -85,8 +93,8 @@ import {
   type TranscriptEntry,
   transcriptEntries,
   transcriptRuns,
-  typeCounts,
 } from "./timeline-model";
+import { useJudgeConversations } from "./useJudgeConversations";
 import { useTimelineHistory } from "./useTimelineHistory";
 
 /**
@@ -527,13 +535,43 @@ function NodeExecution({
     [timeline, node.id],
   );
   const hidden = useMemo(() => new Set(hiddenTypes), [hiddenTypes]);
-  // What the event list reads: one row per surface, the types the reader kept,
-  // and every back-to-back repeat as one block. The plot above reads every row.
-  const listed = useMemo(
-    () => eventList(projection.tree, hidden),
-    [projection.tree, hidden],
+  // The dispatches the list shows, read once without their judges for which
+  // judge conversations to read; each card's rulings are then that read's.
+  const unjudged = useMemo(
+    () => dispatchList(projection.tree, new Map(), new Set()),
+    [projection.tree],
   );
-  const counts = useMemo(() => typeCounts(projection.tree), [projection.tree]);
+  const judgeTargets = useMemo(
+    () =>
+      unjudged.segments.flatMap((segment) =>
+        segment.kind === "card" && segment.card.conversation !== undefined
+          ? [
+              {
+                id: segment.card.id,
+                conversation: segment.card.conversation,
+                stamp: segment.card.judgeStamp,
+              },
+            ]
+          : [],
+      ),
+    [unjudged],
+  );
+  const judges = useJudgeConversations(client, runId, judgeTargets);
+  // What the event list reads: each dispatch a card of its turns, the judge's
+  // rows among them; outside the cards, one row per surface, the types the reader
+  // kept, and every back-to-back repeat as one block. The plot reads every row.
+  const dispatches = useMemo(
+    () => dispatchList(projection.tree, judges, hidden),
+    [projection.tree, judges, hidden],
+  );
+  const listed = useMemo(
+    () =>
+      dispatches.segments.flatMap((segment) =>
+        segment.kind === "rows" ? eventList(segment.rows, hidden) : [],
+      ),
+    [dispatches, hidden],
+  );
+  const counts = dispatches.counts;
   // Which collapsed runs the reader has opened. Held here rather than in the
   // projection because it is the reader's own state: what the run recorded is the
   // same either way.
@@ -556,17 +594,75 @@ function NodeExecution({
         : new Set<string>([...openRuns, ...selectedRuns]),
     [openRuns, selectedRuns],
   );
+  const readings = useMemo(
+    () =>
+      dispatches.segments.map((segment) =>
+        segment.kind === "rows"
+          ? {
+              ...segment,
+              entries: transcriptEntries(
+                eventList(segment.rows, hidden),
+                openNow,
+              ),
+            }
+          : segment,
+      ),
+    [dispatches, hidden, openNow],
+  );
   const reading = useMemo(
-    () => transcriptEntries(listed, openNow),
-    [listed, openNow],
+    () =>
+      readings.flatMap((segment) =>
+        segment.kind === "rows" ? segment.entries : [],
+      ),
+    [readings],
+  );
+  // Which groups the reader opened or folded, over what each is by default; and
+  // which they widened past the first rows. Their own state, as the runs are.
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
+  );
+  const [widened, setWidened] = useState<ReadonlySet<string>>(() => new Set());
+  const defaultOpen = useMemo(() => openByDefault(dispatches), [dispatches]);
+  const selectedGroup = useMemo(
+    () => groupHolding(dispatches, selectedItemId),
+    [dispatches, selectedItemId],
+  );
+  const groupState = useMemo(
+    (): GroupState => ({
+      isOpen: (group: TurnGroup) =>
+        group.id === selectedGroup ||
+        (toggled.get(group.id) ?? defaultOpen.has(group.id)),
+      onToggle: (group: TurnGroup, open: boolean) =>
+        setToggled((was) => new Map(was).set(group.id, open)),
+      widened:
+        selectedGroup === undefined
+          ? widened
+          : new Set([...widened, selectedGroup]),
+      onWiden: (group: TurnGroup) =>
+        setWidened((was) => new Set(was).add(group.id)),
+    }),
+    [toggled, defaultOpen, widened, selectedGroup],
   );
   const entries = useMemo(
     () =>
-      readingRows(reading).map((row) => ({
-        id: row.id,
-        time: Date.parse(row.startedAt),
-      })),
-    [reading],
+      readings.flatMap((segment) =>
+        segment.kind === "rows"
+          ? readingRows(segment.entries).map((row) => ({
+              id: row.id,
+              time: Date.parse(row.startedAt),
+            }))
+          : segment.card.groups.flatMap((group) =>
+              groupState.isOpen(group)
+                ? group.rows.map((row) => ({
+                    id: row.id,
+                    time: Date.parse(
+                      row.at ?? group.startedAt ?? segment.card.startedAt,
+                    ),
+                  }))
+                : [],
+            ),
+      ),
+    [readings, groupState],
   );
   useNodeLoadProbe(projection, reading);
   // The reading cursor measures every row it is given each time the rows change and
@@ -629,7 +725,12 @@ function NodeExecution({
     selectedItemId === undefined
       ? undefined
       : (findRow(listed, selectedItemId) ??
-        findRow(projection.rows, selectedItemId));
+        dispatches.rows.find(
+          (row) =>
+            row.id === selectedItemId || row.aliases.includes(selectedItemId),
+        )?.row ??
+        findRow(projection.rows, selectedItemId) ??
+        conversationItemRow(selectedItemId));
   // A scroll the page made itself, to a selected row, asks for no page.
   const ownScrollUntil = useRef(0);
   const select = (id: string) => {
@@ -740,40 +841,59 @@ function NodeExecution({
           hidden={hidden}
           onHiddenChange={onHiddenTypesChange}
         />
-        {listed.length === 0 && projection.tree.length > 0 && (
-          <FilteredEmpty onClear={() => onHiddenTypesChange([])} />
-        )}
-        {transcriptRuns(reading).map((run) => {
-          const items = (
-            <TranscriptEntries
-              entries={run.entries}
-              key={run.id}
-              onOpen={openRow}
-              onToggle={(id) =>
-                setOpenRuns((open) => {
-                  const next = new Set(open);
-                  if (next.has(id)) next.delete(id);
-                  else next.add(id);
-                  return next;
-                })
-              }
-              register={sync.register}
-              selectedItemId={selectedItemId}
-            />
-          );
-          return run.dispatch === undefined ? (
-            <Fragment key={run.id}>{items}</Fragment>
+        {listed.length === 0 &&
+          dispatches.rows.every((row) => hidden.has(row.type)) &&
+          projection.tree.length > 0 && (
+            <FilteredEmpty onClear={() => onHiddenTypesChange([])} />
+          )}
+        {readings.map((segment) =>
+          segment.kind === "card" ? (
+            segment.card.groups.length === 0 ? null : (
+              <DispatchCardView
+                card={segment.card}
+                groups={groupState}
+                key={segment.card.id}
+                onOpen={openRow}
+                register={sync.register}
+                selectedItemId={selectedItemId}
+              />
+            )
           ) : (
-            <section
-              aria-label={run.dispatch.label}
-              className="transcript-dispatch"
-              key={run.id}
-            >
-              <h3>{run.dispatch.label}</h3>
-              {items}
-            </section>
-          );
-        })}
+            <Fragment key={segment.id}>
+              {transcriptRuns(segment.entries).map((run) => {
+                const items = (
+                  <TranscriptEntries
+                    entries={run.entries}
+                    key={run.id}
+                    onOpen={openRow}
+                    onToggle={(id) =>
+                      setOpenRuns((open) => {
+                        const next = new Set(open);
+                        if (next.has(id)) next.delete(id);
+                        else next.add(id);
+                        return next;
+                      })
+                    }
+                    register={sync.register}
+                    selectedItemId={selectedItemId}
+                  />
+                );
+                return run.dispatch === undefined ? (
+                  <Fragment key={run.id}>{items}</Fragment>
+                ) : (
+                  <section
+                    aria-label={run.dispatch.label}
+                    className="transcript-dispatch"
+                    key={run.id}
+                  >
+                    <h3>{run.dispatch.label}</h3>
+                    {items}
+                  </section>
+                );
+              })}
+            </Fragment>
+          ),
+        )}
       </section>
       {selected !== undefined && (
         <aside aria-label="Item detail panel" className="detail-drawer">
