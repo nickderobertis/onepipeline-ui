@@ -1,0 +1,179 @@
+{
+  "api_version": 2,
+  "telemetry_schema_version": 31,
+  "observed_at": "2026-08-07T12:00:00Z",
+  "conversation": {
+    "canContinue": false,
+    "harnesses": [
+      "codex"
+    ],
+    "id": "node-scope-1786925518102-3163741.judge.judge",
+    "name": "review",
+    "project": "run-20260807-a1b2c3",
+    "startedAt": "2026-08-07T12:00:22.400Z",
+    "state": "member-settled",
+    "turns": [
+      {
+        "assistant": "transcript unavailable: the run names no oneharness history record for this judge turn",
+        "durationMs": 500,
+        "failureKind": null,
+        "finishedAt": "2026-08-07T12:00:22.900Z",
+        "harness": "codex:judge",
+        "id": "node-scope-1786925518102-3163741.judge.judge.0",
+        "judge": {
+          "kind": "supervisor",
+          "rules_on": {
+            "conversation": "node-scope-1786925518102-3163741.judge",
+            "turn": "node-scope-1786925518102-3163741.judge.0"
+          }
+        },
+        "model": "gpt-5-codex",
+        "reasoning": null,
+        "startedAt": "2026-08-07T12:00:22.400Z",
+        "status": "ok",
+        "timestamp": "2026-08-07T12:00:22.900Z",
+        "tools": [],
+        "unknown": {
+          "attribution": {
+            "role": "judge",
+            "turn_index": 1,
+            "ran": "codex:judge",
+            "candidates": [
+              {
+                "harness": "codex",
+                "harness_id": "codex:judge",
+                "variant": "judge",
+                "model": "gpt-5-codex",
+                "status": "ok",
+                "available": true,
+                "ran": true,
+                "exit_code": 0,
+                "duration_ms": 500,
+                "usage": {
+                  "input_tokens": 51204,
+                  "output_tokens": 311,
+                  "cache_read_tokens": 20480
+                }
+              }
+            ]
+          }
+        },
+        "usage": {
+          "inputTokens": 51204,
+          "outputTokens": 311,
+          "cacheReadTokens": 20480,
+          "cacheWriteTokens": null,
+          "costUsd": null
+        },
+        "user": ""
+      },
+      {
+        "assistant": "transcript unavailable: the run names no oneharness history record for this judge turn",
+        "durationMs": 400,
+        "failureKind": null,
+        "finishedAt": "2026-08-07T12:00:24.600Z",
+        "harness": "codex:judge",
+        "id": "node-scope-1786925518102-3163741.judge.judge.1",
+        "judge": {
+          "kind": "supervisor"
+        },
+        "model": "gpt-5-codex",
+        "reasoning": null,
+        "startedAt": "2026-08-07T12:00:24.100Z",
+        "status": "ok",
+        "timestamp": "2026-08-07T12:00:24.600Z",
+        "tools": [],
+        "unknown": {
+          "attribution": {
+            "role": "judge",
+            "turn_index": 2,
+            "ran": "codex:judge",
+            "candidates": [
+              {
+                "harness": "codex",
+                "harness_id": "codex:judge",
+                "variant": "judge",
+                "model": "gpt-5-codex",
+                "status": "ok",
+                "available": true,
+                "ran": true,
+                "exit_code": 0,
+                "duration_ms": 400,
+                "usage": {
+                  "input_tokens": 51204,
+                  "output_tokens": 311,
+                  "cache_read_tokens": 20480
+                }
+              }
+            ]
+          }
+        },
+        "usage": {
+          "inputTokens": 51204,
+          "outputTokens": 311,
+          "cacheReadTokens": 20480,
+          "cacheWriteTokens": null,
+          "costUsd": null
+        },
+        "user": ""
+      },
+      {
+        "assistant": "The dispatch met its bar. The route table is landed, the gate ran green over the finished tree, and the one follow-up it surfaced is recorded rather than silently dropped.\n\n**Verdicts**\n\n- every route the contract lists is served — **met**: the route table answers each of them end to end\n- the gate is green over the finished tree — **met**: the run recorded one green gate and no rerun after it\n- how completely the acceptance criteria were met — **scored 4.5**: one follow-up was surfaced rather than done\n\n**Completion reason:** the change is approved",
+        "durationMs": null,
+        "failureKind": null,
+        "finishedAt": null,
+        "harness": "onejudge",
+        "id": "node-scope-1786925518102-3163741.judge.judge.2",
+        "judge": {
+          "kind": "conclusion",
+          "rules_on": {
+            "conversation": "node-scope-1786925518102-3163741.judge",
+            "turn": "node-scope-1786925518102-3163741.judge.0"
+          }
+        },
+        "model": null,
+        "reasoning": null,
+        "startedAt": null,
+        "status": "member-settled",
+        "timestamp": "2026-08-07T12:00:26.000Z",
+        "tools": [],
+        "unknown": {
+          "verdicts": [
+            {
+              "criterion": "every route the contract lists is served",
+              "kind": "boolean",
+              "value": true,
+              "reason": "the route table answers each of them end to end"
+            },
+            {
+              "criterion": "the gate is green over the finished tree",
+              "kind": "boolean",
+              "value": true,
+              "reason": "the run recorded one green gate and no rerun after it"
+            },
+            {
+              "criterion": "how completely the acceptance criteria were met",
+              "kind": "numeric",
+              "value": 4.5,
+              "reason": "one follow-up was surfaced rather than done"
+            }
+          ],
+          "completionReason": "the change is approved",
+          "stoppedEarly": false
+        },
+        "usage": {},
+        "user": ""
+      }
+    ]
+  },
+  "attribution": {
+    "runId": "run-20260807-a1b2c3",
+    "nodeId": "review",
+    "launchId": "run-20260807-a1b2c3",
+    "launcher": "claude-code",
+    "transportRole": "judge",
+    "agentRole": "judge",
+    "parentConversationId": "node-scope-1786925518102-3163741.judge",
+    "finishedAt": "2026-08-07T12:00:24.600Z"
+  }
+}

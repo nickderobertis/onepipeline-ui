@@ -213,7 +213,16 @@ pub const API_VERSION: u32 = 2;
 /// turn closed with alone and `reasoning` is `null`. A settled member's words are
 /// read from the oneharness history file the journal names for the turn. A client
 /// written against 29 shows a turn's reply and loses everything it said before.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 30;
+///
+/// **Schema 31 is the judge's turns, transcribed and tied to the work they ruled
+/// on** (plan `a0`). A judge conversation's turns are read from the oneharness
+/// history record each call wrote and carry `judge`, `{kind, rules_on?}`; a
+/// worker turn carries `judged_by`, absent where no judge turn names it; a tool
+/// entry read from a history record carries its `status` and `toolCallId`; and
+/// a dispatch still running serves its supervisor turns as a judge conversation.
+/// `docs/contract.md` states the rule that ties the two. A client written
+/// against 30 shows an empty judge turn and cannot reach a ruling from its turn.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 31;
 
 /// The timeline payload's own schema version, carried beside the API's.
 ///

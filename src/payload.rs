@@ -13,6 +13,7 @@
 //! Everything here is a pure function of a [`RunView`], the run directory, and
 //! that document, so a payload can be built and asserted without a server.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -3428,16 +3429,12 @@ fn conversations_under(
                 session,
                 &events,
             )];
-            served.extend(session.stored.as_ref().and_then(|stored| {
-                judge_conversation(
-                    view,
-                    transcripts.declared,
-                    session.session.as_str(),
-                    &events,
-                    stored.settlement,
-                    &stored.report,
-                )
-            }));
+            served.extend(judge_conversation_of(
+                view,
+                transcripts.declared,
+                session,
+                &events,
+            ));
             served
         })
         .collect()
@@ -4702,6 +4699,9 @@ fn conversation_document(
     // What each judge of a stacked panel decided, over the whole store rather than
     // the reader's listing, for the reason every other figure on a row is.
     let decided = judge_decisions(view, session, reported);
+    // The judge turns that ruled on each worker turn, read from the same records
+    // the judge conversation itself is (plan `a0`).
+    let mut ruled = judged_by(view, transcript);
     // Which turn records the reader's filter admitted, named the way one record is
     // named in a merged store. It decides which turns are **listed** and nothing
     // else: every turn below is grouped and read from the session's whole record
@@ -4918,6 +4918,10 @@ fn conversation_document(
             ) {
                 fields.insert("judges".into(), Value::Array(judges.clone()));
             }
+            // Absent, never empty, on a turn no judge turn names.
+            if let Some(judged) = ruled.remove(&format!("{session}.{index}")) {
+                served["judged_by"] = Value::Array(judged);
+            }
             served
         })
         .collect();
@@ -5031,11 +5035,12 @@ fn judge_interval(report: &judge::Report) -> Option<(Moment, Option<Moment>)> {
 fn judge_conversation(
     view: &Run<'_>,
     declared: &DeclaredMembers,
-    session: &str,
+    transcript: &SessionTranscript<'_>,
     events: &[&Envelope],
-    settlement: &Envelope,
-    report: &judge::Report,
+    stored: &StoredReport<'_>,
 ) -> Option<Value> {
+    let report = &stored.report;
+    let session = transcript.session.as_str();
     let links = judge_links(report);
     let (opened, closed) = judge_interval(report)?;
     let transport = JUDGE_PARTY;
@@ -5043,12 +5048,19 @@ fn judge_conversation(
     let first = events.first().copied();
     let node = first.and_then(|event| event.labels.node.clone());
 
-    let mut turns: Vec<Value> = links
+    let plans = JudgePlan::of(view, transcript, stored);
+    let mut turns: Vec<Value> = plans
         .iter()
         .enumerate()
-        .map(|(index, link)| judge_turn(&id, index, report, link))
+        .map(|(index, plan)| judge_turn(&id, index, report, plan))
         .collect();
-    turns.push(judge_conclusion(&id, links.len(), settlement, report));
+    turns.push(judge_conclusion(
+        &id,
+        links.len(),
+        stored.settlement,
+        report,
+        last_worker_turn(transcript),
+    ));
 
     // The harnesses the judge's turns ran on, in the order it ran them. The
     // relayed side of a dispatch can only name the library that relayed it; a
@@ -5126,9 +5138,348 @@ fn judge_session(session: &str) -> String {
     format!("{session}.{}", JUDGE_PARTY.as_str())
 }
 
-/// One judge turn: bounded and measured, and not transcribed — see
-/// `src/AGENTS.md` for why no text may be keyed to one.
-fn judge_turn(id: &str, index: usize, report: &judge::Report, link: &judge::SessionLink) -> Value {
+/// Which of the judge's turns one `<session>.judge` turn is (plan `a0`): a
+/// supervisor's ruling on one worker turn, the verdict judge's on the dispatch,
+/// or the closing turn this crate synthesizes from the report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JudgeTurnKind {
+    Supervisor,
+    Verdict,
+    Conclusion,
+}
+
+impl JudgeTurnKind {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Supervisor => "supervisor",
+            Self::Verdict => "verdict",
+            Self::Conclusion => "conclusion",
+        }
+    }
+
+    /// The kind onejudge's own word for the operation names: a history record's
+    /// `labels.role`, or a report's `processes[].op` — `supervisor`, or `judge`
+    /// for the verdict call. `None` for any other word, which names neither.
+    fn of_word(word: &str) -> Option<Self> {
+        match word {
+            "supervisor" => Some(Self::Supervisor),
+            "judge" => Some(Self::Verdict),
+            _ => None,
+        }
+    }
+
+    /// The kind a history record's labels name, read only where the record
+    /// carries a `labels.judge` key: without one, `role: judge` may label the
+    /// simulated user rather than the verdict judge, so it names nothing.
+    fn labelled(record: Option<&HistoryRecord>) -> Option<Self> {
+        let labels = serde_json::to_value(&record?.labels).ok()?;
+        labels.get("judge")?;
+        labels
+            .get(graph::ROLE)
+            .and_then(Value::as_str)
+            .and_then(Self::of_word)
+    }
+}
+
+/// The note a judge turn carries in its `assistant` where the run names no
+/// history record for it at all; a record named and unreadable carries the
+/// resolver's own `transcript unavailable` line instead.
+const NO_JUDGE_HISTORY: &str =
+    "transcript unavailable: the run names no oneharness history record for this judge turn";
+
+/// The member's own `oneharness-session` records for its judge side, in record
+/// order: `{role: judge, turn, history_id}` and the location of each.
+fn judge_sessions<'a>(view: &Run<'a>, session: &str) -> Vec<&'a Envelope> {
+    view.events
+        .iter()
+        .filter(|event| {
+            spells_session(event, session)
+                && event.payload.get(graph::ROLE).and_then(Value::as_str)
+                    == Some(JUDGE_PARTY.as_str())
+                && event.artifacts.iter().any(|artifact| {
+                    ReferenceKind::of(&artifact.kind) == ReferenceKind::OneharnessSession
+                })
+        })
+        .collect()
+}
+
+/// The producer's turn number an `oneharness-session` record carries.
+fn relayed_turn(event: &Envelope) -> Option<u64> {
+    event.payload.get(graph::TURN).and_then(Value::as_u64)
+}
+
+/// The history record an `oneharness-session` record names.
+fn relayed_history(event: &Envelope) -> Option<&str> {
+    event.payload.get("history_id").and_then(Value::as_str)
+}
+
+/// What a judge turn of `kind` rules on (plan `a0`): a supervisor's Nth call on
+/// worker turn N, the verdict judge and the conclusion on the member's last.
+fn ruled_on(
+    transcript: &SessionTranscript<'_>,
+    kind: JudgeTurnKind,
+    number: u64,
+) -> Option<String> {
+    match kind {
+        JudgeTurnKind::Supervisor => worker_turn_numbered(transcript, number),
+        JudgeTurnKind::Verdict | JudgeTurnKind::Conclusion => last_worker_turn(transcript),
+    }
+}
+
+/// One judge turn of a settled dispatch before it is served: which kind it is,
+/// the worker turn it ruled on, and where its oneharness history record is.
+///
+/// Built once for the judge conversation and once for the worker conversation's
+/// `judged_by`, from the same records, so the two directions cannot disagree.
+struct JudgePlan<'r> {
+    link: &'r judge::SessionLink,
+    kind: JudgeTurnKind,
+    /// The worker conversation's `turns[].id` it ruled on, where one is.
+    rules_on: Option<String>,
+    /// Its history record's location, where any source the run holds names one.
+    located: Option<Located>,
+    /// The record oneharness closed the call with, where its file holds one.
+    record: Option<HistoryRecord>,
+}
+
+impl<'r> JudgePlan<'r> {
+    /// Every judge turn `stored`'s report records, in the order the judge
+    /// conversation serves them.
+    ///
+    /// **Which record is the turn's.** The report's `role: judge` row names its
+    /// `history_id`; a report written before rows carried one is joined through
+    /// the member's own `oneharness-session` records `{role: judge, turn}`, the
+    /// nth row at a turn to the nth record at it. **Where the record is**: the
+    /// file the row's attribution names (`history_file`), else the location that
+    /// `oneharness-session` record names, else the run's pointer file — read at
+    /// most once, and only when neither of the first two holds the record.
+    ///
+    /// **Which kind** (plan `a0`, `docs/contract.md`): the record's `labels.role`
+    /// where it carries a `labels.judge` key, else the report's `processes[]` op
+    /// for the same call, so the harness never decides it. A supervisor's turn
+    /// number is read off its `oneharness-session` record, else its `turn_index`.
+    fn of(
+        view: &Run<'_>,
+        transcript: &SessionTranscript<'_>,
+        stored: &'r StoredReport<'_>,
+    ) -> Vec<Self> {
+        let report = &stored.report;
+        let relayed = judge_sessions(view, transcript.session.as_str());
+        let pointer = OnceCell::new();
+        let mut at_turn: HashMap<u32, usize> = HashMap::new();
+        let mut by_label: HashMap<Option<&str>, usize> = HashMap::new();
+        judge_links(report)
+            .into_iter()
+            .map(|link| {
+                let nth = at_turn.entry(link.turn_index).or_default();
+                let nth_at_turn = *nth;
+                *nth += 1;
+                let labelled = by_label.entry(link.judge.as_deref()).or_default();
+                let nth_labelled = *labelled;
+                *labelled += 1;
+                let history_id = link
+                    .history_id
+                    .as_deref()
+                    .or_else(|| {
+                        relayed
+                            .iter()
+                            .filter(|event| relayed_turn(event) == Some(u64::from(link.turn_index)))
+                            .nth(nth_at_turn)
+                            .and_then(|event| relayed_history(event))
+                    })
+                    .and_then(|id| ArtifactId::try_from(id).ok());
+                let (located, record) = match &history_id {
+                    Some(id) => locate_judge_record(view, report, link, id, &relayed, &pointer),
+                    None => (None, None),
+                };
+                let op_kind = report
+                    .processes
+                    .iter()
+                    .filter(|process| {
+                        process.role == judge::TelemetryRole::Judge
+                            && process.judge.as_deref() == link.judge.as_deref()
+                    })
+                    .nth(nth_labelled)
+                    .and_then(|process| JudgeTurnKind::of_word(&process.op));
+                let kind = JudgeTurnKind::labelled(record.as_ref())
+                    .or(op_kind)
+                    .unwrap_or(JudgeTurnKind::Supervisor);
+                let number = history_id
+                    .as_ref()
+                    .and_then(|id| {
+                        relayed
+                            .iter()
+                            .find(|event| relayed_history(event) == Some(id.as_str()))
+                    })
+                    .and_then(|event| relayed_turn(event))
+                    .unwrap_or_else(|| u64::from(link.turn_index));
+                Self {
+                    link,
+                    kind,
+                    rules_on: ruled_on(transcript, kind, number),
+                    located,
+                    record,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Where one judge call's history record is, and its closing record where a
+/// source holds one: each source in [`JudgePlan::of`]'s order, the first whose
+/// file holds the record winning, and the first that named a location at all
+/// kept otherwise, so an unreadable record is still said where it was looked for.
+fn locate_judge_record(
+    view: &Run<'_>,
+    report: &judge::Report,
+    link: &judge::SessionLink,
+    id: &ArtifactId,
+    relayed: &[&Envelope],
+    pointer: &OnceCell<Option<onepipeline::verbs::Agents>>,
+) -> (Option<Located>, Option<HistoryRecord>) {
+    let attributed_file = report.telemetry.as_ref().and_then(|telemetry| {
+        telemetry.attribution.iter().find_map(|row| {
+            let names_it = row.role == judge::TelemetryRole::Judge
+                && row.turn_index == link.turn_index
+                && row.judge.as_deref() == link.judge.as_deref()
+                && row
+                    .candidates
+                    .iter()
+                    .any(|candidate| candidate.history_id.as_deref() == Some(id.as_str()));
+            names_it.then_some(row.history_file.as_deref()).flatten()
+        })
+    });
+    let from_file = || attributed_file.and_then(|file| file_location(file, id));
+    let from_record = || {
+        relayed
+            .iter()
+            .find(|event| relayed_history(event) == Some(id.as_str()))
+            .and_then(|event| relayed_location(event))
+    };
+    let from_pointer = || {
+        pointer
+            .get_or_init(|| onepipeline::verbs::agents(view.paths, AgentScope::Run).ok())
+            .as_ref()
+            .and_then(|agents| pointed_in(agents, id))
+            .map(|(located, _)| located)
+    };
+    let sources: [&dyn Fn() -> Option<Located>; 3] = [&from_file, &from_record, &from_pointer];
+    let mut first = None;
+    for source in sources {
+        let Some(located) = source() else { continue };
+        let record = located.closing_record(id);
+        if record.is_some() {
+            return (Some(located), record);
+        }
+        first.get_or_insert(located);
+    }
+    (first, None)
+}
+
+/// The location a report's `history_file` names, `<store>/<project>/<session>.jsonl`,
+/// held to the same confinement every recorded location is ([`Located::of`]).
+fn file_location(file: &str, id: &ArtifactId) -> Option<Located> {
+    let path = Path::new(file);
+    let session = path.file_stem()?.to_str()?;
+    let project_dir = path.parent()?;
+    let project = project_dir.file_name()?.to_str()?;
+    let store = project_dir.parent()?.to_str()?;
+    Located::of(Some(store), project, session, id.as_str())
+}
+
+/// The worker conversation's `turns[].id` for the turn its producer numbered
+/// `number`, or `None` where no row of the transcript carries that number.
+fn worker_turn_numbered(transcript: &SessionTranscript<'_>, number: u64) -> Option<String> {
+    transcript
+        .rows
+        .iter()
+        .position(|row| row.number() == Some(number))
+        .map(|at| format!("{}.{at}", transcript.session.as_str()))
+}
+
+/// The worker conversation's `turns[].id` for the member's last worker turn —
+/// the one the verdict judge and the conclusion rule on (plan `a0`).
+fn last_worker_turn(transcript: &SessionTranscript<'_>) -> Option<String> {
+    transcript
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(at, row)| row.number().map(|number| (number, at)))
+        .max()
+        .map(|(_, at)| format!("{}.{at}", transcript.session.as_str()))
+}
+
+/// A judge turn's `judge` field: its kind, and the worker turn it ruled on.
+fn judge_field(kind: JudgeTurnKind, worker: &str, rules_on: Option<&str>) -> Value {
+    let mut field = Map::new();
+    field.insert("kind".into(), json!(kind.as_str()));
+    if let Some(turn) = rules_on {
+        field.insert(
+            "rules_on".into(),
+            json!({ "conversation": worker, "turn": turn }),
+        );
+    }
+    Value::Object(field)
+}
+
+/// Every turn the judge conversation serves for `transcript`, as the kind and
+/// the worker turn each rules on, in the conversation's order — or `None` where
+/// the run serves no judge conversation for it. What `judged_by` is read from.
+fn judge_rulings(
+    view: &Run<'_>,
+    transcript: &SessionTranscript<'_>,
+) -> Option<Vec<(JudgeTurnKind, Option<String>)>> {
+    match transcript.stored.as_ref() {
+        Some(stored) => {
+            judge_interval(&stored.report)?;
+            let mut rulings: Vec<(JudgeTurnKind, Option<String>)> =
+                JudgePlan::of(view, transcript, stored)
+                    .into_iter()
+                    .map(|plan| (plan.kind, plan.rules_on))
+                    .collect();
+            rulings.push((JudgeTurnKind::Conclusion, last_worker_turn(transcript)));
+            Some(rulings)
+        }
+        None => {
+            let live = LiveJudge::of(view, transcript);
+            (!live.is_empty()).then(|| {
+                live.into_iter()
+                    .map(|turn| (turn.kind, turn.rules_on))
+                    .collect()
+            })
+        }
+    }
+}
+
+/// Each worker turn's `judged_by`: every judge turn whose `rules_on` names it,
+/// in the judge conversation's order, keyed by the worker turn's id.
+fn judged_by(view: &Run<'_>, transcript: &SessionTranscript<'_>) -> HashMap<String, Vec<Value>> {
+    let mut judged: HashMap<String, Vec<Value>> = HashMap::new();
+    let conversation = judge_session(transcript.session.as_str());
+    for (place, (kind, rules_on)) in judge_rulings(view, transcript)
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+    {
+        if let Some(turn) = rules_on {
+            judged.entry(turn).or_default().push(json!({
+                "conversation": conversation,
+                "turn": format!("{conversation}.{place}"),
+                "kind": kind.as_str(),
+            }));
+        }
+    }
+    judged
+}
+
+/// One judge turn: measured from the report, and transcribed from the
+/// oneharness history record the call wrote (plan `a0`) — its prompt, its text,
+/// its tool calls and its words in their place, read through the reader the
+/// artifact route serves the same record through. A turn whose record no
+/// source names, or whose file cannot be read, keeps the report's bounds and
+/// usage and says why in `assistant`.
+fn judge_turn(id: &str, index: usize, report: &judge::Report, plan: &JudgePlan<'_>) -> Value {
+    let link = plan.link;
     let entry = attributed(
         report,
         judge::TelemetryRole::Judge,
@@ -5141,8 +5492,36 @@ fn judge_turn(id: &str, index: usize, report: &judge::Report, link: &judge::Sess
         link.turn_index,
         link.judge.as_deref(),
     );
-    json!({
-        "assistant": Value::Null,
+    let recorded = plan
+        .located
+        .as_ref()
+        .map(|located| RecordedTurn::of(&transcript::session(&located.0), plan.record.as_ref()));
+    let (user, assistant, tools, agent_events) = match recorded {
+        Some(RecordedTurn {
+            prompt,
+            said,
+            tools,
+            agent_events,
+            unavailable: None,
+        }) => (
+            prompt,
+            said.filter(|said| !said.is_empty()),
+            tools,
+            agent_events,
+        ),
+        Some(RecordedTurn {
+            unavailable: Some(note),
+            ..
+        }) => (String::new(), Some(note), Vec::new(), None),
+        None => (
+            String::new(),
+            Some(NO_JUDGE_HISTORY.to_owned()),
+            Vec::new(),
+            None,
+        ),
+    };
+    let mut turn = json!({
+        "assistant": assistant,
         "durationMs": ran.and_then(|candidate| candidate.duration_ms),
         "failureKind": ran.and_then(|candidate| candidate.failure_kind.clone()),
         "finishedAt": link.finished_at,
@@ -5151,7 +5530,9 @@ fn judge_turn(id: &str, index: usize, report: &judge::Report, link: &judge::Sess
         // recording none.
         "harness": entry.and_then(|entry| entry.ran.clone()).unwrap_or_default(),
         "id": format!("{id}.{index}"),
+        "judge": judge_field(plan.kind, worker_of(id), plan.rules_on.as_deref()),
         "model": ran.and_then(|candidate| candidate.model.clone()),
+        // Each reasoning is one of the turn's `agentEvents` (schema 30).
         "reasoning": Value::Null,
         "startedAt": link.started_at,
         // oneharness's own status token for the invocation, which is the only
@@ -5160,13 +5541,55 @@ fn judge_turn(id: &str, index: usize, report: &judge::Report, link: &judge::Sess
         // serves for a state nothing recorded.
         "status": ran.map_or("unknown", |candidate| candidate.status.as_str()),
         "timestamp": link.finished_at.clone().unwrap_or_else(|| link.started_at.clone()),
-        // Nothing: `turn-activity` is relayed per *relayed* session and the judge
-        // relays none, so no run holds a tool call of the judge's.
-        "tools": Vec::<Value>::new(),
+        "tools": tools,
         "unknown": with_attribution(Map::new(), entry),
         "usage": candidate_usage(ran.and_then(|candidate| candidate.usage.as_ref())),
-        "user": "",
-    })
+        "user": user,
+    });
+    if let Some(events) = agent_events {
+        turn["agentEvents"] = events;
+    }
+    turn
+}
+
+/// The worker session a judge conversation's id was spelled from.
+fn worker_of(judge: &str) -> &str {
+    judge
+        .strip_suffix(JUDGE_PARTY.as_str())
+        .and_then(|head| head.strip_suffix('.'))
+        .unwrap_or(judge)
+}
+
+/// The conclusion's text: the closing assessment, every criterion with its
+/// verdict and reason, and why the supervisor completed — as Markdown, the way a
+/// reader is shown a turn's text.
+fn conclusion_text(report: &judge::Report) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(assessment) = report.assessment.as_deref().filter(|text| !text.is_empty()) {
+        parts.push(assessment.to_owned());
+    }
+    if !report.verdicts.is_empty() {
+        let lines: Vec<String> = report
+            .verdicts
+            .iter()
+            .map(|named| {
+                let verdict = match named.verdict.value {
+                    judge::JudgeValue::Bool(true) => "met".to_owned(),
+                    judge::JudgeValue::Bool(false) => "not met".to_owned(),
+                    judge::JudgeValue::Number(score) => format!("scored {score}"),
+                };
+                format!(
+                    "- {} — **{verdict}**: {}",
+                    named.criterion, named.verdict.reason
+                )
+            })
+            .collect();
+        parts.push(format!("**Verdicts**\n\n{}", lines.join("\n")));
+    }
+    if let Some(reason) = report.completion_reason.as_deref() {
+        parts.push(format!("**Completion reason:** {reason}"));
+    }
+    parts.join("\n\n")
 }
 
 /// The turn a judge conversation closes on: what the report keys to the
@@ -5174,12 +5597,14 @@ fn judge_turn(id: &str, index: usize, report: &judge::Report, link: &judge::Sess
 ///
 /// Served whole — a report-backed read is not bounded the way an artifact's bytes
 /// are — with bounds and usage absent, because a verdict call is not one of the
-/// invocations the telemetry attributes to a turn.
+/// invocations the telemetry attributes to a turn. Its verdicts and completion
+/// reason are its `assistant` text, and stay on `unknown` as they were served.
 fn judge_conclusion(
     id: &str,
     index: usize,
     settlement: &Envelope,
     report: &judge::Report,
+    rules_on: Option<String>,
 ) -> Value {
     let verdicts: Vec<Value> = report
         .verdicts
@@ -5193,13 +5618,15 @@ fn judge_conclusion(
             })
         })
         .collect();
+    let text = conclusion_text(report);
     json!({
-        "assistant": report.assessment,
+        "assistant": (!text.is_empty()).then_some(text),
         "durationMs": Value::Null,
         "failureKind": Value::Null,
         "finishedAt": Value::Null,
         "harness": "onejudge",
         "id": format!("{id}.{index}"),
+        "judge": judge_field(JudgeTurnKind::Conclusion, worker_of(id), rules_on.as_deref()),
         "model": Value::Null,
         "reasoning": Value::Null,
         "startedAt": Value::Null,
@@ -5218,16 +5645,178 @@ fn judge_conclusion(
     })
 }
 
+/// One judge call of a dispatch still running: its own `oneharness-session`
+/// record, the only account of it a run holds before the report exists.
+struct LiveJudge<'a> {
+    event: &'a Envelope,
+    kind: JudgeTurnKind,
+    rules_on: Option<String>,
+}
+
+impl<'a> LiveJudge<'a> {
+    /// Every supervisor call the member has recorded so far, in record order
+    /// (the manager's ruling `a0` on live judge conversations). The kind is its
+    /// history record's `labels.role`, as on a settled dispatch; with no report
+    /// there is no `processes[]` op to fall back on, so a record that names none
+    /// is a supervisor's. A verdict call is left for the settled reading: no
+    /// verdict or conclusion turn is served until the member settles.
+    fn of(view: &Run<'a>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
+        judge_sessions(view, transcript.session.as_str())
+            .into_iter()
+            .filter_map(|event| {
+                let record = relayed_history(event)
+                    .and_then(|id| ArtifactId::try_from(id).ok())
+                    .zip(relayed_location(event))
+                    .and_then(|(id, located)| located.closing_record(&id));
+                let kind =
+                    JudgeTurnKind::labelled(record.as_ref()).unwrap_or(JudgeTurnKind::Supervisor);
+                let number = relayed_turn(event).unwrap_or_default();
+                (kind == JudgeTurnKind::Supervisor).then(|| Self {
+                    event,
+                    kind,
+                    rules_on: ruled_on(transcript, kind, number),
+                })
+            })
+            .collect()
+    }
+}
+
+/// The judge's conversation for a dispatch that has not settled, or `None`
+/// where the member has recorded no judge call yet.
+///
+/// Each turn is its `oneharness-session` record's invocation, read whole through
+/// the reader the artifact route serves it through — prompt, text, tools, words,
+/// bounds, model and usage, as that history record holds them — and named for
+/// the worker turn it rules on (plan `a0`). No conclusion: the report it is
+/// read from does not exist until the member settles, and then the settled
+/// reading replaces this one whole.
+fn live_judge_conversation(
+    view: &Run<'_>,
+    declared: &DeclaredMembers,
+    transcript: &SessionTranscript<'_>,
+    events: &[&Envelope],
+) -> Option<Value> {
+    let live = LiveJudge::of(view, transcript);
+    let last = live.last()?.event;
+    let session = transcript.session.as_str();
+    let id = judge_session(session);
+    let first = events.first().copied();
+    let mut harnesses: Vec<Value> = Vec::new();
+    let turns: Vec<Value> = live
+        .iter()
+        .enumerate()
+        .map(|(index, judged)| {
+            let served = relayed_history(judged.event)
+                .and_then(|history| ArtifactId::try_from(history).ok())
+                .zip(relayed_location(judged.event))
+                .and_then(|(history, located)| {
+                    harness_session(located, &history, &judged.event.ts)
+                });
+            let mut turn = served
+                .and_then(|mut served| served["turns"].as_array_mut()?.pop())
+                .unwrap_or_else(|| {
+                    json!({
+                        "assistant": NO_JUDGE_HISTORY,
+                        "failureKind": Value::Null,
+                        "harness": "oneharness",
+                        "model": Value::Null,
+                        "reasoning": Value::Null,
+                        "status": "unknown",
+                        "timestamp": judged.event.ts,
+                        "tools": [],
+                        "unknown": {},
+                        "usage": {},
+                        "user": "",
+                    })
+                });
+            if !harnesses.contains(&turn["harness"]) {
+                harnesses.push(turn["harness"].clone());
+            }
+            turn["id"] = json!(format!("{id}.{index}"));
+            turn["judge"] = judge_field(judged.kind, session, judged.rules_on.as_deref());
+            turn
+        })
+        .collect();
+    let started_at = turns
+        .first()
+        .and_then(|turn| turn["startedAt"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| live[0].event.ts.clone());
+    let mut attribution = Map::new();
+    attribution.insert("runId".into(), json!(view.paths.run));
+    if let Some(step) = first.and_then(|event| event.labels.step.clone()) {
+        attribution.insert("stepId".into(), json!(step));
+    }
+    let node = first.and_then(|event| event.labels.node.clone());
+    if let Some(node) = &node {
+        attribution.insert("nodeId".into(), json!(node));
+    }
+    attribution.insert("launchId".into(), json!(view.paths.run));
+    attribution.insert(
+        "launcher".into(),
+        json!(launcher_word(&view.whole.launch.launcher)),
+    );
+    attribution.insert("transportRole".into(), json!(JUDGE_PARTY.as_str()));
+    if let Some(role) = first.and_then(|event| declared.role_of(event)) {
+        attribution.insert("agentRole".into(), json!(role));
+    }
+    attribution.insert("parentConversationId".into(), json!(session));
+    // Still running: nothing has closed the judge's side of the dispatch.
+    attribution.insert("finishedAt".into(), Value::Null);
+    Some(json!({
+        "conversation": {
+            "canContinue": false,
+            "harnesses": harnesses,
+            "id": id,
+            "name": node.unwrap_or_else(|| view.paths.run.clone()),
+            "project": view.paths.run,
+            "startedAt": started_at,
+            "state": last.kind.0,
+            "turns": turns,
+        },
+        "attribution": Value::Object(attribution),
+    }))
+}
+
+/// The judge conversation one session serves, settled or still running.
+fn judge_conversation_of(
+    view: &Run<'_>,
+    declared: &DeclaredMembers,
+    transcript: &SessionTranscript<'_>,
+    events: &[&Envelope],
+) -> Option<Value> {
+    match transcript.stored.as_ref() {
+        Some(stored) => judge_conversation(view, declared, transcript, events, stored),
+        None => live_judge_conversation(view, declared, transcript, events),
+    }
+}
+
 /// One conversation by id, or `None` when the run records none by that name.
+///
+/// Only the asked-for conversation is built: every other session's turns, and
+/// every other judge's history files, go unread. A worker session's own id wins
+/// over a judge conversation spelled the same, which only a member literally
+/// named for the judge transport could make.
 #[must_use]
 pub(crate) fn conversation_over(
     view: &Run<'_>,
     declared: &DeclaredMembers,
     id: &ConversationId,
 ) -> Option<Value> {
-    conversations_over(view, declared)
-        .into_iter()
-        .find(|document| document["conversation"]["id"] == json!(id.as_str()))
+    let transcripts = Transcripts::of(view, declared);
+    if let Some(session) = transcripts.session(id.as_str()) {
+        return Some(conversation_document(
+            view,
+            declared,
+            session,
+            &session.records,
+        ));
+    }
+    let worker = id
+        .as_str()
+        .strip_suffix(JUDGE_PARTY.as_str())
+        .and_then(|head| head.strip_suffix('.'))?;
+    let session = transcripts.session(worker)?;
+    judge_conversation_of(view, declared, session, &session.records)
 }
 
 /// `conversation`, over everything `view` read: the whole merged store.
@@ -5435,6 +6024,11 @@ fn relayed_location(event: &Envelope) -> Option<Located> {
 /// answers a session that is there or `404`, never the file's own refusal.
 fn pointed_location(paths: &RunPaths, id: &ArtifactId) -> Option<(Located, String)> {
     let agents = onepipeline::verbs::agents(paths, AgentScope::Run).ok()?;
+    pointed_in(&agents, id)
+}
+
+/// [`pointed_location`], over a pointer file already read.
+fn pointed_in(agents: &onepipeline::verbs::Agents, id: &ArtifactId) -> Option<(Located, String)> {
     agents.sessions.iter().find_map(|session| {
         let run = session
             .runs
@@ -5513,6 +6107,17 @@ impl Located {
         .map(Self)
     }
     // llmlint: ignore-end[authorization_enforced_server_side]
+
+    /// The record oneharness closed the invocation `id` with, read from the file
+    /// this names ([`closing_record`]).
+    fn closing_record(&self, id: &ArtifactId) -> Option<HistoryRecord> {
+        closing_record(
+            Some(&self.0.history_dir),
+            &self.0.history_project,
+            &self.0.history_session,
+            id,
+        )
+    }
 }
 
 /// What one oneharness invocation's closing record says *about* it — when it
@@ -5555,6 +6160,96 @@ fn closing_record(
         })
 }
 
+/// What one oneharness invocation's history file recorded, as the fields of the
+/// conversation turn it was: the one reading the artifact route and a judge turn
+/// both serve, so the two cannot describe one invocation differently.
+struct RecordedTurn {
+    /// The prompt it was given, or the resolver's `transcript unavailable` line.
+    prompt: String,
+    /// What it closed with; `None` for an invocation still running.
+    said: Option<String>,
+    /// Every tool entry it recorded, in the wire's tool-event shape.
+    tools: Vec<Value>,
+    /// Its words in their place among those tools (schema 30).
+    agent_events: Option<Value>,
+    /// The resolver's line, where nothing at all of the invocation could be read.
+    unavailable: Option<String>,
+}
+
+impl RecordedTurn {
+    /// `read`, with each tool entry's terminal `status` and call identity taken
+    /// from `record`'s events where the record carries them — the resolver
+    /// reads neither, and a failed call must read as failed.
+    fn of(read: &transcript::Session, record: Option<&HistoryRecord>) -> Self {
+        let recorded = |index: u64| {
+            record
+                .and_then(|record| record.events.as_deref())
+                .and_then(|events| {
+                    events
+                        .iter()
+                        .find(|event| u64::try_from(event.index).ok() == Some(index))
+                })
+        };
+        let unavailable = match (&read.instruction, &read.closed) {
+            (transcript::Read::Unavailable(_), None | Some(transcript::Read::Unavailable(_)))
+                if read.events.is_empty() =>
+            {
+                Some(read.instruction.description())
+            }
+            _ => None,
+        };
+        let words = Words::recorded(read);
+        let mut tools = Vec::new();
+        for (index, event) in &read.events {
+            match event.text() {
+                // An entry that is not a tool's is one of the agent's words, which
+                // [`Words::recorded`] read above.
+                Some(text) => {
+                    if let Some(kind) = transcript::tool_kind(text) {
+                        let (input, output) = event.tool().unwrap_or_default();
+                        let mut tool = json!({
+                            "index": index,
+                            "kind": transcript::kind_word(kind),
+                            "name": transcript::tool_name(text),
+                            "input": input,
+                            "output": output,
+                        });
+                        if let Some(closed) = recorded(*index) {
+                            if let Some(status) = closed
+                                .status
+                                .and_then(|status| serde_json::to_value(status).ok())
+                            {
+                                tool["status"] = status;
+                            }
+                            if let Some(identity) = &closed.tool_call_id {
+                                tool["toolCallId"] = json!(identity);
+                            }
+                        }
+                        tools.push(tool);
+                    }
+                }
+                None => tools.push(json!({
+                    "index": index,
+                    "kind": graph::TOOL_RESULT,
+                    "name": null,
+                    "input": null,
+                    "output": event.description(),
+                })),
+            }
+        }
+        let said = read.closed.as_ref().map(transcript::Read::words);
+        let agent_events =
+            words.agent_events(said.as_deref().filter(|said| !said.is_empty()), &tools);
+        Self {
+            prompt: read.instruction.words(),
+            said,
+            tools,
+            agent_events,
+            unavailable,
+        }
+    }
+}
+
 /// The oneharness invocation one `oneharness_session` artifact names, read whole
 /// through the engine's resolver and served as the one conversation turn it was:
 /// the prompt it was given, every event it recorded, and what it closed with.
@@ -5576,43 +6271,13 @@ fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value>
         &location.history_session,
         id,
     );
-    let unavailable = match (&read.instruction, &read.closed) {
-        (transcript::Read::Unavailable(_), None | Some(transcript::Read::Unavailable(_)))
-            if read.events.is_empty() =>
-        {
-            Some(read.instruction.description())
-        }
-        _ => None,
-    };
-    let words = Words::recorded(&read);
-    let mut tools = Vec::new();
-    for (index, event) in &read.events {
-        match event.text() {
-            // An entry that is not a tool's is one of the agent's words, which
-            // [`Words::recorded`] read above.
-            Some(text) => {
-                if let Some(kind) = transcript::tool_kind(text) {
-                    let (input, output) = event.tool().unwrap_or_default();
-                    tools.push(json!({
-                        "index": index,
-                        "kind": transcript::kind_word(kind),
-                        "name": transcript::tool_name(text),
-                        "input": input,
-                        "output": output,
-                    }));
-                }
-            }
-            None => tools.push(json!({
-                "index": index,
-                "kind": graph::TOOL_RESULT,
-                "name": null,
-                "input": null,
-                "output": event.description(),
-            })),
-        }
-    }
-    let prompt = read.instruction.words();
-    let said = read.closed.as_ref().map(transcript::Read::words);
+    let RecordedTurn {
+        prompt,
+        said,
+        tools,
+        agent_events,
+        unavailable,
+    } = RecordedTurn::of(&read, record.as_ref());
     let fact = |name: &str| {
         record
             .as_ref()
@@ -5620,7 +6285,6 @@ fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value>
             .and_then(|record| record.get(name).cloned())
             .unwrap_or(Value::Null)
     };
-    let agent_events = words.agent_events(said.as_deref().filter(|said| !said.is_empty()), &tools);
     let mut turn = json!({
         "assistant": said.clone().filter(|said| !said.is_empty()),
         "durationMs": fact("duration_ms"),
