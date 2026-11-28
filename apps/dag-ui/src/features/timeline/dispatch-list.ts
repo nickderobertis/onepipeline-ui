@@ -236,6 +236,8 @@ export function toolLine(input: unknown): {
   if (input === null || typeof input !== "object") {
     return typeof input === "string" && input !== "" ? { command: input } : {};
   }
+  // An object the history record carried as the call's input, whose keys are
+  // the harness's own: each is read below only after its type is checked.
   const fields = input as Readonly<Record<string, unknown>>;
   const text = (key: string) => {
     const value = fields[key];
@@ -385,6 +387,8 @@ function settledVerdictOf(event: TimelineEvent): boolean | undefined {
   if (!Array.isArray(verdicts) || verdicts.length === 0) return undefined;
   return verdicts.every((entry: unknown) => {
     if (entry === null || typeof entry !== "object") return false;
+    // A `fields` entry is any JSON the record held; only `verdict.value === true`
+    // is read, and anything else counts as a criterion not met.
     const verdict = (entry as { verdict?: { value?: unknown } }).verdict;
     return verdict?.value === true;
   });

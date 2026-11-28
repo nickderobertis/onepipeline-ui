@@ -49,6 +49,7 @@ export function useJudgeConversations(
       key === ""
         ? []
         : key.split("\n").map((line) => {
+            // Read back from the line `key` was just written as, three strings.
             const [id, conversation, stamp] = JSON.parse(line) as [
               string,
               string,
