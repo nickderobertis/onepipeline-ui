@@ -16,7 +16,11 @@ import {
   stopRecording,
 } from "./focus-recorder";
 import { appendLines } from "./load/journal";
-import { openRepeatedLoops, revealRow } from "./observatory-locators";
+import {
+  nodeTimelineHeld,
+  openRepeatedLoops,
+  revealRow,
+} from "./observatory-locators";
 
 /**
  * Every event and span that belongs to a conversation opens straight into that
@@ -140,6 +144,16 @@ async function servedSpan(
   return span;
 }
 
+/**
+ * The read of `conversation` alone: the event list reads each shown dispatch's
+ * judge conversation on its own, and a journey holding the conversation it
+ * opens must not hold, or count, that read too.
+ */
+const readOf =
+  (conversation: string) =>
+  (url: URL): boolean =>
+    url.pathname.endsWith(`/conversations/${conversation}`);
+
 const list = (page: Page): Locator =>
   page.getByRole("region", { name: "Node transcript" });
 
@@ -150,6 +164,9 @@ async function openNode(page: Page, node: string): Promise<void> {
 
 /** Click a row of the event list, the way a reader opens it. */
 async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
+  // Once the node's whole read is held: a row a later page brings is otherwise
+  // taken for a record the list draws no row of.
+  await nodeTimelineHeld(page);
   // llmlint: ignore-block[e2e_uses_accessible_selectors] a turn's start and close, and every activity of it, are read under the same few words, so the one record a journey opens is told apart only by the ids the list puts on its row — the record's own id and journal place, which are what the served timeline names it by.
   const row = list(page).locator(
     seq === undefined
@@ -750,15 +767,23 @@ for (const size of [
         release = resolve;
       });
       // llmlint: ignore-block[e2e_not_mocked] the criterion requires the transcript response held back at the network boundary so the drawer can be watched while it loads; nothing is doubled, the real server's own answer is passed through unchanged once released.
-      await page.route("**/api/v2/runs/*/conversations/**", async (route) => {
+      const transcript = readOf(session);
+      await page.route(transcript, async (route) => {
         await held;
         await route.continue();
       });
       // llmlint: ignore-end[e2e_not_mocked]
       await clickRow(page, event.record_id ?? event.id, event.seq);
+      await expect
+        .poll(
+          async () => (await recorded(page)).some((frame) => frame.drawer),
+          { message: "the drawer drew while held", intervals: POLL },
+        )
+        .toBe(true);
+      // Held a while longer once drawn, so a view that drew the transcript
+      // before its read was let through would be sampled doing so.
       await page.waitForTimeout(1_500);
       const waiting = (await recorded(page)).filter((frame) => frame.drawer);
-      expect(waiting.length, "the drawer drew while held").toBeGreaterThan(0);
       expect(
         waiting.filter(
           (frame) =>
@@ -774,7 +799,7 @@ for (const size of [
         turn: turnId(session, 12),
         part: "prompt",
       });
-      await page.unroute("**/api/v2/runs/*/conversations/**");
+      await page.unroute(transcript);
     });
 
     test("a long session's span is drawn from the read asked when it opened, while its own pages ask for another", async ({
@@ -797,7 +822,7 @@ for (const size of [
         releaseRest = resolve;
       });
       // llmlint: ignore-block[e2e_not_mocked] the defect is a race between the transcript read and the span's own pages, which no corpus can order on demand: every read is held at the network boundary until the pages have asked for another, then the real server's answers pass through unchanged — the first one alone, so only a view that keeps the read it asked can draw.
-      await page.route("**/api/v2/runs/*/conversations/**", async (route) => {
+      await page.route(readOf(session), async (route) => {
         reads += 1;
         if (reads === 1) await firstReleased;
         else {
