@@ -67,6 +67,9 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   // rather than a step of the node's life.
   "node-requeued": "recovery",
   "boundary-retried": "recovery",
+  // The engine's request that a settled node run again (`edits.rs`), which the
+  // event list files under the Session group of the dispatch it opens.
+  "retry-requested": "recovery",
   "edit-committed": "repository",
   "command-accepted": "planning",
   // A `kind: command` node's command starting and ending: the node's own unit of
