@@ -50,9 +50,10 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::contract::{
-    EventId, HumanItemId, NodeId, RunId, SubscribeOrigin, SubscribeRequest, SubscriptionId,
-    SubscriptionView, ViewScope, API_VERSION, DETAIL_FIRST_LOADING, DISCONNECTED_GRACE,
-    NODE_WINDOW_EVENTS, RETAINED_FRAMES, SPANS_HARNESS_LOADING, TELEMETRY_SCHEMA_VERSION,
+    ConversationId, EventId, HumanItemId, NodeId, RunId, SubscribeOrigin, SubscribeRequest,
+    SubscriptionId, SubscriptionView, ViewScope, API_VERSION, DETAIL_FIRST_LOADING,
+    DISCONNECTED_GRACE, NODE_WINDOW_EVENTS, RETAINED_FRAMES, SPANS_HARNESS_LOADING,
+    TELEMETRY_SCHEMA_VERSION,
 };
 use crate::error::ApiError;
 use crate::filter::EventFilter;
@@ -1534,9 +1535,9 @@ const JUDGE_ACTIVITY: &str = "judge_activity";
 /// One member session's newest judge call, as the run's pointer file names it.
 struct JudgeCall {
     /// The judge conversation the call is served in: `<session>.judge`.
-    conversation: String,
+    conversation: ConversationId,
     /// The node the call ran at, where its labels name one.
-    node: Option<String>,
+    node: Option<NodeId>,
     /// The history record's file: only ever looked at, never opened here.
     file: PathBuf,
     stamp: Option<(u64, SystemTime)>,
@@ -1574,7 +1575,17 @@ fn judge_calls(agents: Option<&Agents>, was: &[JudgeCall]) -> Vec<JudgeCall> {
             continue;
         }
         let file = PathBuf::from(&pointed.history_file);
-        let conversation = format!("{session}.judge");
+        // A label no route could name is a call no reader could ask for.
+        let Ok(conversation) = ConversationId::try_from(format!("{session}.judge")) else {
+            continue;
+        };
+        let node = match labels.get(NODE_LABEL) {
+            None => None,
+            Some(node) => match NodeId::try_from(node.as_str()) {
+                Ok(node) => Some(node),
+                Err(_) => continue,
+            },
+        };
         let stamp = was
             .iter()
             .find(|call| call.conversation == conversation && call.file == file)
@@ -1585,7 +1596,7 @@ fn judge_calls(agents: Option<&Agents>, was: &[JudgeCall]) -> Vec<JudgeCall> {
                 started,
                 JudgeCall {
                     conversation,
-                    node: labels.get(NODE_LABEL).cloned(),
+                    node,
                     file,
                     stamp,
                 },
@@ -1615,10 +1626,10 @@ fn judge_activity(calls: &[JudgeCall], node: &NodeId) -> Value {
     Value::Object(
         calls
             .iter()
-            .filter(|call| call.node.as_deref() == Some(node.as_str()))
+            .filter(|call| call.node.as_ref() == Some(node))
             .map(|call| {
                 (
-                    call.conversation.clone(),
+                    call.conversation.to_string(),
                     json!(call.stamp.map_or(0, |(bytes, _)| bytes)),
                 )
             })

@@ -184,6 +184,14 @@ pub enum Naming {
     /// row's `history_file` and the history id of the candidate that ran it —
     /// what this host's onejudge writes for a judge that kept no native session.
     AttributionOnly,
+    /// `history_id` on its session row and nothing naming its file, nor any
+    /// engine record relaying it: the run's pointer file, where the engine
+    /// names each call as it begins, is the one place it is said to be.
+    Pointer,
+    /// `history_id` and a `history_file` that does not hold the record — a
+    /// store moved since — beside the engine's `oneharness-session` records,
+    /// which do.
+    StaleFile,
 }
 
 /// The session names each call's history record is written under, by role.
@@ -364,7 +372,15 @@ fn report(member: &Member, recorded: &[(Call, Option<Recorded>)], naming: Naming
             "ran": call.harness, "candidates": []});
         if let Some(history) = history {
             candidate["history_id"] = json!(history.history_id);
-            attributed["history_file"] = json!(history.path);
+            match naming {
+                Naming::Pointer => {}
+                Naming::StaleFile => {
+                    let moved = history.dir.join("moved").join(&history.project);
+                    attributed["history_file"] =
+                        json!(moved.join(format!("{}.jsonl", history.session)));
+                }
+                _ => attributed["history_file"] = json!(history.path),
+            }
         }
         attributed["candidates"] = json!([candidate]);
         if naming != Naming::AttributionOnly {
@@ -416,12 +432,14 @@ pub fn settle(
     naming: Naming,
 ) -> Vec<(Call, Option<Recorded>)> {
     relay_worker(dir, member);
+    let pointer = dir.join("oneharness-sessions.jsonl");
     let recorded: Vec<(Call, Option<Recorded>)> = member
         .calls
         .iter()
         .map(|call| {
-            let written = write_call(store, member, call, None);
-            if call.role == "supervisor" {
+            let pointed = (naming == Naming::Pointer).then_some(pointer.as_path());
+            let written = write_call(store, member, call, pointed);
+            if call.role == "supervisor" && naming != Naming::Pointer {
                 relay_judge_session(dir, member, call, &written);
             }
             (call.clone(), Some(written))
@@ -949,4 +967,45 @@ fn a_report_attributing_its_judge_calls_alone_is_served_from_their_history() {
     }
     assert_eq!(served[0]["startedAt"], json!("2026-08-07T12:00:40.000Z"));
     assert_eq!(served[0]["timestamp"], json!("2026-08-07T12:00:44.200Z"));
+}
+
+/// A settled member whose report names each judge call's history id but not its
+/// file, and no engine record relaying it, is served from the run's pointer
+/// file, where the engine named each call as it began.
+#[test]
+fn a_settled_judge_named_only_on_the_runs_pointer_file_is_served_from_its_history() {
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let member = Member {
+        stream: "node-scope-1795000000009-5009".to_owned(),
+        worker_turns: 1,
+        calls: vec![Call::supervisor(1, DONE), Call::codex_verdict(MET)],
+    };
+    let serving = Serving::start(|root| {
+        settle(&run_dir(root), &store, &member, Naming::Pointer);
+    });
+    let served = turns(&conversation(serving.address, &member.judge_conversation()));
+    assert_read_from(&served[0], &member.calls[0]);
+    assert_read_from(&served[1], &member.calls[1]);
+    assert_eq!(served[1]["judge"]["kind"], json!("verdict"));
+}
+
+/// A report whose `history_file` no longer holds the record is not the last
+/// word: the engine's own record of the call, which names where it is, serves
+/// it.
+#[test]
+fn a_judge_whose_reported_file_holds_no_record_is_served_from_the_engines_record_of_it() {
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let member = Member {
+        stream: "node-scope-1795000000010-5010".to_owned(),
+        worker_turns: 2,
+        calls: vec![Call::supervisor(1, NOT_DONE), Call::supervisor(2, DONE)],
+    };
+    let serving = Serving::start(|root| {
+        settle(&run_dir(root), &store, &member, Naming::StaleFile);
+    });
+    let served = turns(&conversation(serving.address, &member.judge_conversation()));
+    assert_read_from(&served[0], &member.calls[0]);
+    assert_read_from(&served[1], &member.calls[1]);
 }

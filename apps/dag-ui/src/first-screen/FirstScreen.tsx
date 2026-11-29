@@ -14,7 +14,12 @@
  */
 import { layoutDag } from "@onepipeline-ui/dag-layout";
 import type { LiveRunDetail, RunTimeline } from "@onepipeline-ui/dag-model";
-import { eventTypesNamed } from "@onepipeline-ui/timeline-categories";
+import {
+  eventCategoryLabel,
+  eventTypesNamed,
+  isRowKind,
+  rowKindWord,
+} from "@onepipeline-ui/timeline-categories";
 import {
   Fragment,
   type ReactNode,
@@ -817,9 +822,9 @@ function FirstGroupRow({ row }: { readonly row: ListRow }) {
       >
         <span className={`eyebrow row-label row-label-${row.label}`}>
           <IconRoom size={12} />
-          {row.label === "session-record"
-            ? "Session"
-            : `${row.label.charAt(0).toUpperCase()}${row.label.slice(1)}`}
+          {isRowKind(row.label)
+            ? rowKindWord(row.label)
+            : eventCategoryLabel(row.label)}
         </span>
         <span className="group-row-text" title={row.title}>
           {row.tool !== undefined && (

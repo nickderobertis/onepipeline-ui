@@ -27,14 +27,15 @@ export function judgeConversationId(conversation: string): string {
 
 /**
  * Each shown dispatch's served judge conversation, read once and again only when
- * its stamp moves — when the stream records one more supervisor turn ending, or
- * the member settling — and never for any other change of the timeline, which a
- * live run makes several times a second.
+ * its stamp moves — when the stream records one more supervisor turn ending, the
+ * member settling, or the judge's history record growing — and never for any
+ * other change of the timeline, which a live run makes several times a second.
  *
  * A read in flight keeps what the last one served on screen, so a live list
- * does not blink back to the journal's own ruling while it is read again; one
- * that fails says the dispatch's judge is not served, which is what a dispatch
- * whose judge has not run yet answers.
+ * does not blink back to the journal's own ruling while it is read again, and a
+ * reread that fails keeps it too. A first read that fails says the dispatch's
+ * judge is not served, which is what a dispatch whose judge has not run yet
+ * answers.
  *
  * `pending` says whether any shown dispatch's read for its current stamp has
  * not landed yet: until it has, a card may still swap the journal's own ruling
@@ -85,6 +86,10 @@ export function useJudgeConversations(
     };
   }, []);
   useEffect(() => {
+    // A card no longer shown has no read to land: its answer is dropped.
+    const shown = new Set(wanted.map(({ id }) => id));
+    for (const id of asked.current.keys())
+      if (!shown.has(id)) asked.current.delete(id);
     for (const { id, conversation, stamp } of wanted) {
       const ask = JSON.stringify([runId, conversation, stamp]);
       if (asked.current.get(id) === ask) continue;
