@@ -10,7 +10,7 @@ const OUT = process.env.SPIKE_OUT ?? "/tmp";
 
 async function open(page: Page, url: string) {
   await page.goto(url);
-  // llmlint: ignore[e2e_uses_accessible_selectors] spike mock, throwaway.
+  // llmlint: ignore[e2e_uses_accessible_selectors] the first screen marks its root for the swap only by this attribute; no role or accessible name tells it from the app, so waiting for it to leave has no accessible selector (as in gallery.screens.spec.ts).
   await expect(page.locator("[data-first-screen]")).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "DAG views" })).toBeVisible();
   await page.waitForTimeout(1500);
