@@ -242,7 +242,7 @@ fn call_labels(member: &Member, call: &Call) -> Vec<(String, String)> {
 }
 
 /// Write one judge call's history record, finished, into `store`.
-fn write_call(store: &Path, member: &Member, call: &Call, pointer: Option<&Path>) -> Recorded {
+pub fn write_call(store: &Path, member: &Member, call: &Call, pointer: Option<&Path>) -> Recorded {
     let stamped = call_labels(member, call);
     let borrowed: Vec<(&str, &str)> = stamped
         .iter()

@@ -1141,7 +1141,7 @@ impl LiveRun {
             timelines: Vec::new(),
             history: Vec::new(),
             agents_stamp: file_stamp(&paths.oneharness_sessions()),
-            judges: judge_calls(&paths, &[]),
+            judges: judge_calls(agents.as_ref(), &[]),
             agents,
             view,
             reading: Reading::Selective,
@@ -1376,6 +1376,7 @@ impl LiveRun {
                     self.hold_node_share(node, &filter);
                     if self.agents.is_none() {
                         self.agents = agents_of(&self.view.paths);
+                        self.judges = judge_calls(self.agents.as_ref(), &self.judges);
                     }
                 }
                 let at =
@@ -1544,12 +1545,16 @@ struct JudgeCall {
 /// Each member session's newest judge call the pointer file names, keeping the
 /// stamp an earlier reading took of a file still named.
 ///
+/// Taken from the reading of the pointer file the run already holds, never a
+/// read of its own: that file is read only once a node's screen asks for it,
+/// and a run only a sidebar shows must cost no more to open or tick than that.
+///
 /// The newest only, because a member's judge calls run one after another: the
 /// call writing its record now is the last one begun, and a finished call's file
 /// no longer moves — so a tick looks at one file per judged member, however many
 /// rulings the run has made.
-fn judge_calls(paths: &RunPaths, was: &[JudgeCall]) -> Vec<JudgeCall> {
-    let Ok(agents) = onepipeline::verbs::agents(paths, AgentScope::Run) else {
+fn judge_calls(agents: Option<&Agents>, was: &[JudgeCall]) -> Vec<JudgeCall> {
+    let Some(agents) = agents else {
         return Vec::new();
     };
     let mut newest: BTreeMap<String, (String, JudgeCall)> = BTreeMap::new();
@@ -2528,7 +2533,7 @@ impl Hub {
             }
         }
         if agents_moved {
-            run.judges = judge_calls(&paths, &run.judges);
+            run.judges = judge_calls(run.agents.as_ref(), &run.judges);
         }
         let judges_moved = restamp(&mut run.judges);
         let liveness = run.view.liveness();
