@@ -159,11 +159,12 @@ export function LaunchingSessionNav({
   selectedRunId?: string;
   onSelect: (id: string) => void;
 }) {
-  // Everything with children starts collapsed: sessions, and runs with children.
+  // Everything with children starts collapsed: sessions, project groups, and runs with children.
   const [closed, setClosed] = useState<ReadonlySet<string>>(
     () =>
       new Set([
         ...SIDEBAR.sessions.map((s) => `session:${s.key}`),
+        ...SIDEBAR.unrecorded.map((g) => `project:${g.project}`),
         ...SIDEBAR.sessions.flatMap((s) => everyParent(s.roots)),
         ...SIDEBAR.unrecorded.flatMap((g) => everyParent(g.runs)),
       ]),

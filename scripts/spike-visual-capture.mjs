@@ -4,9 +4,9 @@
 //
 //   node scripts/spike-visual-capture.mjs <out-dir> [--sidebar]
 //
-// `--sidebar` re-captures only the compact sidebar's two afters
-// (sidebar-after-collapsed.png, sidebar-after-expanded.png) and composes them,
-// cropped to the sidebar, into the report's sidebar-after-compact.png.
+// Every run captures the compact sidebar's two afters (sidebar-after-collapsed.png,
+// sidebar-after-expanded.png) and composes them, cropped to the sidebar, into the
+// report's sidebar-after-compact.png; `--sidebar` captures only those.
 //
 // "Before" is the released onepipeline-api 0.92.0 (this branch's base, v0.92.0),
 // whose embedded bundle is the unchanged base's view; "after" is a `vite preview`
@@ -65,7 +65,7 @@ try {
   const shot = (name, locator) =>
     (locator ?? page).screenshot({ path: join(out, `${name}.png`) });
 
-  if (process.argv.includes("--sidebar")) {
+  {
     await open(`${AFTER}/?run=${LONG}`);
     await page.getByRole("heading", { name: LONG }).first().waitFor();
     await shot("sidebar-after-collapsed");
@@ -82,7 +82,8 @@ try {
     const pane = (label, name) => `<figure style="margin:0"><figcaption style="color:#e6edf3;font:600 15px sans-serif;margin:0 0 8px">${label}</figcaption><div style="width:280px;height:540px;overflow:hidden;border:1px solid #30363d"><img src="${crop(name)}" style="display:block"></div></figure>`;
     await page.setContent(`<body style="margin:0;background:#0d1117"><div id="pair" style="display:inline-flex;gap:24px;padding:16px">${pane("Everything collapsed", "sidebar-after-collapsed")}${pane("First session's runs and the spikes run expanded", "sidebar-after-expanded")}</div></body>`);
     await shot("sidebar-after-compact", page.locator("#pair"));
-  } else for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
+  }
+  if (!process.argv.includes("--sidebar")) for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
     await open(`${origin}/?run=${LONG}`);
     await page.getByRole("heading", { name: LONG }).first().waitFor();
     // Sidebar beside the header with the long title, as one frame (the afters are
