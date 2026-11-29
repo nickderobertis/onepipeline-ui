@@ -1,0 +1,28 @@
+{
+  "note": "SPIKE MOCK (spike-visual, user-words-in-briefs): fixture history of a run's launching session. Nothing here lands.",
+  "entries": [
+    {
+      "at": "2026-11-29T09:14:02Z",
+      "kind": "prompt",
+      "text": "Briefs should keep my exact words apart from the manager's guidance.\n\nWhen a task reviewer reads a brief, it should be able to tell which sentences I wrote\nand which ones the manager added, and it should read the sibling tasks too."
+    },
+    {
+      "at": "2026-11-29T09:16:41Z",
+      "kind": "answer",
+      "question": "Should the reviewer read only sibling tasks, or the whole plan?",
+      "text": "Sibling tasks only — the whole plan is too much context for one review."
+    },
+    {
+      "at": "2026-11-29T09:17:05Z",
+      "kind": "tool call",
+      "tool": "onepipeline launch",
+      "text": "onepipeline launch authoring:user-words-in-briefs --template planning"
+    },
+    {
+      "at": "2026-11-29T11:02:37Z",
+      "kind": "item answer",
+      "item": { "id": "hi-7f3c2a", "title": "Approve the design for user-words-in-briefs" },
+      "text": "Approved. Keep the quoted words verbatim, including their line breaks."
+    }
+  ]
+}
