@@ -4,44 +4,6 @@
     "launcher": "claude-code",
     "key": "1c9014b6",
     "newest": "2026-11-29T11:02:37Z",
-    "projects": [
-      {
-        "project": "observatory:launching-sessions",
-        "runs": [
-          {
-            "id": "readable-driver-dead-with-the-longest-run-id-the-read-api-admits-so-the-header-truncates-it-beside-its-badge-and-the-updates-128",
-            "name": "readable-driver-dead-with-the-longest-run-id-the-read-api-admits-so-the-header-truncates-it-beside-its-badge-and-the-updates-128",
-            "state": "Driver dead",
-            "children": [
-              {
-                "id": "readable-complete",
-                "name": "launching-sessions-follow-ups-1",
-                "project": "observatory:launching-sessions-follow-ups",
-                "state": "Complete"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "project": "authoring:user-words-in-briefs",
-        "runs": [
-          {
-            "id": "readable-running",
-            "name": "user-words-in-briefs-planning-10",
-            "state": "Running",
-            "children": [
-              {
-                "id": "readable-idle",
-                "name": "user-words-in-briefs-spikes-5",
-                "project": "authoring:user-words-in-briefs-spikes",
-                "state": "Idle"
-              }
-            ]
-          }
-        ]
-      }
-    ],
     "turns": [
       {
         "id": "turn-1",
@@ -140,5 +102,132 @@
       "id": "hi-7f3c2a",
       "title": "Approve the design for user-words-in-briefs"
     }
+  },
+  "sidebar": {
+    "sessions": [
+      {
+        "launcher": "claude-code",
+        "key": "1c9014b6",
+        "newest": "2026-11-29T11:02:37Z",
+        "open": true,
+        "roots": [
+          {
+            "id": "readable-driver-dead-with-the-longest-run-id-the-read-api-admits-so-the-header-truncates-it-beside-its-badge-and-the-updates-128",
+            "name": "readable-driver-dead-with-the-longest-run-id-the-read-api-admits-so-the-header-truncates-it-beside-its-badge-and-the-updates-128",
+            "project": "observatory:launching-sessions",
+            "state": "Driver dead",
+            "children": [
+              {
+                "id": "readable-complete",
+                "name": "launching-sessions-follow-ups-1",
+                "project": "observatory:launching-sessions-follow-ups",
+                "state": "Complete",
+                "children": []
+              },
+              {
+                "id": "readable-failed",
+                "name": "launching-sessions-follow-ups-2",
+                "project": "observatory:launching-sessions-follow-ups",
+                "state": "Failed",
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "readable-running",
+            "name": "user-words-in-briefs-planning-10",
+            "project": "authoring:user-words-in-briefs",
+            "state": "Running",
+            "children": [
+              {
+                "id": "readable-idle",
+                "name": "user-words-in-briefs-spikes-5",
+                "project": "authoring:user-words-in-briefs-spikes",
+                "state": "Idle",
+                "children": [
+                  {
+                    "id": "readable-waiting",
+                    "name": "user-words-in-briefs-spikes-5-follow-ups-1",
+                    "project": "authoring:user-words-in-briefs-spikes-follow-ups",
+                    "state": "Waiting",
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "launcher": "codex",
+        "key": "7e2a41d0",
+        "newest": "2026-11-29T08:41:10Z",
+        "roots": [
+          {
+            "id": "readable-stopped",
+            "name": "release-notes-planning-3",
+            "project": "authoring:release-notes",
+            "state": "Stopped",
+            "children": [
+              {
+                "id": "readable-unfinished",
+                "name": "release-notes-spikes-2",
+                "project": "authoring:release-notes-spikes",
+                "state": "Unfinished",
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "readable-no-progress",
+            "name": "release-notes-follow-ups-1",
+            "project": "authoring:release-notes",
+            "state": "No progress",
+            "children": []
+          }
+        ]
+      }
+    ],
+    "unrecorded": [
+      {
+        "project": "onepipeline-ui",
+        "runs": [
+          {
+            "id": "readable-one-line-title-28ch",
+            "name": "dag-ui-read-latency-4",
+            "project": "onepipeline-ui",
+            "state": "Complete",
+            "children": [
+              {
+                "id": "readable-complete",
+                "name": "dag-ui-read-latency-follow-ups-1",
+                "project": "onepipeline-ui",
+                "state": "Complete",
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "readable-failed",
+            "name": "release-v0.92.0",
+            "project": "onepipeline-ui",
+            "state": "Failed",
+            "children": []
+          }
+        ]
+      },
+      {
+        "project": "oneharness",
+        "runs": [
+          {
+            "id": "readable-idle",
+            "name": "history-record-hooks-2",
+            "project": "oneharness",
+            "state": "Idle",
+            "children": []
+          }
+        ]
+      }
+    ]
   }
 }

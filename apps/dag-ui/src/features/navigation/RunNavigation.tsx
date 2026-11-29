@@ -153,7 +153,7 @@ export function RunNavigation({
                 onSelect={onSelect}
                 selectedRunId={sessionCurrent ? undefined : selectedRunId}
               />
-              {groups.map((group) => (
+              {false && groups.map((group) => (
                 <fieldset
                   key={group.key}
                   aria-label={`Project ${group.label}`}

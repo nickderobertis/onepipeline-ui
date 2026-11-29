@@ -2,7 +2,10 @@
 // SPIKE MOCK (spike-visual, user-words-in-briefs): re-captures every image of the
 // spike report. Throwaway, never lands.
 //
-//   node scripts/spike-visual-capture.mjs <out-dir>
+//   node scripts/spike-visual-capture.mjs <out-dir> [--sidebar]
+//
+// `--sidebar` re-captures only the compact sidebar's two afters
+// (sidebar-after-collapsed.png, sidebar-after-expanded.png).
 //
 // "Before" is the released onepipeline-api 0.92.0 (this branch's base, v0.92.0),
 // whose embedded bundle is the unchanged base's view; "after" is a `vite preview`
@@ -61,23 +64,32 @@ try {
   const shot = (name, locator) =>
     (locator ?? page).screenshot({ path: join(out, `${name}.png`) });
 
-  for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
+  if (process.argv.includes("--sidebar")) {
+    await open(`${AFTER}/?run=${LONG}`);
+    await page.getByRole("heading", { name: LONG }).first().waitFor();
+    await shot("sidebar-after-collapsed");
+    const nav = page.getByRole("list", { name: "Runs", exact: true });
+    await nav.getByRole("button", { name: "Expand session 1c9014b6" }).click();
+    await nav.getByRole("button", { name: `Expand ${LONG}` }).click();
+    await nav.getByRole("button", { name: "Expand user-words-in-briefs-planning-10" }).click();
+    await nav.getByRole("button", { name: "Expand user-words-in-briefs-spikes-5", exact: true }).click();
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.mouse.move(900, 850);
+    await shot("sidebar-after-expanded");
+    process.exitCode = 0;
+  } else for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
     await open(`${origin}/?run=${LONG}`);
     await page.getByRole("heading", { name: LONG }).first().waitFor();
-    // Today's grouping below the session, opened as the base shows it.
-    if (side === "after") await page.getByRole("button", { name: "Expand Other runs" }).click();
-    // Sidebar beside the header with the long title, as one frame.
-    await shot(`sidebar-${side}`);
+    // Sidebar beside the header with the long title, as one frame (the afters are
+    // the --sidebar captures).
+    if (side === "before") await shot("sidebar-before");
     await shot(`header-${side}`, page.getByRole("region", { name: "Run header" }));
   }
+  if (!process.argv.includes("--sidebar")) {
   await open(`${AFTER}/?session=1c9014b6`);
   await page.getByText("Answered action item").waitFor();
   await page.setViewportSize({ width: 1440, height: 1250 });
   await shot("session-conversation");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(`${AFTER}/?session=none`);
-  await page.getByText("This session has no recorded history.").waitFor();
-  await shot("session-no-history");
 
   const cli = (args) => execFileSync("node", [join(root, "scripts/spike-launching-session-cli.mjs"), ...args], { encoding: "utf8" });
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -85,6 +97,7 @@ try {
   await page.setViewportSize({ width: 1200, height: 400 });
   await page.setContent(`<body style="margin:0;background:#0d1117"><div id="term" style="display:inline-block;background:#0d1117;color:#e6edf3;font:14px/1.5 'DejaVu Sans Mono',monospace">${term("onepipeline transcript user-words-in-briefs-planning-10 --launching-session", cli([]))}${term("onepipeline transcript readable-idle --launching-session", cli(["--none", "readable-idle"]))}</div></body>`);
   await shot("cli-launching-session", page.locator("#term"));
+  }
 } finally {
   await browser.close();
   for (const child of children) process.kill(-child.pid, "SIGTERM");
