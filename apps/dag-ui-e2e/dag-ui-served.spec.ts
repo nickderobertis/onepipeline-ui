@@ -41,7 +41,11 @@ test("the API's own origin serves the built view, its data, and a deep link", as
 
   // The app, from that origin, drawing the live run's graph out of that data.
   await page.goto(`${SERVED_UI_URL}/?list=runs&run=${runs().live}&view=graph`);
-  await expect(page.getByText("DAG Observatory")).toBeVisible();
+  // The heading a reader sees: the app draws its own behind the first screen,
+  // hidden until it takes over, and a role query reads only the shown one.
+  await expect(
+    page.getByRole("heading", { name: "DAG Observatory" }),
+  ).toBeVisible();
   await expect(graphNodes(page).first()).toBeVisible();
 
   // A deep link at a path the bundle has no file for is the app too: the
@@ -49,7 +53,11 @@ test("the API's own origin serves the built view, its data, and a deep link", as
   await page.goto(
     `${SERVED_UI_URL}/observatory/runs?list=runs&run=${runs().live}&view=graph`,
   );
-  await expect(page.getByText("DAG Observatory")).toBeVisible();
+  // The heading a reader sees: the app draws its own behind the first screen,
+  // hidden until it takes over, and a role query reads only the shown one.
+  await expect(
+    page.getByRole("heading", { name: "DAG Observatory" }),
+  ).toBeVisible();
   await expect(graphNodes(page).first()).toBeVisible();
 
   // And under the API's own prefix nothing is a page: a route the API does not

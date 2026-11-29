@@ -71,7 +71,11 @@ test("renders a reworked, continued and readjusted stack and every node in it wi
   ]);
 
   await page.goto(`${origin}/?run=${run}&view=graph`);
-  await expect(page.getByText("DAG Observatory")).toBeVisible();
+  // The heading a reader sees: the app draws its own behind the first screen,
+  // hidden until it takes over, and a role query reads only the shown one.
+  await expect(
+    page.getByRole("heading", { name: "DAG Observatory" }),
+  ).toBeVisible();
   await expect(graphNodes(page)).toHaveCount(nodes.length);
   for (const node of nodes) {
     await expect(
