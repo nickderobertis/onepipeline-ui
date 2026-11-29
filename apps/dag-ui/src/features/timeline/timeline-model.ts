@@ -948,23 +948,57 @@ export function collapseCycles(rows: readonly TimelineRow[]): TimelineRow[] {
       ? row
       : { ...row, children: collapseCycles(row.children) },
   );
-  const keys = sameKeys(siblings);
+  return repeatRuns(siblings, sameness).map((run) =>
+    run.kind === "one"
+      ? run.item
+      : cycleRow(run.members, run.length, run.count),
+  );
+}
+
+/** One stretch of a list as the repeat rule reads it: an item, or a loop of them. */
+export type RepeatRun<T> =
+  | { readonly kind: "one"; readonly item: T }
+  | {
+      readonly kind: "loop";
+      /** Every item the loop stands for, in order. */
+      readonly members: readonly T[];
+      /** How many items one pass is. */
+      readonly length: number;
+      /** How many times it went round. */
+      readonly count: number;
+    };
+
+/**
+ * The repeat rule over any list: each back-to-back repeat of items that read
+ * the same (`key`) as one loop, the longest saving found first — the rule
+ * {@link collapseCycles} applies to a node's rows, and a dispatch card's turn
+ * groups apply to theirs, so a loop reads as one block wherever it is listed.
+ */
+export function repeatRuns<T>(
+  items: readonly T[],
+  key: (item: T) => string,
+): RepeatRun<T>[] {
+  const keys = sameKeys(items.map(key));
   const recurs = nextOccurrences(keys);
-  const collapsed: TimelineRow[] = [];
+  const runs: RepeatRun<T>[] = [];
   let at = 0;
-  while (at < siblings.length) {
+  while (at < items.length) {
     const best = longestSaving(keys, recurs, at);
     if (best === undefined) {
-      const row = siblings[at];
-      if (row !== undefined) collapsed.push(row);
+      const item = items[at];
+      if (item !== undefined) runs.push({ kind: "one", item });
       at += 1;
       continue;
     }
-    const members = siblings.slice(at, at + best.length * best.count);
-    collapsed.push(cycleRow(members, best.length, best.count));
+    runs.push({
+      kind: "loop",
+      members: items.slice(at, at + best.length * best.count),
+      length: best.length,
+      count: best.count,
+    });
     at += best.length * best.count;
   }
-  return collapsed;
+  return runs;
 }
 
 /**
@@ -1029,10 +1063,9 @@ function commonRun(keys: readonly number[], at: number, other: number): number {
 }
 
 /** Each sibling's sameness as a small number: equal rows share one. */
-function sameKeys(rows: readonly TimelineRow[]): number[] {
+function sameKeys(words: readonly string[]): number[] {
   const ids = new Map<string, number>();
-  return rows.map((row) => {
-    const key = sameness(row);
+  return words.map((key) => {
     const known = ids.get(key);
     if (known !== undefined) return known;
     ids.set(key, ids.size);
@@ -1071,7 +1104,7 @@ function sameness(row: TimelineRow): string {
 }
 
 /** The block standing for `members`, a loop of `length` rows gone round `count` times. */
-function cycleRow(
+export function cycleRow(
   members: readonly TimelineRow[],
   length: number,
   count: number,

@@ -166,7 +166,7 @@ export async function unfoldTurns(page: Page): Promise<void> {
   while ((await more.count()) > 0) await more.first().press("Enter");
 }
 
-/** Show one row of the event list, opening the turn that holds it. */
+/** Show one row of the event list, opening the turn and any block that hold it. */
 export async function revealRow(row: Locator): Promise<void> {
   await row.waitFor({ state: "attached" });
   if (await row.isVisible()) return;
@@ -180,6 +180,11 @@ export async function revealRow(row: Locator): Promise<void> {
     await head.click();
   const more = group.getByRole("button", { name: /^Show \d+ more$/ });
   if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
+  const block = row.locator(
+    "xpath=ancestor::section[contains(concat(' ', @class, ' '), ' transcript-cycle ')][1]",
+  );
+  const all = block.getByRole("button", { name: /^Show all \d+$/ });
+  if (!(await row.isVisible()) && (await all.count()) > 0) await all.click();
 }
 
 /**

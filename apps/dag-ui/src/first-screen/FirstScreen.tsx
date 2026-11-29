@@ -25,8 +25,10 @@ import {
 import {
   type DispatchCard,
   dispatchList,
+  entryRows,
   GROUP_ROW_LIMIT,
   groupTitle,
+  type ListRow,
   openByDefault,
 } from "../features/timeline/dispatch-list";
 import { graphTimeline } from "../features/timeline/graph-timeline";
@@ -748,55 +750,42 @@ function FirstCard({
             </div>
             {open && (
               <div className="turn-group-rows">
-                {group.rows.slice(0, GROUP_ROW_LIMIT).map((row) => (
-                  <article
-                    aria-label={row.title}
-                    className="transcript-item group-row"
-                    data-kind={row.label}
-                    data-row-id={row.id}
-                    key={row.id}
-                  >
-                    <button
-                      aria-label={`Open ${row.title}`}
-                      onClick={() =>
-                        ask((params) => {
-                          params.set("event", row.id);
-                        })
-                      }
-                      type="button"
+                {group.entries.slice(0, GROUP_ROW_LIMIT).map((entry) =>
+                  entry.kind === "row" ? (
+                    <FirstGroupRow key={entry.row.id} row={entry.row} />
+                  ) : (
+                    <section
+                      aria-label={`${cycleLabel(entry.block)}: ${entry.block.displayLabel}`}
+                      className="transcript-cycle"
+                      data-cycle-count={entry.block.count}
+                      key={entry.block.id}
                     >
-                      <span
-                        className={`eyebrow row-label row-label-${row.label}`}
-                      >
-                        <IconRoom size={12} />
-                        {row.label === "session-record"
-                          ? "Session"
-                          : `${row.label.charAt(0).toUpperCase()}${row.label.slice(1)}`}
-                      </span>
-                      <span className="group-row-text" title={row.title}>
-                        {row.tool !== undefined && (
-                          <span className="group-row-tool">{row.tool}</span>
-                        )}
-                        {row.lead !== undefined && (
-                          <span className="group-row-lead">{row.lead}</span>
-                        )}
-                        {row.command !== undefined ? (
-                          <code className="group-row-command">
-                            {row.command}
-                          </code>
-                        ) : row.tool === undefined && row.lead === undefined ? (
-                          row.title
-                        ) : null}
-                      </span>
-                      <span className="group-row-time">
-                        {row.at !== undefined && <Timestamp at={row.at} />}
-                      </span>
-                    </button>
-                  </article>
-                ))}
-                {group.rows.length > GROUP_ROW_LIMIT && (
+                      <Reserved className="transcript-cycle-head">
+                        <IconRoom size={14} />
+                        <strong className="transcript-cycle-count">
+                          ×{entry.block.count}
+                        </strong>
+                        <span className="transcript-cycle-span">
+                          {cycleLabel(entry.block)}
+                        </span>
+                        <span>{`Show all ${entry.members.length}`}</span>
+                      </Reserved>
+                      {entry.pass.map((row) => (
+                        <FirstGroupRow key={row.id} row={row} />
+                      ))}
+                    </section>
+                  ),
+                )}
+                {group.entries.length > GROUP_ROW_LIMIT && (
                   <span className="turn-group-more">
-                    Show {group.rows.length - GROUP_ROW_LIMIT} more
+                    Show{" "}
+                    {group.entries
+                      .slice(GROUP_ROW_LIMIT)
+                      .reduce(
+                        (total, entry) => total + entryRows(entry),
+                        0,
+                      )}{" "}
+                    more
                   </span>
                 )}
               </div>
@@ -805,6 +794,51 @@ function FirstCard({
         );
       })}
     </section>
+  );
+}
+
+/** One row of a turn as the app draws it, opening the record when pressed. */
+function FirstGroupRow({ row }: { readonly row: ListRow }) {
+  return (
+    <article
+      aria-label={row.title}
+      className="transcript-item group-row"
+      data-kind={row.label}
+      data-row-id={row.id}
+    >
+      <button
+        aria-label={`Open ${row.title}`}
+        onClick={() =>
+          ask((params) => {
+            params.set("event", row.id);
+          })
+        }
+        type="button"
+      >
+        <span className={`eyebrow row-label row-label-${row.label}`}>
+          <IconRoom size={12} />
+          {row.label === "session-record"
+            ? "Session"
+            : `${row.label.charAt(0).toUpperCase()}${row.label.slice(1)}`}
+        </span>
+        <span className="group-row-text" title={row.title}>
+          {row.tool !== undefined && (
+            <span className="group-row-tool">{row.tool}</span>
+          )}
+          {row.lead !== undefined && (
+            <span className="group-row-lead">{row.lead}</span>
+          )}
+          {row.command !== undefined ? (
+            <code className="group-row-command">{row.command}</code>
+          ) : row.tool === undefined && row.lead === undefined ? (
+            row.title
+          ) : null}
+        </span>
+        <span className="group-row-time">
+          {row.at !== undefined && <Timestamp at={row.at} />}
+        </span>
+      </button>
+    </article>
   );
 }
 

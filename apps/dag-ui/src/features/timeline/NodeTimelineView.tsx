@@ -68,6 +68,7 @@ import { CheckStatus } from "./CheckStatus";
 import { ControlBadge } from "./ControlBadge";
 import { DispatchCardView, type GroupState } from "./DispatchCards";
 import {
+  blockHolding,
   conversationItemRow,
   dispatchList,
   groupHolding,
@@ -603,10 +604,15 @@ function NodeExecution({
   // moment inside a collapsed run lands on a reading that does not contain it.
   const selectedRuns = useMemo(() => {
     if (selectedItemId === undefined) return [];
-    return pathTo(listed, selectedItemId)
-      .filter((row) => row.rowKind === "group")
-      .map(({ id }) => id);
-  }, [listed, selectedItemId]);
+    // A repeat block inside a dispatch's turn opens on the row as well.
+    const carded = blockHolding(dispatches, selectedItemId);
+    return [
+      ...pathTo(listed, selectedItemId)
+        .filter((row) => row.rowKind === "group")
+        .map(({ id }) => id),
+      ...(carded === undefined ? [] : [carded]),
+    ];
+  }, [listed, dispatches, selectedItemId]);
   const openNow = useMemo(
     () =>
       selectedRuns.length === 0
@@ -670,8 +676,17 @@ function NodeExecution({
           : new Set([...widened, selectedGroup]),
       onWiden: (group: TurnGroup) =>
         setWidened((was) => new Set(was).add(group.id)),
+      // The same reader's state the list's other blocks are opened by.
+      openBlocks: openNow,
+      onToggleBlock: (id: string) =>
+        setOpenRuns((open) => {
+          const next = new Set(open);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        }),
     }),
-    [toggled, defaultOpen, widened, selectedGroup],
+    [toggled, defaultOpen, widened, selectedGroup, openNow],
   );
   const entries = useMemo(
     () =>

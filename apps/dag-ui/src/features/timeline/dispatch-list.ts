@@ -7,9 +7,11 @@ import {
 import { type EventType, isRowKind } from "@onepipeline-ui/timeline-categories";
 import type { RowLabelKind } from "./event-category";
 import {
+  cycleRow,
   type DispatchGroup,
   flattenRows,
   joinRows,
+  repeatRuns,
   type TimelineRow,
 } from "./timeline-model";
 
@@ -72,11 +74,63 @@ export interface TurnGroup {
   /** The rows the reader's filter keeps, in order. */
   readonly rows: readonly ListRow[];
   /**
+   * The same rows as the list draws them: each back-to-back repeat one block,
+   * by the rule the rest of the list collapses its loops by.
+   */
+  readonly entries: readonly GroupEntry[];
+  /**
    * What opens the turn at its start, where the run recorded one: its
    * `turn-started` record, or a served judge turn's prompt. A turn is reachable
    * from its header whether or not it holds a row.
    */
   readonly opener?: string;
+}
+
+/** One entry of a turn group: a row, or a block standing for a loop of them. */
+export type GroupEntry =
+  | { readonly kind: "row"; readonly row: ListRow }
+  | {
+      readonly kind: "block";
+      /** The block as the list's other loops are: its count, span and words. */
+      readonly block: Extract<TimelineRow, { rowKind: "group" }>;
+      /** One pass through the loop, which is what a closed block shows. */
+      readonly pass: readonly ListRow[];
+      /** Every row the block stands for, in order. */
+      readonly members: readonly ListRow[];
+    };
+
+/** How many rows an entry holds: one, or every row its block stands for. */
+export function entryRows(entry: GroupEntry): number {
+  return entry.kind === "row" ? 1 : entry.members.length;
+}
+
+/** What two rows must share to be one row of a loop: kind, label and words. */
+function rowSameness(row: ListRow): string {
+  return JSON.stringify([row.label, row.row.kind, row.title, row.command]);
+}
+
+/** A group's rows, each back-to-back repeat one block. */
+function groupEntries(rows: readonly ListRow[]): GroupEntry[] {
+  return repeatRuns(rows, rowSameness).map((run): GroupEntry => {
+    if (run.kind === "one") return { kind: "row", row: run.item };
+    const pass = run.members.slice(0, run.length);
+    const block = cycleRow(
+      run.members.map((member) => member.row),
+      run.length,
+      run.count,
+    );
+    if (block.rowKind !== "group") throw new Error("a block that is no group");
+    return {
+      kind: "block",
+      // Named by what its rows say, as each of them is.
+      block: {
+        ...block,
+        displayLabel: pass.map((row) => row.title).join(" → "),
+      },
+      pass,
+      members: run.members,
+    };
+  });
 }
 
 export interface DispatchCard {
@@ -713,11 +767,11 @@ function servedRulings(
   lastWorker: number | undefined,
 ): {
   readonly turn: number;
-  readonly group: Omit<TurnGroup, "id"> & { readonly key: string };
+  readonly group: Omit<TurnGroup, "id" | "entries"> & { readonly key: string };
 }[] {
   const placed: {
     turn: number;
-    group: Omit<TurnGroup, "id"> & { key: string };
+    group: Omit<TurnGroup, "id" | "entries"> & { key: string };
   }[] = [];
   let supervisors = 0;
   for (const turn of conversation.turns) {
@@ -827,7 +881,7 @@ function buildCard(
   const id = card.dispatch.id;
   const groups: TurnGroup[] = [];
   const keep = (
-    group: Omit<TurnGroup, "id" | "rows"> & {
+    group: Omit<TurnGroup, "id" | "rows" | "entries"> & {
       readonly key: string;
       readonly rows: readonly ListRow[];
     },
@@ -838,7 +892,12 @@ function buildCard(
     // is a turn still starting, and stays.
     if (rows.length === 0 && group.rows.length > 0) return;
     const { key, ...rest } = group;
-    groups.push({ ...rest, id: `${id}~${key}`, rows });
+    groups.push({
+      ...rest,
+      id: `${id}~${key}`,
+      rows,
+      entries: groupEntries(rows),
+    });
   };
   keep({
     key: "session",
@@ -1043,7 +1102,26 @@ export function groupHolding(
   return undefined;
 }
 
-/** How many rows an open group shows before the reader asks for the rest. */
+/** The block holding the row an address names, so a closed one opens on it. */
+export function blockHolding(
+  list: DispatchList,
+  id: string | undefined,
+): string | undefined {
+  if (id === undefined) return undefined;
+  for (const segment of list.segments) {
+    if (segment.kind !== "card") continue;
+    for (const group of segment.card.groups)
+      for (const entry of group.entries)
+        if (
+          entry.kind === "block" &&
+          entry.members.some((row) => row.id === id || row.aliases.includes(id))
+        )
+          return entry.block.id;
+  }
+  return undefined;
+}
+
+/** How many entries an open group shows before the reader asks for the rest. */
 export const GROUP_ROW_LIMIT = 8;
 
 /** What a group's header calls it. */

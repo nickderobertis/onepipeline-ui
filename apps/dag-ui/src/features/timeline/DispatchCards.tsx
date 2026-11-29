@@ -10,11 +10,13 @@ import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import {
   type DispatchCard,
+  entryRows,
   GROUP_ROW_LIMIT,
   groupTitle,
   type ListRow,
   type TurnGroup,
 } from "./dispatch-list";
+import { CycleBlock } from "./EventList";
 import { RowLabel, RowLabelIcon, type RowLabelKind } from "./event-category";
 
 const ROLE_ICONS = {
@@ -30,6 +32,9 @@ export interface GroupState {
   readonly onToggle: (group: TurnGroup, open: boolean) => void;
   readonly widened: ReadonlySet<string>;
   readonly onWiden: (group: TurnGroup) => void;
+  /** Which repeat blocks are open into every row they stand for. */
+  readonly openBlocks: ReadonlySet<string>;
+  readonly onToggleBlock: (id: string) => void;
 }
 
 /**
@@ -69,6 +74,8 @@ export function DispatchCardView({
           open={groups.isOpen(group)}
           onToggle={groups.onToggle}
           onWiden={groups.onWiden}
+          onToggleBlock={groups.onToggleBlock}
+          openBlocks={groups.openBlocks}
           register={register}
           selectedItemId={selectedItemId}
           widened={groups.widened.has(group.id)}
@@ -93,6 +100,8 @@ function TurnGroupView({
   onToggle,
   onOpen,
   onWiden,
+  onToggleBlock,
+  openBlocks,
   register,
   selectedItemId,
   widened,
@@ -104,6 +113,8 @@ function TurnGroupView({
   readonly onToggle: (group: TurnGroup, open: boolean) => void;
   readonly onOpen: (id: string) => void;
   readonly onWiden: (group: TurnGroup) => void;
+  readonly onToggleBlock: (id: string) => void;
+  readonly openBlocks: ReadonlySet<string>;
   readonly register: (id: string, element: HTMLElement | null) => void;
   readonly selectedItemId?: string;
   readonly widened: boolean;
@@ -111,7 +122,13 @@ function TurnGroupView({
   const title = groupTitle(group);
   const Icon = ROLE_ICONS[group.role];
   const counts = useMemo(() => kindCounts(group.rows), [group.rows]);
-  const rest = widened ? 0 : Math.max(0, group.rows.length - GROUP_ROW_LIMIT);
+  // Cut by entries, and counted by the rows those entries hold: a block past the
+  // cut is every row it stands for.
+  const rest = widened
+    ? 0
+    : group.entries
+        .slice(GROUP_ROW_LIMIT)
+        .reduce((total, entry) => total + entryRows(entry), 0);
   const duration =
     group.startedAt === undefined || group.endedAt === undefined
       ? undefined
@@ -191,21 +208,45 @@ function TurnGroupView({
           group's rows and those past the first few stay in the list, hidden, so
           the list still holds every record and opening a group draws nothing new. */}
       <div className="turn-group-rows" hidden={!open}>
-        {group.rows.map((row, at) => (
-          <GroupRow
-            dispatch={dispatch}
-            hidden={!open || (!widened && at >= GROUP_ROW_LIMIT)}
-            key={row.id}
-            onOpen={onOpen}
-            register={register}
-            row={row}
-            selected={
-              selectedItemId !== undefined &&
-              (row.id === selectedItemId ||
-                row.aliases.includes(selectedItemId))
-            }
-          />
-        ))}
+        {group.entries.map((entry, at) => {
+          const shown = open && (widened || at < GROUP_ROW_LIMIT);
+          const row = (listed: ListRow, visible: boolean) => (
+            <GroupRow
+              dispatch={dispatch}
+              hidden={!visible}
+              key={listed.id}
+              onOpen={onOpen}
+              register={register}
+              row={listed}
+              selected={
+                selectedItemId !== undefined &&
+                (listed.id === selectedItemId ||
+                  listed.aliases.includes(selectedItemId))
+              }
+            />
+          );
+          if (entry.kind === "row") return row(entry.row, shown);
+          // A block past the cut, or in a folded group, still holds its rows.
+          if (!shown) return entry.members.map((member) => row(member, false));
+          const expanded = openBlocks.has(entry.block.id);
+          const passed = new Set(entry.pass.map(({ id }) => id));
+          return (
+            <CycleBlock
+              entry={{
+                entryKind: "cycle",
+                group: entry.block,
+                entries: [],
+                expanded,
+              }}
+              key={entry.block.id}
+              onToggle={() => onToggleBlock(entry.block.id)}
+            >
+              {entry.members.map((member) =>
+                row(member, expanded || passed.has(member.id)),
+              )}
+            </CycleBlock>
+          );
+        })}
         {open && rest > 0 && (
           <button
             className="turn-group-more"

@@ -584,6 +584,8 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   await nodeTimelineHeld(page);
   await openRepeatedLoops(page);
   await unfoldTurns(page);
+  // A turn's own loops are blocks too, shown once their turn is open.
+  await openRepeatedLoops(page);
   // Newest first, each dispatch a card of its own.
   const headings = await page
     .getByRole("heading", { level: 3 })

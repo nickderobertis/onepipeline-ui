@@ -7562,8 +7562,14 @@ class JudgedDispatch {
       .emit("agentgraph", "member-started", this.unsessioned, {});
   }
 
-  /** One worker turn, its activity relayed record by record. */
-  workerTurn(turn) {
+  /**
+   * One worker turn, its activity relayed record by record. `loop` repeats a
+   * check and the reasoning after it that many times between reading the part
+   * and committing it: the same two rows each pass, which the list draws as one
+   * repeat block. `reads` more distinct files are read before it, so a turn can
+   * hold more rows than a group shows at first.
+   */
+  workerTurn(turn, { loop = 0, reads = 0 } = {}) {
     const written = this.located("skill");
     const startedAt = this.journal.at;
     const id = (n) => `toolu_jt_worker_${this.dispatch}_${turn}_${n}`;
@@ -7573,7 +7579,6 @@ class JudgedDispatch {
         name: null,
         input: null,
         output: `Part ${turn}: reading its component first.`,
-        index: 0,
       },
       jtTimed(
         {
@@ -7581,7 +7586,6 @@ class JudgedDispatch {
           name: "Read",
           input: { file_path: `apps/dag-ui/src/parts/part-${turn}.tsx` },
           output: null,
-          index: 1,
         },
         id(1),
         "completed",
@@ -7593,19 +7597,71 @@ class JudgedDispatch {
           name: "Read",
           input: null,
           output: `1\texport const part${turn} = ${turn};`,
-          index: 2,
         },
         id(1),
         "completed",
         startedAt,
       ),
+      ...Array.from({ length: reads }, (_, n) => [
+        jtTimed(
+          {
+            kind: "tool_call",
+            name: "Read",
+            input: { file_path: `apps/dag-ui/src/parts/part-${turn}-${n}.tsx` },
+            output: null,
+          },
+          id(`read_${n}`),
+          "completed",
+          startedAt,
+        ),
+        jtTimed(
+          {
+            kind: "tool_result",
+            name: "Read",
+            input: null,
+            output: `1\texport const piece${n} = ${n};`,
+          },
+          id(`read_${n}`),
+          "completed",
+          startedAt,
+        ),
+      ]).flat(),
+      ...Array.from({ length: loop }, (_, pass) => [
+        jtTimed(
+          {
+            kind: "tool_call",
+            name: "Bash",
+            input: { command: "just check" },
+            output: null,
+          },
+          id(`check_${pass}`),
+          "completed",
+          startedAt,
+        ),
+        jtTimed(
+          {
+            kind: "tool_result",
+            name: "Bash",
+            input: null,
+            output: "error: part two still fails its check",
+          },
+          id(`check_${pass}`),
+          "completed",
+          startedAt,
+        ),
+        {
+          kind: "reasoning",
+          name: null,
+          input: null,
+          output: "The check still fails; running it again.",
+        },
+      ]).flat(),
       jtTimed(
         {
           kind: "tool_call",
           name: "Bash",
           input: { command: `git commit -am "style: tidy part ${turn}"` },
           output: null,
-          index: 3,
         },
         id(2),
         "completed",
@@ -7617,7 +7673,6 @@ class JudgedDispatch {
           name: "Bash",
           input: null,
           output: `[jt ${turn}abc] style: tidy part ${turn}`,
-          index: 4,
         },
         id(2),
         "completed",
@@ -7628,9 +7683,8 @@ class JudgedDispatch {
         name: null,
         input: null,
         output: `Part ${turn} is tidied and committed.`,
-        index: 5,
       },
-    ];
+    ].map((event, index) => ({ ...event, index }));
     this.write(
       written.path,
       jtHistoryLines({
@@ -8064,7 +8118,10 @@ export function buildJudgeTurnsRuns(root) {
     1,
     '{"completion":false,"message":"Tidy part two next."}',
   );
-  third.workerTurn(2);
+  // Turn 2 reads six more files, then runs its check three times over before
+  // committing: one loop, drawn as one repeat block of its two rows, past the
+  // eight rows its group shows at first.
+  third.workerTurn(2, { reads: 6, loop: 3 });
   third.supervisorTurn(
     2,
     '{"completion":false,"message":"Part three is still untouched."}',

@@ -118,6 +118,11 @@ async function openWhole(group: Locator): Promise<void> {
   await expect(head(group)).toHaveAttribute("aria-expanded", "true");
   const more = group.getByRole("button", { name: /^Show \d+ more$/ });
   if ((await more.count()) > 0) await more.click();
+  // And every repeat block open into each row it stands for.
+  for (const block of await group
+    .getByRole("button", { name: /^Show all \d+$/ })
+    .all())
+    await block.click();
 }
 
 /** The worker turn number a turn id names: `<session>.<n>` is turn `n + 1`. */
@@ -459,14 +464,19 @@ test("a group's rows hang from a tree line, eight at a time", async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const list = await openList(page);
-  const session = card(list, 3).getByRole("region", { name: "Session" });
+  const session = card(list, 3).getByRole("region", { name: "Worker turn 2" });
   await head(session).click();
   const held = rows(session);
   await expect(held).toHaveCount(8);
+  // What is left counts every row it holds, a repeat block's every pass.
   const more = session.getByRole("button", { name: /^Show \d+ more$/ });
   const rest = Number((await more.textContent())?.match(/\d+/)?.[0]);
   expect(rest).toBeGreaterThan(0);
   await more.click();
+  for (const block of await session
+    .getByRole("button", { name: /^Show all \d+$/ })
+    .all())
+    await block.click();
   await expect(held).toHaveCount(8 + rest);
   const tree = session.locator(".turn-group-rows");
   const line = await tree.evaluate((element) => {
@@ -483,6 +493,77 @@ test("a group's rows hang from a tree line, eight at a time", async ({
     const box = await label.boundingBox();
     expect(box?.x ?? 0).toBeGreaterThan(line.left);
   }
+});
+
+test("a worker's repeated loop is one block of its turn, opened to every pass, and an address to a pass opens it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const list = await openList(page);
+  const turn = card(list, 3).getByRole("region", { name: "Worker turn 2" });
+  // Folded, the turn counts every row it holds, each pass of the loop included:
+  // seven Reads, three checks and the commit; its opening reasoning and three more.
+  await expect(head(turn)).toHaveAttribute("aria-expanded", "false");
+  const count = (kind: string) =>
+    turn.locator(`.turn-group-count[data-kind='${kind}']`);
+  await expect(count("tool")).toHaveText("11");
+  await expect(count("reasoning")).toHaveText("4");
+
+  // Open, its first eight rows show, and the block past them is counted as the
+  // six rows it holds, with the commit and the closing message.
+  await head(turn).click();
+  await expect(rows(turn)).toHaveCount(8);
+  await turn.getByRole("button", { name: "Show 8 more" }).click();
+  const blocks = turn.locator("section.transcript-cycle");
+  await expect(blocks).toHaveCount(1);
+  const block = blocks.first();
+  await expect(block).toHaveAttribute("data-cycle-count", "3");
+  await expect(block.locator(".transcript-cycle-count")).toHaveText("×3");
+  // Closed, it shows one pass: the check and the reasoning after it.
+  const shown = rows(block);
+  await expect(shown).toHaveCount(2);
+  await expect(shown.nth(0)).toContainText("just check");
+  await expect(shown.nth(1)).toHaveAttribute("data-kind", "reasoning");
+  // Every other row of the turn stands outside it, once.
+  await expect(rows(turn)).toHaveCount(2 + 10);
+
+  // Opened, it shows every pass, in order; closed again, one.
+  const toggle = block.getByRole("button", { name: "Show all 6" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(shown).toHaveCount(6);
+  expect(
+    await shown.evaluateAll((all) =>
+      all.map((row) => row.getAttribute("data-kind")),
+    ),
+  ).toEqual(["tool", "reasoning", "tool", "reasoning", "tool", "reasoning"]);
+  await block.getByRole("button", { name: "Show one pass" }).click();
+  await expect(shown).toHaveCount(2);
+
+  // An address naming the last pass's check opens its turn and its block to it.
+  const last = await block
+    .locator("article.group-row[data-kind='tool']")
+    .last()
+    .getAttribute("data-row-id");
+  expect(last).not.toBeNull();
+  await page.goto(
+    `${up().origin}/?run=${facts.run}&node=${facts.node}&event=${encodeURIComponent(last ?? "")}`,
+  );
+  const opened = page
+    .getByRole("region", { name: "Node transcript" })
+    .getByRole("region", { name: "Dispatch 3" })
+    .getByRole("region", { name: "Worker turn 2" });
+  await expect(head(opened)).toHaveAttribute("aria-expanded", "true");
+  const reopened = opened.locator("section.transcript-cycle").first();
+  await expect(
+    reopened.getByRole("button", { name: "Show one pass" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const member = reopened.locator(`article.group-row[data-row-id="${last}"]`);
+  await expect(member).toBeVisible();
+  await expect(member).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.getByRole("region", { name: "Timeline item detail" }),
+  ).toBeVisible();
 });
 
 test("colour says what happened, never who: muted kinds, the base label's type, nothing clipped", async ({
