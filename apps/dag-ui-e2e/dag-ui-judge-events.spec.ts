@@ -14,6 +14,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { MARKED } from "./focus-recorder";
+import { turnGroups, turnGroupToggle } from "./observatory-locators";
 
 /**
  * A node's event list read as its dispatches' turns: every dispatch a card, every
@@ -105,11 +106,10 @@ async function openList(page: Page, query = ""): Promise<Locator> {
 
 const card = (list: Locator, n: number) =>
   list.getByRole("region", { name: `Dispatch ${n}` });
-const groups = (scope: Locator) => scope.locator("section.turn-group");
-const head = (group: Locator) =>
-  group.locator(":scope > .turn-group-bar > .turn-group-head");
-const rows = (group: Locator) =>
-  group.locator("article.group-row:not([hidden])");
+const groups = turnGroups;
+const head = turnGroupToggle;
+/** The rows `group` shows: a folded group's, or a closed block's, are hidden. */
+const rows = (group: Locator) => group.getByRole("article");
 
 /** Open a group if it is folded, and show every row it holds. */
 async function openWhole(group: Locator): Promise<void> {
@@ -260,10 +260,8 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
   }
   for (const word of ["done", "not done", "criteria met", "criteria not met"])
     await expect(
-      list.locator("section.turn-group").filter({
-        has: page.locator(".turn-group-word", {
-          hasText: RegExp(`^· ${word}$`),
-        }),
+      groups(list).filter({
+        has: page.getByText(`· ${word}`, { exact: true }),
       }),
     ).not.toHaveCount(0);
   await expect(
@@ -273,9 +271,11 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
   ).toBeVisible();
 
   // Only the newest dispatch's newest worker turn and the rulings on it are open.
-  const open = await list
-    .locator("section.turn-group[data-open='true']")
-    .evaluateAll((all) => all.map((group) => group.getAttribute("aria-label")));
+  const open = await groups(list).evaluateAll((all) =>
+    all
+      .filter((group) => group.getAttribute("data-open") === "true")
+      .map((group) => group.getAttribute("aria-label")),
+  );
   expect(open).toEqual([
     `Worker turn ${facts.newestTurns}`,
     `Judge ruling on turn ${facts.newestTurns} · done`,

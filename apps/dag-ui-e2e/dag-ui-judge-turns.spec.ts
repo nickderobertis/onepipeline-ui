@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { MARKED } from "./focus-recorder";
+import { turnGroupToggle } from "./observatory-locators";
 
 /**
  * The judge's turns in the drawer, both ways: from a worker turn to the rulings
@@ -67,16 +68,23 @@ async function openWorkerTurn(page: Page, list: Locator, turn: number) {
   const group = list
     .getByRole("region", { name: "Dispatch 3" })
     .getByRole("region", { name: `Worker turn ${turn}` });
-  const head = group.locator(":scope > .turn-group-bar > .turn-group-head");
+  const head = turnGroupToggle(group);
   if ((await head.getAttribute("aria-expanded")) === "false")
     await head.click();
   // The turn's closing message: the record its answer is.
   await group
-    .locator("article.group-row[data-kind='message'] button")
+    .getByRole("article")
+    .filter({ has: page.getByText("Message", { exact: true }) })
     .last()
+    .getByRole("button")
     .click();
   expect(await markedTurn(page)).toBe(`${facts.sessions[2]}.${turn - 1}`);
 }
+
+/** The drawer's card of one served turn, by its `turns[].id`. */
+const turnCard = (page: Page, id: string): Locator =>
+  // llmlint: ignore[e2e_uses_accessible_selectors] a turn's served id is what these journeys hold its card to, and no role or name carries it: the package names a card by its kind and number, which a judge's and a worker's conversation repeat; `dag-ui-header.spec.ts` reads the opened turn the same way.
+  drawer(page).locator(`article[data-turn-id="${id}"]`);
 
 /** Follow one of the drawer's links, and say which turn it opened marked. */
 async function follow(
@@ -108,9 +116,7 @@ test("a worker turn links to the rulings on it, and each ruling back to the turn
   // reasoning, under a heading naming the supervisor.
   await openWorkerTurn(page, list, 1);
   expect(await follow(page, "Supervisor's ruling")).toBe(judgeTurn(0));
-  const ruling = drawer(page).locator(
-    `article[data-turn-id="${judgeTurn(0)}"]`,
-  );
+  const ruling = turnCard(page, judgeTurn(0));
   await expect(ruling).toContainText("Supervisor");
   await expect(ruling).toContainText("Not done: Tidy part two next.");
   await expect(ruling).toContainText("command_execution");
@@ -146,9 +152,7 @@ test("a worker turn links to the rulings on it, and each ruling back to the turn
     ["Conclusion", 4, "Conclusion", "every change is committed"],
   ] as const) {
     expect(await follow(page, link)).toBe(judgeTurn(place));
-    const turn = drawer(page).locator(
-      `article[data-turn-id="${judgeTurn(place)}"]`,
-    );
+    const turn = turnCard(page, judgeTurn(place));
     await expect(turn).toContainText(heading);
     await expect(turn).toContainText(says);
     await readsAsWords(page);
@@ -162,9 +166,7 @@ test("a worker turn links to the rulings on it, and each ruling back to the turn
 
   // The conclusion lists every verdict in words.
   await follow(page, "Conclusion");
-  const conclusion = drawer(page).locator(
-    `article[data-turn-id="${judgeTurn(4)}"]`,
-  );
+  const conclusion = turnCard(page, judgeTurn(4));
   for (const said of [
     "every change is committed",
     "the tree is clean",

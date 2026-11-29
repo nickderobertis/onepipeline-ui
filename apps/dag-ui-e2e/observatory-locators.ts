@@ -146,6 +146,26 @@ export async function openRepeatedLoops(page: Page): Promise<void> {
 }
 
 /**
+ * Every turn group of a dispatch card under `scope`, by the name its header
+ * gives it: `Session`, `Worker turn N`, `Judge ruling on turn N` or `Final
+ * verdict on turn N`, with ` · <verdict word>` after a ruling's.
+ */
+export const turnGroups = (scope: Locator): Locator =>
+  scope.getByRole("region", {
+    name: /^(Session|Worker turn|Judge ruling on turn|Final verdict on turn)( \d+)?( · .+)?$/u,
+  });
+
+/**
+ * The header that folds and opens `group`: the group's first control that says
+ * which way it goes, the repeat blocks among its rows coming after it.
+ */
+export const turnGroupToggle = (group: Locator): Locator =>
+  group
+    .getByRole("button", { expanded: true })
+    .or(group.getByRole("button", { expanded: false }))
+    .first();
+
+/**
  * Open every folded turn of a node's event list, and show every row of each, as
  * a reader opens the turns they came for: a dispatch's card opens its newest
  * worker turn and the rulings on it, and folds the rest.
@@ -155,15 +175,13 @@ export async function unfoldTurns(page: Page): Promise<void> {
   // otherwise arrive folded after the turns were opened.
   await nodeTimelineHeld(page);
   const list = page.getByRole("region", { name: "Node transcript" });
-  // Re-asked each time round: opening one group changes which are folded.
-  const folded = list
-    .locator(
-      "section.turn-group > .turn-group-bar > button.turn-group-head[aria-expanded='false']",
-    )
-    .filter({ visible: true });
   // Pressed from the keyboard, as a keyboard reader opens a turn: a drawer left
   // open over the list does not stand between a key and the header it focused.
-  while ((await folded.count()) > 0) await folded.first().press("Enter");
+  for (const group of await turnGroups(list).all()) {
+    const toggle = turnGroupToggle(group);
+    if ((await toggle.getAttribute("aria-expanded")) === "false")
+      await toggle.press("Enter");
+  }
   const more = list
     .getByRole("button", { name: /^Show \d+ more$/ })
     .filter({ visible: true });
@@ -174,19 +192,19 @@ export async function unfoldTurns(page: Page): Promise<void> {
 export async function revealRow(row: Locator): Promise<void> {
   await row.waitFor({ state: "attached" });
   if (await row.isVisible()) return;
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a row a folded group or a closed block holds is hidden, so it is out of the accessibility tree and no role or name relates it to the turn or block hiding it; its DOM ancestors are the one way from it to them, and each is then opened by its own control's role and name.
   const group = row.locator(
     "xpath=ancestor::section[contains(concat(' ', @class, ' '), ' turn-group ')][1]",
   );
-  const head = group.locator(
-    ":scope > .turn-group-bar > button.turn-group-head",
+  const block = row.locator(
+    "xpath=ancestor::section[contains(concat(' ', @class, ' '), ' transcript-cycle ')][1]",
   );
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  const head = turnGroupToggle(group);
   if ((await head.getAttribute("aria-expanded")) === "false")
     await head.click();
   const more = group.getByRole("button", { name: /^Show \d+ more$/ });
   if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
-  const block = row.locator(
-    "xpath=ancestor::section[contains(concat(' ', @class, ' '), ' transcript-cycle ')][1]",
-  );
   const all = block.getByRole("button", { name: /^Show all \d+$/ });
   if (!(await row.isVisible()) && (await all.count()) > 0) await all.click();
 }
@@ -198,7 +216,7 @@ export async function revealRow(row: Locator): Promise<void> {
 export async function unfoldTurnsIfAny(page: Page): Promise<void> {
   const cards = page
     .getByRole("region", { name: "Node transcript" })
-    .locator("section.dispatch-card");
+    .getByRole("region", { name: /^Dispatch \d+$/u });
   try {
     await cards.first().waitFor({ state: "attached", timeout: 5_000 });
   } catch {
