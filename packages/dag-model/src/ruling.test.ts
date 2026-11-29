@@ -1,7 +1,46 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { readRuling } from "./ruling.js";
 
+/**
+ * The judge texts `tests/contract.rs` holds to onejudge's own readers, and what
+ * the view shows for each: one file, so a ruling shape the producer changes fails
+ * both sides.
+ */
+const shared = z
+  .object({
+    rulings: z.array(
+      z.object({
+        judge: z.enum(["supervisor", "verdict"]),
+        text: z.string(),
+        settled: z.boolean().optional(),
+        sentence: z.string(),
+        word: z
+          .enum(["done", "not done", "criteria met", "criteria not met"])
+          .nullable(),
+      }),
+    ),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(
+        join(import.meta.dirname, "../../../tests/fixtures/judge-rulings.json"),
+        "utf8",
+      ),
+    ),
+  );
+
 describe("readRuling", () => {
+  it("words each ruling the judge's own reader reads, and shows the rest as recorded", () => {
+    for (const { judge, text, settled, sentence, word } of shared.rulings)
+      expect(
+        readRuling(text, judge === "verdict" ? settled : undefined),
+        text,
+      ).toEqual({ sentence, word });
+  });
+
   it("reads a supervisor's completion in both forms", () => {
     expect(
       readRuling('{"completion":true,"reason":"Verified the commit."}'),

@@ -607,6 +607,7 @@ const ACTIONS = [
   "record-activity",
   "record-words",
   "record-driver-write",
+  "judge-turns-step",
 ];
 const asked = ACTIONS.filter((action) => args[action] !== undefined);
 if (args.ui && asked.length > 0) {

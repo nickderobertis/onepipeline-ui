@@ -1,0 +1,17 @@
+{
+  "//": "Judge texts as a judge's history record holds them, what the DAG view shows for each (packages/dag-model/src/ruling.ts, readRuling: its sentence and header word, `settled` being a verdict judge's member-settled verdict) and what the judge's producer reads it as (`producer`: the ruling's word and the text it gives, or null where the producer reads no ruling). tests/contract.rs holds `producer` to onejudge's own readers, parse_supervisor and parse_verdict, and packages/dag-model/src/ruling.test.ts holds readRuling to `sentence` and `word`, so a shape the producer changes fails both.",
+  "rulings": [
+    { "judge": "supervisor", "text": "{\"completion\":true,\"reason\":\"Verified the commit.\"}", "sentence": "Done: Verified the commit.", "word": "done", "producer": { "word": "done", "said": "Verified the commit." } },
+    { "judge": "supervisor", "text": "{\"completion\":false,\"message\":\"Run the e2e tier.\"}", "sentence": "Not done: Run the e2e tier.", "word": "not done", "producer": { "word": "not done", "said": "Run the e2e tier." } },
+    { "judge": "supervisor", "text": "{\"completion\":false,\"message\":\"Run the e2e tier.\",\"reason\":\"Coverage dropped.\"}", "sentence": "Not done: Run the e2e tier.", "word": "not done", "producer": { "word": "not done", "said": "Run the e2e tier." } },
+    { "judge": "supervisor", "text": "I'll verify the diff first.\n{\"completion\":true,\"reason\":\"Verified.\"}", "sentence": "Done: Verified.", "word": "done", "producer": { "word": "done", "said": "Verified." } },
+    { "judge": "supervisor", "text": "```json\n{\"completion\":true,\"reason\":\"Fenced.\"}\n```", "sentence": "Done: Fenced.", "word": "done", "producer": { "word": "done", "said": "Fenced." } },
+    { "judge": "supervisor", "text": "{\"completion\": true, \"reason\": ", "sentence": "{\"completion\": true, \"reason\": ", "word": null, "producer": null },
+    { "judge": "supervisor", "text": "**Done.** Every part is committed.", "sentence": "**Done.** Every part is committed.", "word": null, "producer": null },
+    { "judge": "verdict", "text": "{\"value\":true,\"reason\":\"All committed.\"}", "sentence": "Criteria met: All committed.", "word": "criteria met", "producer": { "word": "criteria met", "said": "All committed." } },
+    { "judge": "verdict", "text": "  {\"value\": false, \"reason\": \"Tree is dirty.\"}\n", "sentence": "Criteria not met: Tree is dirty.", "word": "criteria not met", "producer": { "word": "criteria not met", "said": "Tree is dirty." } },
+    { "judge": "verdict", "text": "Checked each criterion.\n{\"value\":false,\"reason\":\"No journey drives it.\"}", "sentence": "Criteria not met: No journey drives it.", "word": "criteria not met", "producer": { "word": "criteria not met", "said": "No journey drives it." } },
+    { "judge": "verdict", "settled": true, "text": "**Verdict: met.** Every criterion holds.", "sentence": "**Verdict: met.** Every criterion holds.", "word": "criteria met", "producer": null },
+    { "judge": "verdict", "settled": false, "text": "**Verdict: not met.** No journey drives it.", "sentence": "**Verdict: not met.** No journey drives it.", "word": "criteria not met", "producer": null }
+  ]
+}

@@ -31,6 +31,12 @@ export interface Ruling {
   readonly word: RulingWord | null;
 }
 
+/**
+ * The two ruling shapes onejudge asks its judges for — a supervisor's completion
+ * and a verdict judge's value. onejudge's own readers (`parse_supervisor`,
+ * `parse_verdict`) are their source: `tests/contract.rs` holds them to
+ * `tests/fixtures/judge-rulings.json`, which `ruling.test.ts` holds this reader to.
+ */
 interface CompletionRuling {
   readonly completion: boolean;
   readonly reason?: string;
