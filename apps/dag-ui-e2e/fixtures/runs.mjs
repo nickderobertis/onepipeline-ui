@@ -7198,6 +7198,12 @@ export function runStateFacts() {
   return { run: RUN_STATE_RUN, node: RUN_STATE_NODE };
 }
 
+/** What a journal line must hold for its session's activity to be counted. */
+const journalEntrySchema = z.object({
+  kind: z.string(),
+  labels: z.object({ session: z.string().optional() }).passthrough(),
+});
+
 /**
  * Record the run-state run's worker at work, stamped as the record is written:
  * the write a parked run resumes on, a tool summary as `oneagentgraph` relays one,
@@ -7209,7 +7215,7 @@ export function recordDriverWrite(root) {
   const index = readFileSync(join(dir, "events.jsonl"), "utf8")
     .split("\n")
     .filter(Boolean)
-    .map((line) => JSON.parse(line))
+    .map((line) => journalEntrySchema.parse(JSON.parse(line)))
     .filter(
       (event) =>
         event.kind === "turn-activity" && event.labels.session === session,
