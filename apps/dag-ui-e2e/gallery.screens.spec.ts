@@ -12,7 +12,12 @@ import { delayGraphMeasurements } from "./delayed-graph-measurements";
 import { fixture, runs } from "./fixture-facts";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import recorded from "./fixtures/timeline-recorded.json" with { type: "json" };
-import { graphNodes, metrics, timelineLane } from "./observatory-locators";
+import {
+  graphNodes,
+  metrics,
+  revealRow,
+  timelineLane,
+} from "./observatory-locators";
 import { FIXTURE_WORKSPACE } from "./playwright.config";
 import { VIEWPORTS, type Viewport } from "./viewports";
 
@@ -572,10 +577,15 @@ const SURFACES: readonly Surface[] = [
     open: async (page) => {
       await visit(page, `/?run=${runs().live}&node=dashboard`);
       await settleReads(page);
-      await page
+      // The judge's session, a row of its dispatch's Session turn.
+      // llmlint: ignore-block[e2e_uses_accessible_selectors] a row of a folded turn is out of the accessibility tree until its turn is opened, so it is found by the name the list gives it and opened through its turn's own control.
+      const judged = page
         .getByRole("region", { name: "Node transcript" })
-        .getByRole("button", { name: /^Open worker · judge/ })
-        .click();
+        .locator("article.transcript-item[aria-label^='worker · judge']")
+        .first();
+      // llmlint: ignore-end[e2e_uses_accessible_selectors]
+      await revealRow(judged);
+      await judged.getByRole("button").click();
       await expect(
         page
           .getByRole("region", { name: "Timeline item detail" })
@@ -594,11 +604,13 @@ const SURFACES: readonly Surface[] = [
       // of the correction that already reached it, in one frame: the badge is what a
       // planner acts on and the transcript row is what explains the turn afterwards.
       await expect(page.getByLabel(/^Turn reachable: /)).toBeVisible();
-      await page
+      const redirected = page
         .getByRole("region", { name: "Node transcript" })
-        .getByRole("article")
+        .locator("article.transcript-item")
         .filter({ hasText: "Redirected into the running turn" })
-        .click();
+        .first();
+      await revealRow(redirected);
+      await redirected.click();
       await expect(
         page.getByRole("region", { name: "Timeline item detail" }),
       ).toContainText("Live — into the turn that was already running");
@@ -679,8 +691,9 @@ const SURFACES: readonly Surface[] = [
       await page
         .getByRole("region", { name: "Change request drafter", exact: true })
         .waitFor();
+      // A gate the node ran reads between the dispatch cards.
       await expect(
-        page.getByRole("region", { name: "Dispatch 1", exact: true }),
+        page.getByRole("region", { name: "Node transcript" }),
       ).toContainText("gate-run");
       await expect(
         page.getByRole("region", {
@@ -701,8 +714,9 @@ const SURFACES: readonly Surface[] = [
       await page
         .getByRole("region", { name: "Change request drafter", exact: true })
         .waitFor();
+      // A gate the node ran reads between the dispatch cards.
       await expect(
-        page.getByRole("region", { name: "Dispatch 1", exact: true }),
+        page.getByRole("region", { name: "Node transcript" }),
       ).toContainText("gate-run");
       await expect(
         page.getByRole("region", {
@@ -725,7 +739,7 @@ const SURFACES: readonly Surface[] = [
     open: async (page) => {
       await visit(page, `/?run=${recorded.run_id}&node=${recorded.node}`);
       await page
-        .getByRole("region", { name: "Dispatch 1", exact: true })
+        .getByRole("region", { name: "Node transcript" })
         .getByRole("button", { name: "Open gate-run", exact: true })
         .first()
         .click();
@@ -747,11 +761,15 @@ const SURFACES: readonly Surface[] = [
     title: "Recorded session-closed fields",
     open: async (page) => {
       await visit(page, `/?run=${recorded.run_id}&node=${recorded.node}`);
-      await page
+      // A record of the session's own, in its card's Session turn.
+      // llmlint: ignore-block[e2e_uses_accessible_selectors] a row of a folded turn is out of the accessibility tree until its turn is opened, so it is found by the name the list gives it and opened through its turn's own control.
+      const closed = page
         .getByRole("region", { name: "Dispatch 1", exact: true })
-        .getByRole("button", { name: "Open session-closed", exact: true })
-        .first()
-        .click();
+        .locator("article.transcript-item[aria-label='session-closed']")
+        .first();
+      // llmlint: ignore-end[e2e_uses_accessible_selectors]
+      await revealRow(closed);
+      await closed.getByRole("button").click();
       await page
         .getByRole("region", { name: "Timeline item detail" })
         .waitFor();
@@ -770,11 +788,15 @@ const SURFACES: readonly Surface[] = [
     title: "Recorded node-dispatched fields",
     open: async (page) => {
       await visit(page, `/?run=${recorded.run_id}&node=${recorded.node}`);
-      await page
+      // The record that opened the dispatch, in its card's Session turn.
+      // llmlint: ignore-block[e2e_uses_accessible_selectors] a row of a folded turn is out of the accessibility tree until its turn is opened, so it is found by the name the list gives it and opened through its turn's own control.
+      const dispatched = page
         .getByRole("region", { name: "Dispatch 1", exact: true })
-        .getByRole("button", { name: "Open node-dispatched", exact: true })
-        .first()
-        .click();
+        .locator("article.transcript-item[aria-label='node-dispatched']")
+        .first();
+      // llmlint: ignore-end[e2e_uses_accessible_selectors]
+      await revealRow(dispatched);
+      await dispatched.getByRole("button").click();
       await page
         .getByRole("region", { name: "Timeline item detail" })
         .waitFor();
