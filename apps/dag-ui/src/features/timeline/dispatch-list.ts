@@ -1,9 +1,7 @@
-import {
-  type DagConversation,
-  type RulingWord,
-  readRuling,
-  type TimelineEvent,
-} from "@onepipeline-ui/dag-model";
+import type { DagConversation, TimelineEvent } from "@onepipeline-ui/dag-model";
+// The ruling reader by its own path: this module draws the first screen, which must
+// not evaluate the package index's zod schemas (`tests/e2e/ui.rs`).
+import { type RulingWord, readRuling } from "@onepipeline-ui/dag-model/ruling";
 import { type EventType, isRowKind } from "@onepipeline-ui/timeline-categories";
 import type { RowLabelKind } from "./event-category";
 import {

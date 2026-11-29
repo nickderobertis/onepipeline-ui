@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * A judge's ruling, read as a person reads it: one sentence, and the word a
  * ruling's header carries.
@@ -14,6 +12,10 @@ import { z } from "zod";
  * The read API serves the recorded text unchanged (`docs/contract.md`); this is
  * the one place the browser turns it into words, so a row, a header and the
  * drawer cannot word one ruling two ways.
+ *
+ * It imports nothing, zod included: the first screen draws a node's event list
+ * before the app's chunk (and the contract's schemas) has loaded, and reaches this
+ * reader through `@onepipeline-ui/dag-model/ruling` rather than the package's index.
  */
 export type RulingWord =
   | "done"
@@ -28,15 +30,48 @@ export interface Ruling {
   readonly word: RulingWord | null;
 }
 
-const completionRuling = z.object({
-  completion: z.boolean(),
-  reason: z.string().optional(),
-  message: z.string().optional(),
-});
-const verdictRuling = z.object({
-  value: z.boolean(),
-  reason: z.string().optional(),
-});
+interface CompletionRuling {
+  readonly completion: boolean;
+  readonly reason?: string;
+  readonly message?: string;
+}
+interface VerdictRuling {
+  readonly value: boolean;
+  readonly reason?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * An optional text field: its string, `undefined` where absent, or `null` where it
+ * holds anything else, which makes the object no ruling at all.
+ */
+function optionalText(
+  record: Record<string, unknown>,
+  key: string,
+): string | undefined | null {
+  const value = record[key];
+  if (value === undefined) return undefined;
+  return typeof value === "string" ? value : null;
+}
+
+function asCompletion(value: unknown): CompletionRuling | undefined {
+  if (!isRecord(value) || typeof value.completion !== "boolean")
+    return undefined;
+  const reason = optionalText(value, "reason");
+  const message = optionalText(value, "message");
+  if (reason === null || message === null) return undefined;
+  return { completion: value.completion, reason, message };
+}
+
+function asVerdict(value: unknown): VerdictRuling | undefined {
+  if (!isRecord(value) || typeof value.value !== "boolean") return undefined;
+  const reason = optionalText(value, "reason");
+  if (reason === null) return undefined;
+  return { value: value.value, reason };
+}
 
 /** A JSON object a judge may have wrapped in a Markdown code fence. */
 const FENCED = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/;
@@ -76,9 +111,9 @@ function sentence(lead: string, said: string | undefined): string {
  */
 export function readRuling(text: string, settled?: boolean | null): Ruling {
   const parsed = parsedObject(text);
-  const completion = completionRuling.safeParse(parsed);
-  if (completion.success) {
-    const { completion: done, reason, message } = completion.data;
+  const completion = asCompletion(parsed);
+  if (completion !== undefined) {
+    const { completion: done, reason, message } = completion;
     return done
       ? { sentence: sentence("Done", reason ?? message), word: "done" }
       : {
@@ -86,9 +121,9 @@ export function readRuling(text: string, settled?: boolean | null): Ruling {
           word: "not done",
         };
   }
-  const verdict = verdictRuling.safeParse(parsed);
-  if (verdict.success) {
-    const { value, reason } = verdict.data;
+  const verdict = asVerdict(parsed);
+  if (verdict !== undefined) {
+    const { value, reason } = verdict;
     return value
       ? { sentence: sentence("Criteria met", reason), word: "criteria met" }
       : {

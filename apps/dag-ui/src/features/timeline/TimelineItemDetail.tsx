@@ -32,7 +32,7 @@ import type {
   TimelineRelease,
   TimelineSurface,
 } from "@onepipeline-ui/dag-model";
-import { readRuling } from "@onepipeline-ui/dag-model";
+import { readRuling } from "@onepipeline-ui/dag-model/ruling";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { ExternalLink, ListTree, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
