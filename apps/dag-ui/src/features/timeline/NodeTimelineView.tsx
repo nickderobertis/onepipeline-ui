@@ -571,7 +571,7 @@ function NodeExecution({
   );
   // Only once the node's whole timeline has been read: a stamp read off the
   // first window's rows would ask each judge again as the older rows landed.
-  const judges = useJudgeConversations(
+  const { reads: judges, pending: judgesPending } = useJudgeConversations(
     client,
     runId,
     history.nodeLoad === undefined || history.nodeLoad.state === "loading"
@@ -869,8 +869,11 @@ function NodeExecution({
           selectedId={selectedItemId}
         />
       </section>
+      {/* Busy until its dispatches' judge conversations are read too: until
+          then a card may still trade the journal's own ruling for the judge's
+          turns, so the list is still being filled. */}
       <section
-        aria-busy={nodeLoading}
+        aria-busy={nodeLoading || judgesPending}
         aria-label="Node transcript"
         className="node-transcript"
         ref={transcriptRef}

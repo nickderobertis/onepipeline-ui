@@ -12,6 +12,14 @@ export interface JudgeTarget {
   readonly stamp: string;
 }
 
+/** What the event list holds of its dispatches' judge conversations. */
+export interface JudgeConversations {
+  /** Each card's newest read, by card id. */
+  readonly reads: ReadonlyMap<string, JudgeRead>;
+  /** Whether a shown card's read for its current stamp has yet to land. */
+  readonly pending: boolean;
+}
+
 /** The judge conversation the read API serves beside a worker conversation. */
 export function judgeConversationId(conversation: string): string {
   return `${conversation}.judge`;
@@ -27,13 +35,23 @@ export function judgeConversationId(conversation: string): string {
  * does not blink back to the journal's own ruling while it is read again; one
  * that fails says the dispatch's judge is not served, which is what a dispatch
  * whose judge has not run yet answers.
+ *
+ * `pending` says whether any shown dispatch's read for its current stamp has
+ * not landed yet: until it has, a card may still swap the journal's own ruling
+ * for the judge's served turns, so the list is still being filled. It is worked
+ * out from what has landed rather than set beside the read, so no render after
+ * a stamp moves reads as settled before the read for it was even asked.
  */
 export function useJudgeConversations(
   client: TelemetryClient,
   runId: string,
   targets: readonly JudgeTarget[],
-): ReadonlyMap<string, JudgeRead> {
+): JudgeConversations {
   const [reads, setReads] = useState<ReadonlyMap<string, JudgeRead>>(
+    () => new Map(),
+  );
+  // Which ask each card's read last landed for, by the same key as `asked`.
+  const [landed, setLanded] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
   // What was asked for each card, so a render that changes nothing the read is
@@ -86,6 +104,7 @@ export function useJudgeConversations(
         .then((read) => {
           // Only the newest read for a card lands, and only while it is shown.
           if (!mounted.current || asked.current.get(id) !== ask) return;
+          setLanded((was) => new Map(was).set(id, ask));
           setReads((was) => {
             const held = was.get(id);
             // A later read that failed keeps what an earlier one served.
@@ -96,5 +115,9 @@ export function useJudgeConversations(
         });
     }
   }, [client, runId, wanted]);
-  return reads;
+  const pending = wanted.some(
+    ({ id, conversation, stamp }) =>
+      landed.get(id) !== JSON.stringify([runId, conversation, stamp]),
+  );
+  return { reads, pending };
 }

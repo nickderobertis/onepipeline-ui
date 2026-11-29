@@ -102,11 +102,14 @@ export async function navigationTakesRowsLive(page: Page): Promise<void> {
 
 /**
  * Wait until a node's whole timeline is held. A node reads every row as it opens,
- * and its chart and event list say they are being filled until that read lands; a
- * read that fails on the way fails here, naming what failed.
+ * and its chart and event list say they are being filled until that read lands —
+ * the list until each dispatch's judge conversation is read as well, which can
+ * still trade the journal's own ruling for the judge's turns; a read that fails
+ * on the way fails here, naming what failed.
  */
 export async function nodeTimelineHeld(page: Page): Promise<void> {
   const chart = page.getByRole("region", { name: "Node timeline" });
+  const list = page.getByRole("region", { name: "Node transcript" });
   const failed = page
     .getByRole("alert")
     .filter({ hasText: "This node's timeline did not load" });
@@ -117,6 +120,7 @@ export async function nodeTimelineHeld(page: Page): Promise<void> {
         `the node's timeline did not load: ${await failed.first().innerText()}`,
       );
     await expect(chart).toHaveAttribute("aria-busy", "false", { timeout: 0 });
+    await expect(list).toHaveAttribute("aria-busy", "false", { timeout: 0 });
   }).toPass({ timeout: 60_000 });
 }
 

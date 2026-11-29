@@ -5,7 +5,13 @@ import {
   type TimelineEvent,
   type TimelineSpan,
 } from "@onepipeline-ui/dag-model";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import {
@@ -964,3 +970,44 @@ for (const size of [
       });
   });
 }
+
+/**
+ * A node's event list says it is still being filled until each dispatch's judge
+ * conversation is read: until then a card may still trade the journal's own
+ * ruling for the judge's turns, so a reader — or a journey — taking the list as
+ * it stands would act on rows about to go. A read the server refuses settles it
+ * as surely as one it serves.
+ */
+for (const [outcome, settle] of [
+  ["served", (route: Route) => route.continue()],
+  ["refused", (route: Route) => route.abort("failed")],
+] as const)
+  test(`the event list is busy until its dispatches' judge conversations are read, then settles once ${outcome}`, async ({
+    page,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = 0;
+    // llmlint: ignore-block[e2e_not_mocked] the criterion is what the list says while its judge read is outstanding, which no corpus can hold open on demand: the read is held at the network boundary and then passed through unchanged, or refused as a server that cannot answer it would.
+    await page.route(
+      (url) => url.pathname.endsWith(".judge"),
+      async (route) => {
+        asked += 1;
+        await held;
+        await settle(route);
+      },
+    );
+    // llmlint: ignore-end[e2e_not_mocked]
+    await openNode(page, "panels");
+    const chart = page.getByRole("region", { name: "Node timeline" });
+    await expect(chart).toHaveAttribute("aria-busy", "false");
+    await expect
+      .poll(() => asked, { message: "the judge read was asked" })
+      .toBeGreaterThan(0);
+    await expect(list(page)).toHaveAttribute("aria-busy", "true");
+    release();
+    await expect(list(page)).toHaveAttribute("aria-busy", "false");
+    await page.unrouteAll({ behavior: "wait" });
+  });
