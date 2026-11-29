@@ -1,5 +1,5 @@
 {
-  "//": "One turn's turn-activity records, call and result each a record, and the call each result answers: by the call's identity where both carry one, and otherwise the last unanswered call recorded before it. The read API's tools fold (src/payload.rs, live_tools) and the DAG view's event-list fold (apps/dag-ui/src/features/timeline/dispatch-list.ts, foldTools) are both held to it.",
+  "//": "One turn's turn-activity records, call and result each a record, and the call each result answers: by the call's identity where both carry one, and otherwise the last unanswered call recorded before it; a result that answers no call stands as an entry of its own. The read API's tools fold (src/payload.rs, live_tools) and the DAG view's event-list fold (apps/dag-ui/src/features/timeline/dispatch-list.ts, foldTools) are both held to it.",
   "records": [
     { "kind": "tool_call", "name": "Bash", "detail": "git status --short", "index": 1, "tool_call_id": "call_status" },
     { "kind": "tool_call", "name": "Read", "detail": "README.md", "index": 2 },
@@ -7,12 +7,14 @@
     { "kind": "tool_result", "output": "M src/lib.rs", "index": 4, "tool_call_id": "call_status" },
     { "kind": "tool_call", "name": "Grep", "detail": "TODO", "index": 5 },
     { "kind": "tool_call", "name": "Glob", "detail": "src/*.rs", "index": 6 },
-    { "kind": "tool_result", "output": "src/lib.rs", "index": 7 }
+    { "kind": "tool_result", "output": "src/lib.rs", "index": 7 },
+    { "kind": "tool_result", "output": "a call nobody recorded", "index": 8, "tool_call_id": "call_lost" }
   ],
   "pairs": [
     { "call": 1, "result": 4 },
     { "call": 2, "result": 3 },
     { "call": 6, "result": 7 }
   ],
-  "unanswered": [5]
+  "unanswered": [5],
+  "unmatched": [8]
 }

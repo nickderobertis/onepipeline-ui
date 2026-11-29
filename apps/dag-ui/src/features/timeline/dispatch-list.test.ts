@@ -25,6 +25,7 @@ const fixture = z
     ),
     pairs: z.array(z.object({ call: z.number(), result: z.number() })),
     unanswered: z.array(z.number()),
+    unmatched: z.array(z.number()),
   })
   .parse(JSON.parse(repoFile("tests/fixtures/turn-activity-tools.json")));
 
@@ -48,17 +49,18 @@ describe("the event list's tool fold", () => {
     ).toEqual(fixture.pairs);
     expect(
       folded
-        .filter(({ result }) => result === undefined)
+        .filter(
+          ({ call, result }) =>
+            result === undefined && call.kind !== "tool_result",
+        )
         .map(({ call }) => call.index),
     ).toEqual(fixture.unanswered);
-  });
-
-  test("keeps a result that answers no call as a row of its own", () => {
-    const folded = foldTools(
-      [{ kind: "tool_result", index: 1 }],
-      (entry) => entry,
-    );
-    expect(folded).toEqual([{ call: { kind: "tool_result", index: 1 } }]);
+    // A result that answers no call is kept as a row of its own.
+    expect(
+      folded
+        .filter(({ call }) => call.kind === "tool_result")
+        .map(({ call, result }) => ({ row: call.index, result })),
+    ).toEqual(fixture.unmatched.map((row) => ({ row, result: undefined })));
   });
 });
 

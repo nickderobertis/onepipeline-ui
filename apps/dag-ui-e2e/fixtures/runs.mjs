@@ -8120,9 +8120,12 @@ export function buildJudgeTurnsRuns(root) {
   });
   third.started();
   third.workerTurn(1);
+  // Its first ruling is a codex judge's remarks and then the ruling on a line of
+  // its own, and its last one is wrapped in a code fence: each still reads as its
+  // sentence wherever it is shown (`readRuling`, `packages/dag-model`).
   third.supervisorTurn(
     1,
-    '{"completion":false,"message":"Tidy part two next."}',
+    'Part one is in; part two is next.\n{"completion":false,"message":"Tidy part two next."}',
   );
   // Turn 2 reads six more files, then runs its check three times over before
   // committing: one loop, drawn as one repeat block of its two rows, past the
@@ -8136,7 +8139,7 @@ export function buildJudgeTurnsRuns(root) {
   third.workerTurn(3);
   third.supervisorTurn(
     3,
-    '{"completion":true,"reason":"All three parts are committed."}',
+    '```json\n{"completion":true,"reason":"All three parts are committed."}\n```',
   );
   third.verdictJudge(
     '{"value":false,"reason":"No journey drives part three."}',

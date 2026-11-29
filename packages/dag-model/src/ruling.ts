@@ -85,7 +85,12 @@ function parsedObject(text: string): unknown {
     try {
       return JSON.parse(candidate);
     } catch {
-      // Text that opens like JSON and is not JSON is prose to this reader.
+      // Text that opens like JSON and is not JSON is prose to this reader. No
+      // browser journey drives it: a judge whose text breaks off mid-ruling is
+      // one more judge session in the judge-turns corpus, which every judge
+      // journey counts and whose drawer they hold to carry no ruling JSON, for a
+      // pass-through no rendering touches. `ruling.test.ts` ("shows malformed or
+      // foreign JSON as recorded") drives this exported reader whole instead.
     }
   }
   return undefined;

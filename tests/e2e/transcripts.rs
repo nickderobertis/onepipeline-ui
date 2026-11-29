@@ -1025,9 +1025,28 @@ fn a_live_turns_calls_are_joined_to_their_results_as_the_shared_fixture_says() {
             .expect("served");
         assert_eq!(served["output"], json!(null), "{served}");
     }
-    // Each result folded onto its call, none served as an entry of its own.
-    assert!(
-        tools.iter().all(|tool| tool["kind"] != "tool_result"),
-        "{tools:?}"
-    );
+    // Each result folded onto its call, and only one answering no call served
+    // as an entry of its own, holding what it returned.
+    let unmatched: Vec<&Value> = tools
+        .iter()
+        .filter(|tool| tool["kind"] == "tool_result")
+        .map(|tool| &tool["index"])
+        .collect();
+    let expected: Vec<&Value> = fixture["unmatched"]
+        .as_array()
+        .expect("unmatched")
+        .iter()
+        .collect();
+    assert_eq!(unmatched, expected, "{tools:?}");
+    for index in expected {
+        let served = tools
+            .iter()
+            .find(|tool| &tool["index"] == index)
+            .expect("served");
+        assert_eq!(
+            served["output"].as_str().map(str::to_owned),
+            output_of(index.as_u64().expect("an index")),
+            "{served}"
+        );
+    }
 }
