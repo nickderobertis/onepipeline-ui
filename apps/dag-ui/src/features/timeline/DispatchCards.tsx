@@ -324,7 +324,6 @@ const GroupRow = memo(function GroupRow({
             row.title
           ) : null}
           {failed && <span className="group-row-status">failed</span>}
-          {/* A session says how it stands, as its row always has. */}
           {row.row.rowKind === "span" && row.status !== undefined && (
             <span className="group-row-state">{row.status}</span>
           )}

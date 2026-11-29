@@ -120,7 +120,6 @@ function groupEntries(rows: readonly ListRow[]): GroupEntry[] {
     if (block.rowKind !== "group") throw new Error("a block that is no group");
     return {
       kind: "block",
-      // Named by what its rows say, as each of them is.
       block: {
         ...block,
         displayLabel: pass.map((row) => row.title).join(" → "),
