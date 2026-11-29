@@ -20,7 +20,6 @@ import {
 import { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import {
   Menu,
-  MessageSquareText,
   RefreshCw,
   Route,
   Satellite,
@@ -43,6 +42,7 @@ import { useHostListing } from "../features/host/useHostListing";
 import { HumanItemsPage } from "../features/human-items/HumanItemsPage";
 import { useHumanItemsSelection } from "../features/human-items/useHumanItems";
 import { RunNavigation } from "../features/navigation/RunNavigation";
+import { LaunchingSessionPage } from "../spike/LaunchingSessions";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
@@ -52,7 +52,6 @@ import {
 import { ShutdownStatus } from "../features/shutdown/ShutdownStatus";
 import { NodeTimelineView } from "../features/timeline/NodeTimelineView";
 import { OverallView } from "../features/timeline/OverallView";
-import { LaunchingSessionView } from "../spike/LaunchingSessionView";
 import { TimelinePopoverLayer } from "../features/timeline/TimelinePopover";
 import { runPageKind } from "../first-screen/address";
 import { useHumanItemsRoute } from "../lib/humanItemsRoute";
@@ -91,11 +90,10 @@ export function App({
   /** Called once the app has drawn what the first screen stood in for. */
   readonly onDrawn?: () => void;
 }) {
-  // SPIKE MOCK: whether the Launching session view is shown.
-  const [spikeSession, setSpikeSession] = useState(
-    new URLSearchParams(window.location.search).get("view") ===
-      "launching-session",
-  );
+  // SPIKE MOCK: whether the launching session's page is open.
+  const spikeParams = new URLSearchParams(window.location.search);
+  const [spikeSession, setSpikeSession] = useState(spikeParams.has("session"));
+  const spikeNone = spikeParams.get("session") === "none";
   const selection = useUrlSelection();
   // The action-items page is a view of the host's attention rather than of a
   // run, so while it is open nothing picks a run: its subscription carries the
@@ -375,8 +373,11 @@ export function App({
             failed={
               telemetry.rows === undefined && telemetry.error !== undefined
             }
-            selectedRunId={selectedRunId}
+            selectedRunId={spikeSession ? undefined : selectedRunId}
+            sessionCurrent={spikeSession}
+            onSession={() => setSpikeSession(true)}
             onSelect={(run) => {
+              setSpikeSession(false);
               selection.selectRun(run);
               drawer.close();
             }}
@@ -414,7 +415,9 @@ export function App({
             />
           )}
           <main className="workspace" inert={drawer.open}>
-            {runless ? (
+            {spikeSession ? (
+              <LaunchingSessionPage none={spikeNone} />
+            ) : runless ? (
               <>
                 {header(undefined)}
                 {notices}
@@ -450,15 +453,12 @@ export function App({
               // tabs under the header.
               <Tabs
                 className="min-h-0 flex-1 gap-0"
-                onValueChange={(value) => {
-                  // SPIKE MOCK: the Launching session view.
-                  setSpikeSession(value === "launching-session");
-                  if (value === "launching-session") return;
+                onValueChange={(value) =>
                   value === "overall"
                     ? selection.showOverall()
-                    : selection.selectNode(undefined);
-                }}
-                value={spikeSession ? "launching-session" : selection.view}
+                    : selection.selectNode(undefined)
+                }
+                value={selection.view}
               >
                 {header(
                   <div className="view-tabs">
@@ -469,29 +469,17 @@ export function App({
                       <TabsTrigger value="overall">
                         <Route size={15} /> Overall
                       </TabsTrigger>
-                      <TabsTrigger value="launching-session">
-                        <MessageSquareText size={15} /> Launching session
-                      </TabsTrigger>
                     </TabsList>
                   </div>,
                 )}
                 {notices}
                 {/* One content region for whichever view is selected: the other tab's
                 panel is unmounted by the primitive, exactly as it is for any tab set. */}
-                <TabsContent
-                  className="min-h-0"
-                  value={spikeSession ? "launching-session" : selection.view}
-                >
-                  {spikeSession ? (
-                    <LaunchingSessionView
-                      none={
-                        new URLSearchParams(window.location.search).get(
-                          "spike-session",
-                        ) === "none"
-                      }
-                    />
-                  ) : null}
-                  {spikeSession ? null : readFailed && telemetry.error ? (
+                <TabsContent className="min-h-0" value={selection.view}>
+                  {/* A run is selected but its detail has not arrived yet — still loading. The
+                  empty state means the server serves no run at all, so it is reached only
+                  once the list is known and holds none. */}
+                  {readFailed && telemetry.error ? (
                     <div className="loading-state">
                       <div className="read-failed" role="alert">
                         <strong>This run's history did not load</strong>
@@ -563,7 +551,6 @@ export function App({
                       <p>Start an orchestrated run to see it appear here.</p>
                     </div>
                   )}
-                  {/* SPIKE MOCK end */}
                 </TabsContent>
               </Tabs>
             )}

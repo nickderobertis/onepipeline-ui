@@ -14,6 +14,8 @@ import { stateDotClass } from "../../lib/StateBadge";
 import { rowCountSummary } from "../../lib/sidebar-model";
 import { useProjectNavigation } from "./useProjectNavigation";
 import { ROW_KEY_ATTRIBUTE, useRowMotion } from "./useRowMotion";
+// SPIKE MOCK
+import { LaunchingSessionNav, withoutSessionRuns } from "../../spike/LaunchingSessions";
 
 /** One project list, with kinds discovered from the engine's effective labels. */
 export function RunNavigation({
@@ -31,7 +33,11 @@ export function RunNavigation({
   updates,
   drawerOpen = false,
   drawerRef,
+  sessionCurrent = false,
+  onSession,
 }: {
+  readonly sessionCurrent?: boolean;
+  readonly onSession?: () => void;
   /** The navigation's copy of the sidebar's rows, taken as its setting says. */
   readonly rows?: readonly SidebarRow[];
   /** The read that brings the rows failed, so they are not still coming. */
@@ -55,7 +61,7 @@ export function RunNavigation({
   readonly drawerRef?: Ref<HTMLElement>;
 }) {
   const { kinds, groups } = useProjectNavigation(
-    rows,
+    withoutSessionRuns(rows),
     hiddenKinds,
     selectedRunId,
     onOpenProject ?? onSelect,
@@ -139,6 +145,14 @@ export function RunNavigation({
             </p>
           ) : (
             <div className="nav-rows" ref={list}>
+              {/* SPIKE MOCK */}
+              <LaunchingSessionNav
+                current={sessionCurrent}
+                onOpen={() => onSession?.()}
+                rows={rows}
+                onSelect={onSelect}
+                selectedRunId={sessionCurrent ? undefined : selectedRunId}
+              />
               {groups.map((group) => (
                 <fieldset
                   key={group.key}
