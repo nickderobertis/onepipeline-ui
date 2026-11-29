@@ -783,7 +783,19 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
     .toBe(true);
   const before = await reading.boundingBox();
   const anchoredAt = await segment.boundingBox();
-  await page.locator(".overall-hero").hover();
+  // The pointer goes over the scroll area without moving it: onto the row's own
+  // header, beside the plot and outside it, which is on screen wherever the segment
+  // is. A locator's hover scrolls its target into view first, and the hero above
+  // the rows is off screen once a taller run's segment was scrolled to — which
+  // would scroll the area back to its top before the wheel turned at all.
+  const header = page
+    .locator("li.graph-row", { has: row })
+    .locator(".graph-row-facts");
+  await expect(header).toBeInViewport({ ratio: 1 });
+  const over = await header.boundingBox();
+  if (over === null)
+    throw new Error("the run-level row's header is not laid out");
+  await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2);
   await page.mouse.wheel(0, 120);
   await expect
     .poll(async () => (await reading.boundingBox())?.y)
