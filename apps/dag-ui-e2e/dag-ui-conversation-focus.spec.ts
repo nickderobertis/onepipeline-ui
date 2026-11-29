@@ -888,76 +888,78 @@ for (const size of [
           );
           // llmlint: ignore-end[e2e_uses_accessible_selectors]
           await expect(badge).toBeVisible();
+          // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
           await expect(detail.locator(MARKED)).toHaveCount(1);
         }
         await stopRecording(page);
         const close = drawer.getByRole("button", { name: "Close detail" });
-        const placed = await drawer.evaluate((panel) => {
-          const button = panel.querySelector<HTMLElement>(
-            'button[aria-label="Close detail"]',
-          );
-          if (button === null) throw new Error("the panel has no Close");
-          const at = button.getBoundingClientRect();
-          const border = panel.getBoundingClientRect();
-          const covered: string[] = [];
-          for (const element of panel.querySelectorAll("*")) {
-            if (element.contains(button) || button.contains(element)) continue;
-            const style = getComputedStyle(element);
-            if (style.display === "none" || style.visibility === "hidden")
-              continue;
-            // What of it is painted: its box, clipped by every scrolling or
-            // clipping container it sits in, so a turn scrolled up out of the
-            // reading is not counted where it no longer shows.
-            const box = element.getBoundingClientRect();
-            let [left, top, right, bottom] = [
-              box.left,
-              box.top,
-              box.right,
-              box.bottom,
-            ];
-            for (
-              let parent = element.parentElement;
-              parent !== null && parent !== panel.parentElement;
-              parent = parent.parentElement
-            ) {
-              const clips = getComputedStyle(parent);
-              if (
-                clips.overflowX === "visible" &&
-                clips.overflowY === "visible"
-              )
+        const placed = await drawer.evaluate(
+          (panel, button) => {
+            const at = button.getBoundingClientRect();
+            const border = panel.getBoundingClientRect();
+            const covered: string[] = [];
+            // llmlint: ignore[e2e_uses_accessible_selectors] the criterion is that Close overlaps no other painted element of the panel, whatever its role or none, so every element is measured.
+            for (const element of panel.querySelectorAll("*")) {
+              if (element.contains(button) || button.contains(element))
                 continue;
-              const frame = parent.getBoundingClientRect();
-              left = Math.max(left, frame.left);
-              top = Math.max(top, frame.top);
-              right = Math.min(right, frame.right);
-              bottom = Math.min(bottom, frame.bottom);
+              const style = getComputedStyle(element);
+              if (style.display === "none" || style.visibility === "hidden")
+                continue;
+              // What of it is painted: its box, clipped by every scrolling or
+              // clipping container it sits in, so a turn scrolled up out of the
+              // reading is not counted where it no longer shows.
+              const box = element.getBoundingClientRect();
+              let [left, top, right, bottom] = [
+                box.left,
+                box.top,
+                box.right,
+                box.bottom,
+              ];
+              for (
+                let parent = element.parentElement;
+                parent !== null && parent !== panel.parentElement;
+                parent = parent.parentElement
+              ) {
+                const clips = getComputedStyle(parent);
+                if (
+                  clips.overflowX === "visible" &&
+                  clips.overflowY === "visible"
+                )
+                  continue;
+                const frame = parent.getBoundingClientRect();
+                left = Math.max(left, frame.left);
+                top = Math.max(top, frame.top);
+                right = Math.min(right, frame.right);
+                bottom = Math.min(bottom, frame.bottom);
+              }
+              // A visually hidden copy is a pixel, and paints nothing.
+              if (right - left <= 1 || bottom - top <= 1) continue;
+              if (
+                left < at.right &&
+                at.left < right &&
+                top < at.bottom &&
+                at.top < bottom
+              )
+                covered.push(
+                  `${element.tagName.toLowerCase()}.${element.className}: ${element.textContent?.slice(0, 40) ?? ""}`,
+                );
             }
-            // A visually hidden copy is a pixel, and paints nothing.
-            if (right - left <= 1 || bottom - top <= 1) continue;
-            if (
-              left < at.right &&
-              at.left < right &&
-              top < at.bottom &&
-              at.top < bottom
-            )
-              covered.push(
-                `${element.tagName.toLowerCase()}.${element.className}: ${element.textContent?.slice(0, 40) ?? ""}`,
-              );
-          }
-          const hit = document.elementFromPoint(
-            at.left + at.width / 2,
-            at.top + at.height / 2,
-          );
-          return {
-            inside:
-              at.left >= border.left &&
-              at.right <= border.right &&
-              at.top >= border.top &&
-              at.bottom <= border.bottom,
-            covered,
-            hit: hit !== null && button.contains(hit),
-          };
-        });
+            const hit = document.elementFromPoint(
+              at.left + at.width / 2,
+              at.top + at.height / 2,
+            );
+            return {
+              inside:
+                at.left >= border.left &&
+                at.right <= border.right &&
+                at.top >= border.top &&
+                at.bottom <= border.bottom,
+              covered,
+              hit: hit !== null && button.contains(hit),
+            };
+          },
+          await close.elementHandle(),
+        );
         expect(placed.inside, "Close lies inside the panel's border box").toBe(
           true,
         );

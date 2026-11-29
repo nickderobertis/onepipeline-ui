@@ -15,6 +15,7 @@ import {
   loadRunRecords,
   nodeTimelineHeld,
   openRepeatedLoops,
+  turnGroups,
   unfoldTurns,
 } from "./observatory-locators";
 import { SERVED_UI_URL } from "./playwright.config";
@@ -140,8 +141,8 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
   }
   // Each turn of a card reads in recorded order.
   for (const group of [
-    ...(await worker.locator("section.turn-group").all()),
-    ...(await drafter.locator("section.turn-group").all()),
+    ...(await turnGroups(worker).all()),
+    ...(await turnGroups(drafter).all()),
   ]) {
     if ((await group.getByRole("article").count()) === 0) continue;
     const stamps = await group
@@ -597,10 +598,7 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   const turns = (
     await Promise.all(
       groups.map((name) =>
-        page
-          .getByRole("region", { name, exact: true })
-          .locator("section.turn-group")
-          .all(),
+        turnGroups(page.getByRole("region", { name, exact: true })).all(),
       ),
     )
   ).flat();
@@ -662,13 +660,13 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   // A gate the node ran is the node's, read between the cards, once each.
   const gates = own.events.filter((event) => event.kind === "gate-run");
   expect(gates.length).toBeGreaterThan(0);
-  const outsideCards = await page
-    .getByRole("region", { name: "Node transcript" })
-    .locator("article.transcript-item")
-    .evaluateAll(
-      (rows) =>
-        rows.filter((row) => row.closest(".dispatch-card") === null).length,
-    );
+  const transcript = page.getByRole("region", { name: "Node transcript" });
+  const outsideCards =
+    (await transcript.getByRole("article").count()) -
+    (await transcript
+      .getByRole("region", { name: /^Dispatch \d+$/u })
+      .getByRole("article")
+      .count());
   expect(outsideCards).toBeGreaterThanOrEqual(gates.length);
   for (const name of ["Change request drafter", "Review reply drafter"]) {
     await expect(

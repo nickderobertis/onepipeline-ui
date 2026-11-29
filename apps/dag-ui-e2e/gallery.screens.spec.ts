@@ -606,6 +606,7 @@ const SURFACES: readonly Surface[] = [
       await expect(page.getByLabel(/^Turn reachable: /)).toBeVisible();
       const redirected = page
         .getByRole("region", { name: "Node transcript" })
+        // llmlint: ignore[e2e_uses_accessible_selectors] the row may sit in a folded turn, which hides it from the accessibility tree until `revealRow` opens that turn, so it is found attached rather than by role.
         .locator("article.transcript-item")
         .filter({ hasText: "Redirected into the running turn" })
         .first();

@@ -43,12 +43,14 @@ const drawer = (page: Page) =>
 
 /** The drawer's marked item, and the turn it is in, once read. */
 async function markedTurn(page: Page): Promise<string | null | undefined> {
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and the turn it is in is named only by the package's `data-turn-id`, the served id the criterion holds it to.
   const item = drawer(page).locator(MARKED).first();
   await expect(item).toBeVisible();
   await expect(item).toBeInViewport();
   return item.evaluate((element) =>
     element.closest("[data-turn-id]")?.getAttribute("data-turn-id"),
   );
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
 }
 
 async function openNode(page: Page): Promise<Locator> {
@@ -195,6 +197,7 @@ test("the judge is read in a lane of its own, on the node's timeline and on Over
       ),
   ).toBeVisible();
   await timeline.getByRole("button", { name: "Expand timeline" }).click();
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a lane is the package's plain `div`, with no role and only a visually hidden label, so its id is the one thing that says which lane a span is drawn in, which is the criterion.
   const lane = timeline.locator('[data-lane-id="judge"]');
   await expect(lane).toHaveCount(1);
   await expect(lane.getByRole("button", { name: /judge/ })).not.toHaveCount(0);
@@ -203,6 +206,7 @@ test("the judge is read in a lane of its own, on the node's timeline and on Over
       .locator('[data-lane-id="worker"]')
       .getByRole("button", { name: /· judge/ }),
   ).toHaveCount(0);
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
 
   await page.goto(`${up().origin}/?run=${facts.run}&view=overall`);
   const line = page.getByRole("region", { name: "Graph timeline" });
@@ -210,6 +214,7 @@ test("the judge is read in a lane of its own, on the node's timeline and on Over
   const row = page.getByRole("region", { name: `${facts.node} timeline` });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Expand timeline" }).click();
+  // llmlint: ignore[e2e_uses_accessible_selectors] a lane is the package's plain `div` with no role, so its id is the only reading of which lane holds a span.
   const rowLane = row.locator('[data-lane-id="judge"]');
   await expect(rowLane).toHaveCount(1);
   await expect(rowLane.getByRole("button", { name: /judge/ })).not.toHaveCount(

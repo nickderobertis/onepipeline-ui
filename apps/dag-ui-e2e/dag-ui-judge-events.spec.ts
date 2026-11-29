@@ -92,7 +92,7 @@ async function openList(page: Page, query = ""): Promise<Locator> {
     `${up().origin}/?run=${facts.run}&node=${facts.node}${query}`,
   );
   const list = page.getByRole("region", { name: "Node transcript" });
-  await expect(list.locator(".event-list-head")).toBeVisible();
+  await expect(list.getByRole("heading", { name: "Events" })).toBeVisible();
   // The rulings are read off the served judge conversations; an address hiding
   // every kind a ruling holds leaves none to wait for.
   if (query === "")
@@ -110,6 +110,14 @@ const groups = turnGroups;
 const head = turnGroupToggle;
 /** The rows `group` shows: a folded group's, or a closed block's, are hidden. */
 const rows = (group: Locator) => group.getByRole("article");
+/** The dispatch cards of `list`, newest first. */
+const cards = (list: Locator) =>
+  list.getByRole("region", { name: /^Dispatch \d+$/ });
+/** The rows of one kind `scope` shows, by the word its label reads. */
+const rowsOf = (scope: Locator, word: string) =>
+  rows(scope).filter({
+    has: scope.page().getByText(word, { exact: true }),
+  });
 
 /** Open a group if it is folded, and show every row it holds. */
 async function openWhole(group: Locator): Promise<void> {
@@ -213,13 +221,11 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
   const list = await openList(page);
 
   // Newest first.
-  await expect(list.locator("section.dispatch-card")).toHaveCount(3);
+  await expect(cards(list)).toHaveCount(3);
   expect(
-    await list
-      .locator("section.dispatch-card")
-      .evaluateAll((cards) =>
-        cards.map((card) => card.getAttribute("aria-label")),
-      ),
+    await cards(list).evaluateAll((all) =>
+      all.map((card) => card.getAttribute("aria-label")),
+    ),
   ).toEqual(["Dispatch 3", "Dispatch 2", "Dispatch 1"]);
 
   // Each card's groups: its session, then each worker turn with the rulings on
@@ -299,7 +305,9 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
     const all = groups(card(list, n));
     for (let at = 0; at < (await all.count()); at += 1) {
       const group = all.nth(at);
-      if ((await group.getAttribute("data-open")) === "true") continue;
+      if ((await head(group).getAttribute("aria-expanded")) === "true")
+        continue;
+      // llmlint: ignore-block[e2e_uses_accessible_selectors] a folded header's counts are each a kind's glyph, drawn aria-hidden, beside a number, and its start and duration one span of its button's text: the criterion is how many of each kind it paints and that it shows when and how long, and none of those parts has a role or name of its own.
       const counts = Object.fromEntries(
         await group
           .locator(".turn-group-count")
@@ -315,6 +323,7 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
       );
       if ((await group.getAttribute("data-role")) !== "session")
         await expect(group.locator(".turn-group-meta")).toContainText(" · ");
+      // llmlint: ignore-end[e2e_uses_accessible_selectors]
       await openWhole(group);
       const held = await rows(group).evaluateAll((all) =>
         all.map((row) => row.getAttribute("data-kind")),
@@ -359,6 +368,7 @@ test("a ruling's rows are its judge's own calls, reasoning and messages, its las
       const shown = await rows(group).evaluateAll((all) =>
         all.map((row) => ({
           kind: row.getAttribute("data-kind") ?? "",
+          // llmlint: ignore[e2e_uses_accessible_selectors] a row's content is the span its label and time sit beside, which has no role of its own, and the criterion is that content exactly, a judge's Markdown as recorded.
           text: row.querySelector(".group-row-text")?.textContent ?? "",
         })),
       );
@@ -393,9 +403,10 @@ test("a ruling's rows are its judge's own calls, reasoning and messages, its las
   const verdict = card(list, 2).getByRole("region", {
     name: /^Final verdict on turn 1/,
   });
-  const described = verdict.locator("article.group-row", {
+  const described = rows(verdict).filter({
     hasText: "Show what the last commit changed",
   });
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is the order a TOOL row paints its parts in, tool name, description, then command, and they are spans of one button with no role or name each.
   await expect(described.locator(".group-row-lead")).toHaveText(
     "Show what the last commit changed",
   );
@@ -407,9 +418,8 @@ test("a ruling's rows are its judge's own calls, reasoning and messages, its las
       .locator(".group-row-text")
       .evaluate((text) => [...text.children].map((child) => child.className)),
   ).toEqual(["group-row-tool", "group-row-lead", "group-row-command"]);
-  const failed = verdict.locator("article.group-row", {
-    hasText: "git_status",
-  });
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  const failed = rows(verdict).filter({ hasText: "git_status" });
   await expect(failed).toHaveCount(1);
   await expect(failed).toHaveAttribute("data-status", "failed");
   await expect(failed).toContainText("failed");
@@ -418,10 +428,12 @@ test("a ruling's rows are its judge's own calls, reasoning and messages, its las
   for (const n of [1, 2, 3])
     for (const group of await groups(card(list, n)).all())
       await openWhole(group);
-  const every = await list.locator("article.group-row").evaluateAll((all) =>
+  const every = await rows(groups(list)).evaluateAll((all) =>
     all.map((row) => ({
+      // llmlint: ignore-block[e2e_uses_accessible_selectors] the served record a row stands for is the property under test, and only its row id carries it; the label is a span of the row's button, which is named for its content, so its word has no name of its own.
       id: row.getAttribute("data-row-id") ?? "",
       label: (row.querySelector(".row-label")?.textContent ?? "").toUpperCase(),
+      // llmlint: ignore-end[e2e_uses_accessible_selectors]
     })),
   );
   expect(every.length).toBeGreaterThan(40);
@@ -441,22 +453,17 @@ test("a ruling's rows are its judge's own calls, reasoning and messages, its las
       );
     expect(record, kind).toBeDefined();
     await expect(
-      card(list, 2)
-        .getByRole("region", { name: "Session" })
-        .locator(
-          `article.group-row[data-row-id="${record?.record_id ?? record?.id}"]`,
-        ),
+      rows(card(list, 2).getByRole("region", { name: "Session" })).and(
+        // llmlint: ignore[e2e_uses_accessible_selectors] which served record a row stands for is the property under test, and only its row id says it: a run repeats a row's words across records.
+        page.locator(`[data-row-id="${record?.record_id ?? record?.id}"]`),
+      ),
     ).toHaveCount(1);
   }
   // A verification inside a dispatch's time reads outside every card.
-  const checks = list.locator("article.transcript-item", {
-    hasText: /^VERIFICATION/i,
-  });
-  await expect(checks).not.toHaveCount(0);
-  for (const check of await checks.all())
-    expect(
-      await check.evaluate((row) => row.closest(".dispatch-card") === null),
-    ).toBe(true);
+  const checks = (scope: Locator) =>
+    scope.getByRole("article").filter({ hasText: /^Verification/i });
+  await expect(checks(list)).not.toHaveCount(0);
+  await expect(checks(cards(list))).toHaveCount(0);
 });
 
 test("a group's rows hang from a tree line, eight at a time", async ({
@@ -478,6 +485,7 @@ test("a group's rows hang from a tree line, eight at a time", async ({
     .all())
     await block.click();
   await expect(held).toHaveCount(8 + rest);
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is the tree line's border and where each label sits against it, and neither the rows' container nor a label has a role or name of its own.
   const tree = session.locator(".turn-group-rows");
   const line = await tree.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -493,6 +501,7 @@ test("a group's rows hang from a tree line, eight at a time", async ({
     const box = await label.boundingBox();
     expect(box?.x ?? 0).toBeGreaterThan(line.left);
   }
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
 });
 
 test("a worker's repeated loop is one block of its turn, opened to every pass, and an address to a pass opens it", async ({
@@ -505,6 +514,7 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
   // seven Reads, three checks and the commit; its opening reasoning and three more.
   await expect(head(turn)).toHaveAttribute("aria-expanded", "false");
   const count = (kind: string) =>
+    // llmlint: ignore[e2e_uses_accessible_selectors] a folded header's count is a kind's aria-hidden glyph beside a number, so its kind has no role or name to be found by.
     turn.locator(`.turn-group-count[data-kind='${kind}']`);
   await expect(count("tool")).toHaveText("11");
   await expect(count("reasoning")).toHaveText("4");
@@ -514,11 +524,11 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
   await head(turn).click();
   await expect(rows(turn)).toHaveCount(8);
   await turn.getByRole("button", { name: "Show 8 more" }).click();
-  const blocks = turn.locator("section.transcript-cycle");
+  const blocks = turn.getByRole("region", { name: / repeated \d+ times: / });
   await expect(blocks).toHaveCount(1);
   const block = blocks.first();
   await expect(block).toHaveAttribute("data-cycle-count", "3");
-  await expect(block.locator(".transcript-cycle-count")).toHaveText("×3");
+  await expect(block.getByText("×3", { exact: true })).toBeVisible();
   // Closed, it shows one pass: the check and the reasoning after it.
   const shown = rows(block);
   await expect(shown).toHaveCount(2);
@@ -541,9 +551,9 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
   await expect(shown).toHaveCount(2);
 
   // An address naming the last pass's check opens its turn and its block to it.
-  const last = await block
-    .locator("article.group-row[data-kind='tool']")
+  const last = await rowsOf(block, "Tool")
     .last()
+    // llmlint: ignore[e2e_uses_accessible_selectors] the address names a record by its served id, which only the row's id carries.
     .getAttribute("data-row-id");
   expect(last).not.toBeNull();
   await page.goto(
@@ -554,11 +564,16 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
     .getByRole("region", { name: "Dispatch 3" })
     .getByRole("region", { name: "Worker turn 2" });
   await expect(head(opened)).toHaveAttribute("aria-expanded", "true");
-  const reopened = opened.locator("section.transcript-cycle").first();
+  const reopened = opened
+    .getByRole("region", { name: / repeated \d+ times: / })
+    .first();
   await expect(
     reopened.getByRole("button", { name: "Show one pass" }),
   ).toHaveAttribute("aria-expanded", "true");
-  const member = reopened.locator(`article.group-row[data-row-id="${last}"]`);
+  const member = rows(reopened).and(
+    // llmlint: ignore[e2e_uses_accessible_selectors] the addressed record is the one with this served id, which only its row's id carries.
+    page.locator(`[data-row-id="${last}"]`),
+  );
   await expect(member).toBeVisible();
   await expect(member).toHaveAttribute("aria-current", "true");
   await expect(
@@ -588,6 +603,7 @@ test("colour says what happened, never who: muted kinds, the base label's type, 
         border: `${computed.borderTopWidth} ${computed.borderTopStyle}`,
       };
     });
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] this journey's criteria are computed colour, type, fill, border and glyph of each row label, header and row, against the base EVENT label's eyebrow, and whether a label is clipped: a label is a span of its row's button, its glyph is aria-hidden, and neither has a role or name of its own.
   // Worker and judge rows of one kind draw alike, and so do their groups.
   const workerTool = card(list, 3)
     .getByRole("region", { name: "Worker turn 1" })
@@ -684,6 +700,7 @@ test("colour says what happened, never who: muted kinds, the base label's type, 
         .map((label) => label.textContent),
     );
   expect(clipped).toEqual([]);
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
 });
 
 test("the filter offers the four kinds, shows one alone, and reads the old session type as all four", async ({
@@ -691,11 +708,13 @@ test("the filter offers the four kinds, shows one alone, and reads the old sessi
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const list = await openList(page);
-  const filter = list.locator(".event-type-filter");
-  await filter.locator("summary").click();
+  await list.getByText(/^Event types:/u).click();
+  const filter = list.getByRole("group", { name: "Event types" });
   const offered = await filter
-    .locator("label > span:first-of-type")
-    .allTextContents();
+    .getByRole("checkbox")
+    .evaluateAll((boxes) =>
+      boxes.map((box) => box.getAttribute("aria-label") ?? ""),
+    );
   for (const kind of ["Tool call", "Message", "Reasoning", "Session"])
     expect(offered).toContain(kind);
   for (const gone of ["Turn", "Judge", "Agent message", "Session lifecycle"])
@@ -706,18 +725,17 @@ test("the filter offers the four kinds, shows one alone, and reads the old sessi
   for (const n of [1, 2, 3])
     for (const group of await groups(card(list, n)).all())
       await openWhole(group);
-  const kinds = await list
-    .locator("article.group-row")
-    .evaluateAll((all) => all.map((row) => row.getAttribute("data-kind")));
+  const kinds = await rows(groups(list)).evaluateAll((all) =>
+    all.map((row) => row.getAttribute("data-kind")),
+  );
   expect(kinds.length).toBeGreaterThan(0);
   expect(new Set(kinds)).toEqual(new Set(["reasoning"]));
-  await expect(
-    list.locator("article.transcript-item:not(.group-row)"),
-  ).toHaveCount(0);
+  // No row outside the cards either.
+  await expect(list.getByRole("article")).toHaveCount(kinds.length);
 
   // An address written before the split, naming the `session` type.
   await openList(page, "&hide-event=session");
-  await list.locator(".event-type-filter summary").click();
+  await list.getByText(/^Event types:/u).click();
   for (const kind of ["Tool call", "Message", "Reasoning", "Session"])
     await expect(
       list.getByRole("checkbox", { name: kind, exact: true }),
@@ -727,6 +745,7 @@ test("the filter offers the four kinds, shows one alone, and reads the old sessi
 /** The drawer's marked item, once the row it opened on has been read. */
 async function marked(page: Page): Promise<Locator> {
   const drawer = page.getByRole("region", { name: "Timeline item detail" });
+  // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
   const item = drawer.locator(MARKED).first();
   await expect(item).toBeVisible();
   await expect(item).toBeInViewport();
@@ -744,6 +763,7 @@ async function close(page: Page): Promise<void> {
 /** The conversation turn a marked item is in, or is. */
 const turnOf = (item: Locator) =>
   item.evaluate((element) =>
+    // llmlint: ignore[e2e_uses_accessible_selectors] a turn's served id is what the criterion holds the opened turn to, and only the package's `data-turn-id` carries it; a card's name, its kind and number, repeats across the judge's and the worker's conversations.
     element.closest("[data-turn-id]")?.getAttribute("data-turn-id"),
   );
 
@@ -760,11 +780,13 @@ test("a judge row opens its judge's conversation on that turn, a worker row the 
       turn.judge?.kind === "supervisor" &&
       workerTurn(turn.judge.rules_on?.turn ?? "") === 3,
   );
-  for (const kind of ["tool", "reasoning", "message"]) {
-    await ruling
-      .locator(`article.group-row[data-kind='${kind}'] button`)
-      .first()
-      .click();
+  const WORDS = {
+    tool: "Tool",
+    reasoning: "Reasoning",
+    message: "Message",
+  } as const;
+  for (const kind of ["tool", "reasoning", "message"] as const) {
+    await rowsOf(ruling, WORDS[kind]).first().getByRole("button").click();
     // The address names that judge turn's item.
     await expect
       .poll(() => new URL(page.url()).searchParams.get("event"))
@@ -784,10 +806,7 @@ test("a judge row opens its judge's conversation on that turn, a worker row the 
     name: /^Final verdict on turn 2/,
   });
   await openWhole(verdict);
-  await verdict
-    .locator("article.group-row[data-kind='tool'] button")
-    .first()
-    .click();
+  await rowsOf(verdict, "Tool").first().getByRole("button").click();
   const call = await marked(page);
   await expect(call).toContainText("command_execution");
   const first = (await judge(page, facts.sessions[0] ?? "")).find(
@@ -800,9 +819,7 @@ test("a judge row opens its judge's conversation on that turn, a worker row the 
   await close(page);
   // A worker row opens the worker's conversation on its turn.
   const worker = card(list, 3).getByRole("region", { name: "Worker turn 3" });
-  await worker
-    .locator("article.group-row[data-kind='reasoning'] button")
-    .click();
+  await rowsOf(worker, "Reasoning").getByRole("button").click();
   const said = await marked(page);
   await expect(said).toContainText("Part 3: reading its component first.");
   expect(await turnOf(said)).toBe(`${facts.sessions[2]}.2`);
@@ -814,6 +831,7 @@ test("at a phone's width rows keep their labels and drop their times", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   const list = await openList(page);
   const open = card(list, 3).getByRole("region", { name: "Worker turn 3" });
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is which painted parts a phone's width drops and keeps, a row's time, a header's counts, time and verdict word, a label's glyph and word, and each is a span or aria-hidden glyph of a button with no role or name of its own.
   for (const time of await open.locator(".group-row-time").all())
     await expect(time).toBeHidden();
   const folded = card(list, 3).getByRole("region", { name: "Worker turn 1" });
@@ -828,6 +846,7 @@ test("at a phone's width rows keep their labels and drop their times", async ({
     await expect(label.locator("svg")).toBeVisible();
     await expect(label).toHaveText(/^(Tool|Message|Reasoning|Session)$/);
   }
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
 });
 
 test("a judge at work streams its rows in as it writes them, the reader's groups as they left them", async ({
@@ -866,7 +885,8 @@ test("a judge at work streams its rows in as it writes them, the reader's groups
   await expect(rows(ruling)).toHaveCount(3);
   await expect(rows(ruling).nth(2)).toHaveAttribute("data-kind", "message");
   await expect(rows(ruling).nth(2)).toContainText("Turn 1's commit is there.");
-  await expect(ruling.locator(".turn-group-word")).toHaveCount(0);
+  // No verdict word until it rules.
+  await expect(ruling).toHaveAccessibleName("Judge ruling on turn 1");
 
   // It rules: the turn ends, and its ruling reads as its sentence.
   step("rule");
