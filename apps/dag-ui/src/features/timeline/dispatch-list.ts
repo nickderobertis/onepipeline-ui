@@ -377,8 +377,10 @@ export function conversationItemRow(
       conversation_item: { conversation, turn, part },
     };
   } else {
+    // Its place in decimal digits alone: `Number` reads "" as 0 and "0x1" as 1.
+    if (index === undefined || !/^\d+$/u.test(index)) return undefined;
     const position = Number(index);
-    if (!Number.isInteger(position) || position < 0) return undefined;
+    if (!Number.isSafeInteger(position)) return undefined;
     event = {
       ...base,
       fields: { kind: part },

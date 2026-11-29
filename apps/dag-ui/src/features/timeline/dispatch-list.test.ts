@@ -110,6 +110,11 @@ describe("a judge item's address", () => {
     expect(conversationItemRow("~a.1~answer~0")).toBeUndefined();
     expect(conversationItemRow("~a.1~reasoning~0~call-1")).toBeUndefined();
     expect(conversationItemRow("~a.1~tool_call~0~call-1~more")).toBeUndefined();
+    expect(conversationItemRow("~a.1~reasoning~")).toBeUndefined();
+    expect(conversationItemRow("~a.1~reasoning")).toBeUndefined();
+    expect(conversationItemRow("~a.1~tool_call~0x1")).toBeUndefined();
+    expect(conversationItemRow("~a.1~tool_call~1e2")).toBeUndefined();
+    expect(conversationItemRow("~a.1~tool_call~ 1")).toBeUndefined();
     expect(conversationItemRow("~a.judge.2~reasoning~3")).toBeDefined();
   });
 
