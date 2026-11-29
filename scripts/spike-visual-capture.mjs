@@ -5,14 +5,15 @@
 //   node scripts/spike-visual-capture.mjs <out-dir> [--sidebar]
 //
 // `--sidebar` re-captures only the compact sidebar's two afters
-// (sidebar-after-collapsed.png, sidebar-after-expanded.png).
+// (sidebar-after-collapsed.png, sidebar-after-expanded.png) and composes them,
+// cropped to the sidebar, into the report's sidebar-after-compact.png.
 //
 // "Before" is the released onepipeline-api 0.92.0 (this branch's base, v0.92.0),
 // whose embedded bundle is the unchanged base's view; "after" is a `vite preview`
 // of this branch's mock bundle proxied to the same server. Both read the
 // readability fixture corpus, whose 128-character run is the long-titled run.
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -76,7 +77,11 @@ try {
     await page.evaluate(() => document.activeElement?.blur());
     await page.mouse.move(900, 850);
     await shot("sidebar-after-expanded");
-    process.exitCode = 0;
+    // The report's one "after": both sidebars cropped and side by side.
+    const crop = (name) => `data:image/png;base64,${readFileSync(join(out, `${name}.png`)).toString("base64")}`;
+    const pane = (label, name) => `<figure style="margin:0"><figcaption style="color:#e6edf3;font:600 15px sans-serif;margin:0 0 8px">${label}</figcaption><div style="width:280px;height:540px;overflow:hidden;border:1px solid #30363d"><img src="${crop(name)}" style="display:block"></div></figure>`;
+    await page.setContent(`<body style="margin:0;background:#0d1117"><div id="pair" style="display:inline-flex;gap:24px;padding:16px">${pane("Everything collapsed", "sidebar-after-collapsed")}${pane("First session's runs and the spikes run expanded", "sidebar-after-expanded")}</div></body>`);
+    await shot("sidebar-after-compact", page.locator("#pair"));
   } else for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
     await open(`${origin}/?run=${LONG}`);
     await page.getByRole("heading", { name: LONG }).first().waitFor();
