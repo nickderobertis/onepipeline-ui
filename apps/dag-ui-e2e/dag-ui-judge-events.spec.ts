@@ -641,6 +641,7 @@ test("colour says what happened, never who: muted kinds, the base label's type, 
     .locator("article.transcript-item:not(.group-row) .eyebrow")
     .first();
   for (const theme of ["dark", "light"] as const) {
+    // llmlint: ignore[tests_mirror_real_usage] the page ships no theme control: it is served dark, and the design system's light palette is the document without its `dark` class, which is the palette this criterion names; every colour is then read from what the browser rendered.
     await page.evaluate((dark) => {
       document.documentElement.classList.toggle("dark", dark);
     }, theme === "dark");

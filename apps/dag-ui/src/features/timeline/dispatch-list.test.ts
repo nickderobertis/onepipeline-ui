@@ -103,6 +103,14 @@ describe("a judge item's address", () => {
     expect(conversationItemRow("event-12")).toBeUndefined();
     expect(conversationItemRow("~nodots~answer")).toBeUndefined();
     expect(conversationItemRow("~a.b~tool_call~-1")).toBeUndefined();
+    // Only a turn's prompt, answer, calls, messages and reasoning are items, a
+    // turn's place is a whole number, and an address names nothing past them.
+    expect(conversationItemRow("~a.1~summary~0")).toBeUndefined();
+    expect(conversationItemRow("~a.b~answer")).toBeUndefined();
+    expect(conversationItemRow("~a.1~answer~0")).toBeUndefined();
+    expect(conversationItemRow("~a.1~reasoning~0~call-1")).toBeUndefined();
+    expect(conversationItemRow("~a.1~tool_call~0~call-1~more")).toBeUndefined();
+    expect(conversationItemRow("~a.judge.2~reasoning~3")).toBeDefined();
   });
 
   test("numbers a worker turn from its id, and nothing of another session", () => {

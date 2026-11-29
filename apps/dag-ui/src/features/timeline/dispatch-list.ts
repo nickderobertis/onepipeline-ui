@@ -327,6 +327,13 @@ export function toolLine(input: unknown): {
 /** The address a judge item is opened by, and the conversation it belongs to. */
 const ITEM_MARK = "~";
 
+/** The items of a turn an address names by their place in it. */
+const ITEM_PARTS: ReadonlySet<string> = new Set([
+  "tool_call",
+  "message",
+  "reasoning",
+]);
+
 /**
  * The row an address naming one conversation item opens: a turn's prompt or
  * answer, one of its tool calls (by the harness's identity or by index), or one of
@@ -339,11 +346,22 @@ export function conversationItemRow(
   at = new Date(0).toISOString(),
 ): TimelineRow | undefined {
   if (!id.startsWith(ITEM_MARK)) return undefined;
-  const [, turn, part, index, toolCallId] = id.split(ITEM_MARK);
-  if (turn === undefined || turn === "" || part === undefined) return undefined;
+  const [, turn, part, index, toolCallId, ...rest] = id.split(ITEM_MARK);
+  if (turn === undefined || part === undefined || rest.length > 0)
+    return undefined;
+  // A turn is `<conversation>.<n>`, its place a whole number.
   const cut = turn.lastIndexOf(".");
-  if (cut <= 0) return undefined;
+  if (cut <= 0 || !/^\d+$/u.test(turn.slice(cut + 1))) return undefined;
   const conversation = turn.slice(0, cut);
+  // A turn's prompt or answer names nothing more; a call, a message or a
+  // reasoning step names its place, and only a call the harness's identity.
+  if (part === "prompt" || part === "answer") {
+    if (index !== undefined) return undefined;
+  } else if (
+    !ITEM_PARTS.has(part) ||
+    (part !== "tool_call" && toolCallId !== undefined)
+  )
+    return undefined;
   const reference = { kind: "conversation" as const, value: conversation };
   const base = {
     id,
@@ -943,7 +961,6 @@ function buildCard(
   };
 }
 
-/** The served groups' span rows that read outside every card. */
 /**
  * Whether a row is the dispatched session's own and is read in its card: the
  * session's sessions, its turns' records, its members' lifecycle and the

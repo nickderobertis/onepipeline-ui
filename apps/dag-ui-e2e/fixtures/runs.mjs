@@ -8267,6 +8267,24 @@ export function judgeTurnsFacts() {
   return JUDGE_TURNS;
 }
 
+/** The live dispatch's steps, as `buildJudgeTurnsRuns` wrote them. */
+const judgeTurnsStepsSchema = z.object({
+  journal: z.string().min(1),
+  pointer: z.string().min(1),
+  dispatch: z.object({ lines: z.array(z.string()) }),
+  rule: z.object({ lines: z.array(z.string()) }),
+  supervisor: z.object({
+    path: z.string().min(1),
+    pointer: z.string().min(1),
+    lines: z.array(z.string()).min(3),
+  }),
+});
+
+/** How many of the supervisor's history lines the steps so far have written. */
+const judgeTurnsProgressSchema = z.object({
+  lines: z.number().int().nonnegative(),
+});
+
 /**
  * Take one step of the live dispatch: `dispatch` relays its opening and the
  * supervisor's start and names the supervisor's call on the pointer file, its
@@ -8275,12 +8293,13 @@ export function judgeTurnsFacts() {
  * and relays the ruling's message and end.
  */
 export function judgeTurnsStep(root, step) {
-  const steps = JSON.parse(
-    readFileSync(join(root, "..", JUDGE_TURNS.steps), "utf8"),
+  const steps = judgeTurnsStepsSchema.parse(
+    JSON.parse(readFileSync(join(root, "..", JUDGE_TURNS.steps), "utf8")),
   );
   const progress = join(root, "..", "judge-turns-progress.json");
   const written = existsSync(progress)
-    ? JSON.parse(readFileSync(progress, "utf8")).lines
+    ? judgeTurnsProgressSchema.parse(JSON.parse(readFileSync(progress, "utf8")))
+        .lines
     : 0;
   const record = steps.supervisor;
   const writeTo = (count) => {
@@ -8300,7 +8319,12 @@ export function judgeTurnsStep(root, step) {
     writeTo(2);
     appendFileSync(steps.pointer, `${record.pointer}\n`);
   } else if (verb === "judge") {
-    writeTo(Math.min(written + Number(count ?? 1), record.lines.length - 1));
+    const more = count === undefined ? 1 : Number(count);
+    if (!Number.isInteger(more) || more < 1)
+      throw new Error(
+        `'${step}' names no number of events: write 'judge:N' for N of 1 or more`,
+      );
+    writeTo(Math.min(written + more, record.lines.length - 1));
   } else if (verb === "rule") {
     writeTo(record.lines.length);
     appendLines(steps.journal, steps.rule.lines);

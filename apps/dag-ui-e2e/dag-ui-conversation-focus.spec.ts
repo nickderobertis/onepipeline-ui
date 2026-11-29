@@ -186,6 +186,7 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
     // a row of it: the record is opened by its address, as a link to it opens
     // it — pushed in place, so the recorder samples from before it opens.
     await startRecording(page);
+    // llmlint: ignore[tests_mirror_real_usage] the record has no row and no control in the list links to it, so its address is how a reader reaches it; a browser's history moving to that address is a `popstate` the app reads it from, and a reload would start a page the recorder has not sampled.
     await page.evaluate((record) => {
       const next = new URLSearchParams(window.location.search);
       next.set("event", record);

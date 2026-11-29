@@ -1,3 +1,4 @@
+// llmlint: ignore-file[code_lands_in_the_domain_that_owns_it] the plan's ruling (revise-1 `a0`) places this reader in `packages/dag-model` as one pure function the rows, headers and drawer all call, so one ruling cannot be worded two ways; `docs/contract.md` keeps the served text unchanged and this module is its single reading.
 /**
  * A judge's ruling, read as a person reads it: one sentence, and the word a
  * ruling's header carries.
