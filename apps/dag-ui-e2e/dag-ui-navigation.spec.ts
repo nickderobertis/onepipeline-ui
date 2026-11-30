@@ -772,15 +772,28 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   // The expanded run plot lays its lanes out as its rows' reads land, which moves
   // everything below it: measured once the segment has stopped moving, so what is
   // compared below is the scroll alone.
-  let settledAt: number | undefined;
-  await expect
-    .poll(async () => {
-      const at = (await segment.boundingBox())?.y;
-      const still = at !== undefined && at === settledAt;
-      settledAt = at;
-      return still;
-    })
-    .toBe(true);
+  const settled = async () => {
+    let settledAt: number | undefined;
+    await expect
+      .poll(async () => {
+        const at = (await segment.boundingBox())?.y;
+        const still = at !== undefined && at === settledAt;
+        settledAt = at;
+        return still;
+      })
+      .toBe(true);
+  };
+  await settled();
+  // Focus scrolls the segment only as far as the screen's edge, and how far that is
+  // depends on how tall the rows above it have grown. A segment left at the bottom
+  // edge has no room below it, so its reading sits above it, and the scroll below then
+  // makes room and the reading flips beneath it rather than following. Centred, the
+  // reading stays below the segment through the scroll, so what is compared is how far
+  // it followed.
+  await segment.evaluate((element) =>
+    element.scrollIntoView({ block: "center" }),
+  );
+  await settled();
   const before = await reading.boundingBox();
   const anchoredAt = await segment.boundingBox();
   // The pointer goes over the scroll area without moving it: onto the row's own
