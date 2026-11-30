@@ -7282,6 +7282,19 @@ function jtTimed(event, id, status, at) {
   };
 }
 
+/**
+ * The claude-code verdict judge's calls whose input names no command, each with
+ * the one value its row shows: `[tool, input]`, the input a string or one key.
+ */
+const JT_READ_INPUTS = [
+  ["Skill", "review-checklist"],
+  ["Read", { file_path: "apps/dag-ui/src/panels/part-1.tsx" }],
+  ["LS", { path: "apps/dag-ui/src/panels" }],
+  ["Grep", { pattern: "tidy part" }],
+  ["WebSearch", { query: "playwright toHaveCount" }],
+  ["WebFetch", { url: "https://example.invalid/brief" }],
+];
+
 /** What a supervisor's or verdict judge's call recorded, by its ruling. */
 function jtJudgeEvents({ dispatch, turn, ruling, harness, ids = true, at }) {
   const id = (n) => (ids ? `call_jt_${dispatch}_${turn}_${n}` : null);
@@ -7354,7 +7367,35 @@ function jtJudgeEvents({ dispatch, turn, ruling, harness, ids = true, at }) {
         "failed",
         at,
       ),
-      { kind: "message", name: null, input: null, output: ruling, index: 6 },
+      // One call per input a row reads its one line from other than a command:
+      // a bare string, then each key it falls back to.
+      ...JT_READ_INPUTS.flatMap(([name, input], n) => [
+        jtTimed(
+          { kind: "tool_call", name, input, output: null, index: 6 + 2 * n },
+          `toolu_jt_${dispatch}_${turn}_${3 + n}`,
+          "completed",
+          at,
+        ),
+        jtTimed(
+          {
+            kind: "tool_result",
+            name,
+            input: null,
+            output: "ok",
+            index: 7 + 2 * n,
+          },
+          `toolu_jt_${dispatch}_${turn}_${3 + n}`,
+          "completed",
+          at,
+        ),
+      ]),
+      {
+        kind: "message",
+        name: null,
+        input: null,
+        output: ruling,
+        index: 6 + 2 * JT_READ_INPUTS.length,
+      },
     ];
   const call = (index, n, command) =>
     ids

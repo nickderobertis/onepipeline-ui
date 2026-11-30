@@ -417,6 +417,26 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
       .evaluate((text) => [...text.children].map((child) => child.className)),
   ).toEqual(["group-row-tool", "group-row-lead", "group-row-command"]);
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  // A call naming no command reads its one line from what it does name: a bare
+  // string input, else its file, path, pattern, query or URL.
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a TOOL row's tool name and command are spans of one button, which is named for the whole line, so neither has a role or name of its own to be found by.
+  for (const [tool, line] of [
+    ["Skill", "review-checklist"],
+    ["Read", "apps/dag-ui/src/panels/part-1.tsx"],
+    ["LS", "apps/dag-ui/src/panels"],
+    ["Grep", "tidy part"],
+    ["WebSearch", "playwright toHaveCount"],
+    ["WebFetch", "https://example.invalid/brief"],
+  ] as const) {
+    const row = rows(verdict).filter({
+      has: page.locator(".group-row-tool", {
+        hasText: new RegExp(`^${tool}$`),
+      }),
+    });
+    await expect(row, tool).toHaveCount(1);
+    await expect(row.locator(".group-row-command"), tool).toHaveText(line);
+  }
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
   const failed = rows(verdict).filter({ hasText: "git_status" });
   await expect(failed).toHaveCount(1);
   await expect(failed).toHaveAttribute("data-status", "failed");
