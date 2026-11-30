@@ -643,8 +643,13 @@ const PANELS_TURNS: readonly Opening[] = [
   ],
 ];
 
-/** The supervisor's records of a running dispatch, and the worker's whole span. */
+/**
+ * The worker's whole span, then the supervisor's records of a running dispatch.
+ * The span opens first, straight after the page loads, as its own journey always
+ * opened it: its pages are still arriving then, which is the opening it holds.
+ */
 const PANELS_SUPERVISED: readonly Opening[] = [
+  spanOpening("a worker", "panels", () => facts.sessions.panels),
   ...(["turn-started", "turn-completed"] as const).map(
     (kind): Opening => [
       `a running dispatch's supervisor ${kind} opens at the reply it judges`,
@@ -657,7 +662,6 @@ const PANELS_SUPERVISED: readonly Opening[] = [
         ),
     ],
   ),
-  spanOpening("a worker", "panels", () => facts.sessions.panels),
 ];
 
 const REVIEWED: readonly Opening[] = [
@@ -856,7 +860,7 @@ for (const size of [
       await openEach(page, "panels", PANELS_TURNS);
     });
 
-    test("panels' supervisor records and worker span open in place, and its drawers close from inside", async ({
+    test("panels' worker span and supervisor records open in place, and its drawers close from inside", async ({
       page,
     }) => {
       await openEach(page, "panels", PANELS_SUPERVISED);
