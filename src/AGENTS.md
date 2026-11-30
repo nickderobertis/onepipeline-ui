@@ -392,9 +392,12 @@ worker turn it ruled on, are the contract's (plan `a0`), implemented by
 `payload::judge_conversation`, `payload::live_judge_conversation` and
 `payload::judge_span`. The judgment behind that reading:
 
-- **The report's `role: judge` `SessionLink` rows are the gate once it exists.**
-  A report holding none has no judge turn to serve — an empty conversation would
-  say the judge recorded nothing, which is a different fact.
+- **The report's `role: judge` rows are the gate once it exists:** its
+  `SessionLink` rows, or, where it holds none, its attribution rows, which are
+  all onejudge writes for a judge that kept no native session
+  (`payload::judge_links`). A report holding neither has no judge turn to serve —
+  an empty conversation would say the judge recorded nothing, which is a
+  different fact.
 - **One reading decides both directions.** `payload::JudgePlan` is where `judge`
   and `judged_by` both come from, so a link and its back-link cannot disagree,
   and a turn is tied by the contract's rule, never by position: the two sides

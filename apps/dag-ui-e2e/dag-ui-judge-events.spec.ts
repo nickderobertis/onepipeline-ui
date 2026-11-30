@@ -691,7 +691,7 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
   const block = blocks.first();
   await expect(block).toHaveAttribute("data-cycle-count", "3");
   await expect(block.getByText("×3", { exact: true })).toBeVisible();
-  // Closed, it shows one pass, its last: the check and the reasoning after it.
+  // Closed, it shows one pass, its first: the check and the reasoning after it.
   const shown = rows(block);
   await expect(shown).toHaveCount(2);
   await expect(shown.nth(0)).toContainText("just check");
@@ -709,15 +709,21 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
       all.map((row) => row.getAttribute("data-kind")),
     ),
   ).toEqual(["tool", "reasoning", "tool", "reasoning", "tool", "reasoning"]);
-  await block.getByRole("button", { name: "Show one pass" }).click();
-  await expect(shown).toHaveCount(2);
-
-  // An address naming the last pass's check opens its turn and its block to it.
+  // The last pass's check, read while every pass shows.
   const last = await rowsOf(block, "Tool")
     .last()
     // llmlint: ignore[e2e_uses_accessible_selectors] the address names a record by its served id, which only the row's id carries.
     .getAttribute("data-row-id");
   expect(last).not.toBeNull();
+  await block.getByRole("button", { name: "Show one pass" }).click();
+  await expect(shown).toHaveCount(2);
+  // Closed, the block does not show it.
+  await expect(
+    // llmlint: ignore[e2e_uses_accessible_selectors] the record is told apart by its served id, which only its row's id carries.
+    shown.and(page.locator(`[data-row-id="${last}"]`)),
+  ).toHaveCount(0);
+
+  // An address naming the last pass's check opens its turn and its block to it.
   await page.goto(
     `${up().origin}/?run=${facts.run}&node=${facts.node}&event=${encodeURIComponent(last ?? "")}`,
   );
