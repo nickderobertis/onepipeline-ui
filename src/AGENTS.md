@@ -388,10 +388,14 @@ dispatch.** A plan node dispatches one graph member — `worker`, in
 `graphs/node-scope.yaml` — and the judge runs *inside* onejudge, so nothing
 relays a judge session as a transcript and no producer change here can. The
 report does, once the member settles, which is why `payload::judge_conversation`
-and `payload::judge_span` exist at all; before it settles, the member's own
-`oneharness-session` records `{role: judge}` are all there is, so
-`payload::live_judge_conversation` serves the supervisor's turns from them and no
-verdict or conclusion (the manager's ruling `a0` on live judge conversations).
+and `payload::judge_span` exist at all. Before it settles there is no report, so
+`payload::live_judge_conversation` serves one turn per judge call the run's
+pointer file names for the session — the line the engine writes as each call
+begins — supervisor and verdict judge alike, and falls back to the member's
+`oneharness-session` records `{role: judge}` where the pointer file names none;
+no conclusion is served until the report exists. `docs/contract.md`'s schema 31
+and timeline schema 19 are the source of that rule (the manager's ruling `a0` on
+live judge conversations, superseded there only for a running verdict judge).
 
 Three constraints on that reading, each because the obvious alternative is worse:
 
