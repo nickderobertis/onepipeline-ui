@@ -4,10 +4,17 @@ import "@xyflow/react/dist/style.css";
 import "@onetaskgraph/ui/styles.css";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { z } from "zod";
 import { FirstTranscriptContext } from "../features/timeline/useConversation";
 import type { FirstRead } from "../main";
 import { App } from "./App";
 import { AppErrorBoundary } from "./AppErrorBoundary";
+
+// Zod's default compiles a parser per object schema the first time it parses one,
+// and the app's first parse reaches most of the contract at once: that compile was
+// most of what parsing the first answer cost, on the start's critical path, for a
+// parse the interpreter does as fast once warm.
+z.config({ jitless: true });
 
 /**
  * Bring the app up, and — where a first screen stands — behind it: it takes the first
