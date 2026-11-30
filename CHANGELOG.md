@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.93.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.92.0...v0.93.0) - 2026-11-30
+
+### Fixed
+
+- *(deps)* [**breaking**] link the engine whose task criteria name their verifier ([#905](https://github.com/nickderobertis/onepipeline-ui/pull/905))
+
 ## [0.92.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.91.0...v0.92.0) - 2026-11-27
 
 ### Fixed
