@@ -970,6 +970,7 @@ test("a judge at work streams its rows in as it writes them, the reader's groups
   // Its next call begins, and that reread fails: what was served stays.
   step("judge:1");
   await asked(3);
+  // llmlint: ignore[e2e_not_mocked] the third reread, held by the route above, is refused as a server that cannot answer it would: the criterion is what the list keeps when a reread fails, which the real server cannot be made to do on demand, and nothing is served in its place.
   await reads[2]?.route.abort("failed");
   await expect(list).toHaveAttribute("aria-busy", "false");
   await expect(rows(ruling)).toHaveCount(3);
