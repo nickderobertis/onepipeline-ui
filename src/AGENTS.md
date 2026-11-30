@@ -386,37 +386,26 @@ fall-through.
 **And it is the whole of what any run holds about the judge that supervised the
 dispatch.** A plan node dispatches one graph member — `worker`, in
 `graphs/node-scope.yaml` — and the judge runs *inside* onejudge, so nothing
-relays a judge session as a transcript and no producer change here can. The
-report does, once the member settles, which is why `payload::judge_conversation`
-and `payload::judge_span` exist at all. Before it settles there is no report, so
-`payload::live_judge_conversation` serves one turn per judge call the run's
-pointer file names for the session — the line the engine writes as each call
-begins — supervisor and verdict judge alike, and falls back to the member's
-`oneharness-session` records `{role: judge}` where the pointer file names none;
-no conclusion is served until the report exists. `docs/contract.md`'s schema 31
-and timeline schema 19 are the source of that rule (the manager's ruling `a0` on
-live judge conversations, superseded there only for a running verdict judge).
+relays a judge session as a transcript and no producer change here can. What
+each judge turn is read from, settled and live, and the rule tying it to the
+worker turn it ruled on, are `docs/contract.md`'s schema 31 and timeline schema
+19 (plan `a0`); `payload::judge_conversation`, `payload::live_judge_conversation`
+and `payload::judge_span` implement them. The judgment behind that reading:
 
-Three constraints on that reading, each because the obvious alternative is worse:
-
-- **The report's `role: judge` `SessionLink` rows are the gate.** They are the
-  only per-turn bounds any report here holds for that side, so a report holding
-  none has no judge turn to serve — an empty conversation would say the judge
-  recorded nothing, which is a different fact.
-- **A judge turn is transcribed from the history record its call wrote, and tied
-  to the worker turn it ruled on by plan `a0`'s rule, never by position.** The
-  report keys no text to one, but every judge call writes a oneharness history
-  record, located through the report row's `history_id` and the attribution's
-  `history_file` (or the member's `oneharness-session` records) and read through
-  the artifact route's reader (`RecordedTurn`). `payload::JudgePlan` is the one
-  reading both `judge` and `judged_by` come from, so the two directions cannot
-  disagree. Kind is the record's `labels.role` and, where no `labels.judge` key
-  vouches for it, the report's `processes[]` op — never the harness, because one
-  harness runs both the supervisor and the verdict judge. A turn no source locates
-  keeps its bounds and says so rather than borrowing another call's words.
-- **Its conclusion is keyed to the dispatch, not to a turn**, so it is one closing
-  turn rather than smeared over them: its verdicts and completion reason are its
-  `assistant` text, and stay on its `unknown` as they were first served.
+- **The report's `role: judge` `SessionLink` rows are the gate once it exists.**
+  A report holding none has no judge turn to serve — an empty conversation would
+  say the judge recorded nothing, which is a different fact.
+- **One reading decides both directions.** `payload::JudgePlan` is where `judge`
+  and `judged_by` both come from, so a link and its back-link cannot disagree,
+  and a turn is tied by the contract's rule, never by position: the two sides
+  number their turns independently.
+- **Kind is never the harness's.** One harness runs both the supervisor and the
+  verdict judge, so kind comes from the record's labels or the report's
+  `processes[]` op.
+- **A turn no source locates keeps its bounds and says so**, rather than
+  borrowing another call's words.
+- **The conclusion is keyed to the dispatch, not to a turn**, so it is one
+  closing turn rather than smeared over them.
 
 **What each judge of a stacked panel decided is keyed to the turn it judged, and
 served on that row.** A report's `judge_decisions` holds one entry per supervisor
