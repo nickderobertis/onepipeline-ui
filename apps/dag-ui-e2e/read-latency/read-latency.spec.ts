@@ -1517,8 +1517,12 @@ async function nodeTimelineComplete(
       );
       return { page, server };
     };
-    // A primer that leaves the bundle in this context's HTTP cache.
+    // A primer that leaves the bundle in this context's HTTP cache. It is closed only
+    // once loaded: a page closed as its navigation commits has not fetched the bundle
+    // yet, and Chromium can leave that `close()` unanswered for good, which with no
+    // timeout on this project held a host measurement until its caller killed it.
     const primer = await open();
+    await primer.page.waitForLoadState("load");
     await primer.page.close();
     await stopServing(primer.server);
     const readings: LargeRun["node_timeline_complete"]["readings"] = [];
