@@ -287,7 +287,16 @@ export default defineConfig({
       workers: 1,
     },
   ],
-  use: { baseURL: `http://${LOOPBACK}:${session.ui}` },
+  use: {
+    baseURL: `http://${LOOPBACK}:${session.ui}`,
+    // A failing journey keeps its trace — every request with when it left and
+    // when it was answered, the console and the DOM at each step — so a read
+    // that never answered on CI can be read back rather than guessed at.
+    // ci.yml's test-linux uploads `test-results/` when the job fails.
+    // Screenshots are off: the DOM snapshots say what was drawn, at less cost
+    // to every journey that records one.
+    trace: { mode: "retain-on-failure", screenshots: false },
+  },
   /**
    * Every timeout below is a *readiness* budget: how long a process may take to bind
    * its port, not how long it may take to exist. So no command here may build
