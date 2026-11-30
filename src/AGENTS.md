@@ -388,9 +388,9 @@ dispatch.** A plan node dispatches one graph member — `worker`, in
 `graphs/node-scope.yaml` — and the judge runs *inside* onejudge, so nothing
 relays a judge session as a transcript and no producer change here can. What
 each judge turn is read from, settled and live, and the rule tying it to the
-worker turn it ruled on, are `docs/contract.md`'s schema 31 and timeline schema
-19 (plan `a0`); `payload::judge_conversation`, `payload::live_judge_conversation`
-and `payload::judge_span` implement them. The judgment behind that reading:
+worker turn it ruled on, are the contract's (plan `a0`), implemented by
+`payload::judge_conversation`, `payload::live_judge_conversation` and
+`payload::judge_span`. The judgment behind that reading:
 
 - **The report's `role: judge` `SessionLink` rows are the gate once it exists.**
   A report holding none has no judge turn to serve — an empty conversation would

@@ -784,18 +784,6 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
       .toBe(true);
   };
   await settled();
-  // Focus scrolls the segment only as far as the screen's edge, and how far that is
-  // depends on how tall the rows above it have grown. A segment left at the bottom
-  // edge has no room below it, so its reading sits above it, and the scroll below then
-  // makes room and the reading flips beneath it rather than following. Centred, the
-  // reading stays below the segment through the scroll, so what is compared is how far
-  // it followed.
-  await segment.evaluate((element) =>
-    element.scrollIntoView({ block: "center" }),
-  );
-  await settled();
-  const before = await reading.boundingBox();
-  const anchoredAt = await segment.boundingBox();
   // The pointer goes over the scroll area without moving it: onto the row's own
   // header, beside the plot and outside it, which is on screen wherever the segment
   // is. A locator's hover scrolls its target into view first, and the hero above
@@ -809,6 +797,22 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   if (over === null)
     throw new Error("the run-level row's header is not laid out");
   await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2);
+  // Focus scrolls the segment only as far as the screen's edge, and how far that is
+  // depends on how tall the rows above it have grown. A segment left at the bottom
+  // edge has no room below it, so its reading sits above it, and the scroll below then
+  // makes room and the reading flips beneath it rather than following. The reader
+  // first wheels it to the middle of the screen, where the reading stays below it
+  // through the scroll, so what is compared is how far it followed.
+  const placed = await segment.boundingBox();
+  if (placed === null) throw new Error("the segment is not laid out");
+  await page.mouse.wheel(
+    0,
+    Math.round(placed.y + placed.height / 2 - DESKTOP.height / 2),
+  );
+  await settled();
+  await expect(reading).toBeVisible();
+  const before = await reading.boundingBox();
+  const anchoredAt = await segment.boundingBox();
   await page.mouse.wheel(0, 120);
   await expect
     .poll(async () => (await reading.boundingBox())?.y)
