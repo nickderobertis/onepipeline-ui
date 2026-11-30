@@ -1324,3 +1324,67 @@ fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
         ticked.opens
     );
 }
+
+/// A run's whole detail, which serves every member's judge conversation, reads
+/// the run's pointer file for them once however many members' judges are still
+/// at work:
+/// it is where each running judge call is named, and reading it per member made
+/// the detail of a run of thousands of sessions quadratic, past any client's
+/// deadline.
+#[test]
+fn a_run_detail_reads_its_pointer_file_once_for_every_running_judge() {
+    use crate::judge_conversation::{self, Call, Member};
+
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let members: Vec<Member> = (0..20)
+        .map(|n| Member {
+            stream: format!("node-scope-17962000000{n:02}-62{n:02}"),
+            worker_turns: 1,
+            calls: vec![Call::supervisor(
+                1,
+                r#"{"completion":true,"reason":"Done."}"#,
+            )],
+        })
+        .collect();
+    let mut pointer = None;
+    let serving = Traced::start(|root| {
+        let dir = judge_conversation::run_dir(root);
+        let file = dir.join("oneharness-sessions.jsonl");
+        for member in &members {
+            judge_conversation::relay_worker(&dir, member);
+            judge_conversation::write_call(&store, member, &member.calls[0], Some(&file));
+        }
+        pointer = Some(file);
+    });
+    let pointer = pointer.expect("the pointer file was written");
+    let marker = serving.mark("marker-detail-with-judges");
+    let answer = http::get(
+        serving.address,
+        &format!("/api/v2/runs/{}", fixture_run::RUN_ID),
+    );
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let detail = answer.json();
+    let judges: Vec<&serde_json::Value> = detail["conversations"]
+        .as_array()
+        .expect("the detail serves its conversations")
+        .iter()
+        .filter(|document| {
+            document["conversation"]["id"]
+                .as_str()
+                .is_some_and(|id| id.ends_with(".judge"))
+        })
+        .collect();
+    assert_eq!(
+        judges.len(),
+        members.len(),
+        "every running judge is served beside its worker"
+    );
+    // Once for the agent count the detail serves, once for every judge in it.
+    let cost = serving.finish().since(&marker);
+    assert_eq!(
+        cost.under(&pointer).opens,
+        2,
+        "the pointer file was opened per running judge rather than once for all"
+    );
+}

@@ -3427,12 +3427,14 @@ fn conversations_under(
             let mut served = vec![conversation_document(
                 view,
                 transcripts.declared,
+                &transcripts.judges,
                 session,
                 &events,
             )];
             served.extend(judge_conversation_of(
                 view,
                 transcripts.declared,
+                &transcripts.judges,
                 session,
                 &events,
             ));
@@ -3460,6 +3462,102 @@ struct Transcripts<'a> {
     /// the other half of what a session *is*, and read once for the same reason
     /// they are.
     declared: &'a DeclaredMembers,
+    /// What every session's judge conversation is read from, read once.
+    judges: JudgeSources<'a>,
+}
+
+/// What every judge reading of one run is taken from, each read at most once per
+/// reading however many sessions ask, and grouped by session: the run's pointer
+/// file and the members' judge `oneharness-session` records. A run's detail
+/// builds every session's judge conversation, so reading either per session
+/// made the read quadratic in the run's size: a run of thousands of sessions
+/// parsed its pointer file thousands of times and never answered.
+struct JudgeSources<'a> {
+    view: Run<'a>,
+    pointer: OnceCell<Option<onepipeline::verbs::Agents>>,
+    /// The pointer file's onejudge calls, as indices into its sessions, by the
+    /// worker session their labels name.
+    pointed: OnceCell<HashMap<String, Vec<usize>>>,
+    relayed: OnceCell<HashMap<String, Vec<&'a Envelope>>>,
+}
+
+impl<'a> JudgeSources<'a> {
+    fn of(view: Run<'a>) -> Self {
+        Self {
+            view,
+            pointer: OnceCell::new(),
+            pointed: OnceCell::new(),
+            relayed: OnceCell::new(),
+        }
+    }
+
+    /// The run's pointer file, or `None` where it cannot be read.
+    fn pointer(&self) -> Option<&onepipeline::verbs::Agents> {
+        self.pointer
+            .get_or_init(|| onepipeline::verbs::agents(self.view.paths, AgentScope::Run).ok())
+            .as_ref()
+    }
+
+    /// The pointer file's onejudge calls for `session`, in file order. Only a
+    /// call onejudge stamped: without `judge`, `role: judge` may label the
+    /// simulated user rather than the verdict judge.
+    fn pointed(&self, session: &str) -> Vec<&onepipeline::verbs::AgentSession> {
+        let Some(agents) = self.pointer() else {
+            return Vec::new();
+        };
+        let grouped = self.pointed.get_or_init(|| {
+            let mut grouped: HashMap<String, Vec<usize>> = HashMap::new();
+            for (at, pointed) in agents.sessions.iter().enumerate() {
+                let labels = pointed.labels.as_map();
+                if labels.get("judge").is_none() {
+                    continue;
+                }
+                if let Some(session) = labels.get("session") {
+                    grouped.entry(session.clone()).or_default().push(at);
+                }
+            }
+            grouped
+        });
+        grouped
+            .get(session)
+            .map(|at| {
+                at.iter()
+                    .filter_map(|at| agents.sessions.get(*at))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The member's own `oneharness-session` records for its judge side, in
+    /// record order: `{role: judge, turn, history_id}` and the location of each.
+    fn relayed(&self, session: &str) -> &[&'a Envelope] {
+        let view = self.view;
+        self.relayed
+            .get_or_init(|| {
+                let mut grouped: HashMap<String, Vec<&'a Envelope>> = HashMap::new();
+                for event in view.events {
+                    if event.source != Source::Agentgraph
+                        || event.payload.get(graph::ROLE).and_then(Value::as_str)
+                            != Some(JUDGE_PARTY.as_str())
+                        || !event.artifacts.iter().any(|artifact| {
+                            ReferenceKind::of(&artifact.kind) == ReferenceKind::OneharnessSession
+                        })
+                    {
+                        continue;
+                    }
+                    let Some(member) = member_label(event) else {
+                        continue;
+                    };
+                    grouped
+                        .entry(format!("{}.{member}", event.stream))
+                        .or_default()
+                        .push(event);
+                }
+                grouped
+            })
+            .get(session)
+            .map_or(&[], Vec::as_slice)
+    }
 }
 
 /// One session, with everything any reading of its transcript is taken from.
@@ -3559,6 +3657,7 @@ impl<'a> Transcripts<'a> {
             sessions,
             by_session,
             declared,
+            judges: JudgeSources::of(*view),
         }
     }
 
@@ -4680,6 +4779,7 @@ fn turn_key(event: &Envelope) -> Option<(u64, String)> {
 fn conversation_document(
     view: &Run<'_>,
     declared: &DeclaredMembers,
+    judges: &JudgeSources<'_>,
     transcript: &SessionTranscript<'_>,
     events: &[&Envelope],
 ) -> Value {
@@ -4702,7 +4802,7 @@ fn conversation_document(
     let decided = judge_decisions(view, session, reported);
     // The judge turns that ruled on each worker turn, read from the same records
     // the judge conversation itself is (plan `a0`).
-    let mut ruled = judged_by(view, transcript);
+    let mut ruled = judged_by(judges, transcript);
     // Which turn records the reader's filter admitted, named the way one record is
     // named in a merged store. It decides which turns are **listed** and nothing
     // else: every turn below is grouped and read from the session's whole record
@@ -5069,6 +5169,7 @@ fn judge_interval(report: &judge::Report) -> Option<(Moment, Option<Moment>)> {
 fn judge_conversation(
     view: &Run<'_>,
     declared: &DeclaredMembers,
+    judges: &JudgeSources<'_>,
     transcript: &SessionTranscript<'_>,
     events: &[&Envelope],
     stored: &StoredReport<'_>,
@@ -5095,7 +5196,7 @@ fn judge_conversation(
     let first = events.first().copied();
     let node = first.and_then(|event| event.labels.node.clone());
 
-    let plans = JudgePlan::of(view, transcript, stored);
+    let plans = JudgePlan::of(judges, transcript, stored);
     let mut turns: Vec<Value> = plans
         .iter()
         .enumerate()
@@ -5232,22 +5333,6 @@ impl JudgeTurnKind {
 const NO_JUDGE_HISTORY: &str =
     "transcript unavailable: the run names no oneharness history record for this judge turn";
 
-/// The member's own `oneharness-session` records for its judge side, in record
-/// order: `{role: judge, turn, history_id}` and the location of each.
-fn judge_sessions<'a>(view: &Run<'a>, session: &str) -> Vec<&'a Envelope> {
-    view.events
-        .iter()
-        .filter(|event| {
-            spells_session(event, session)
-                && event.payload.get(graph::ROLE).and_then(Value::as_str)
-                    == Some(JUDGE_PARTY.as_str())
-                && event.artifacts.iter().any(|artifact| {
-                    ReferenceKind::of(&artifact.kind) == ReferenceKind::OneharnessSession
-                })
-        })
-        .collect()
-}
-
 /// The producer's turn number an `oneharness-session` record carries.
 fn relayed_turn(event: &Envelope) -> Option<u64> {
     event.payload.get(graph::TURN).and_then(Value::as_u64)
@@ -5304,13 +5389,12 @@ impl<'r> JudgePlan<'r> {
     /// for the same call, so the harness never decides it. A supervisor's turn
     /// number is read off its `oneharness-session` record, else its `turn_index`.
     fn of(
-        view: &Run<'_>,
+        judges: &JudgeSources<'_>,
         transcript: &SessionTranscript<'_>,
         stored: &'r StoredReport<'_>,
     ) -> Vec<Self> {
         let report = &stored.report;
-        let relayed = judge_sessions(view, transcript.session.as_str());
-        let pointer = OnceCell::new();
+        let relayed = judges.relayed(transcript.session.as_str());
         let mut at_turn: HashMap<u32, usize> = HashMap::new();
         let mut by_label: HashMap<Option<String>, usize> = HashMap::new();
         judge_links(report)
@@ -5334,7 +5418,7 @@ impl<'r> JudgePlan<'r> {
                     })
                     .and_then(|id| ArtifactId::try_from(id).ok());
                 let (located, record) = match &history_id {
-                    Some(id) => locate_judge_record(view, report, &link, id, &relayed, &pointer),
+                    Some(id) => locate_judge_record(judges, report, &link, id, relayed),
                     None => (None, None),
                 };
                 let op_kind = report
@@ -5375,12 +5459,11 @@ impl<'r> JudgePlan<'r> {
 /// file holds the record winning, and the first that named a location at all
 /// kept otherwise, so an unreadable record is still said where it was looked for.
 fn locate_judge_record(
-    view: &Run<'_>,
+    judges: &JudgeSources<'_>,
     report: &judge::Report,
     link: &judge::SessionLink,
     id: &ArtifactId,
     relayed: &[&Envelope],
-    pointer: &OnceCell<Option<onepipeline::verbs::Agents>>,
 ) -> (Option<Located>, Option<HistoryRecord>) {
     let attributed_file = report.telemetry.as_ref().and_then(|telemetry| {
         telemetry.attribution.iter().find_map(|row| {
@@ -5402,9 +5485,8 @@ fn locate_judge_record(
             .and_then(|event| relayed_location(event))
     };
     let from_pointer = || {
-        pointer
-            .get_or_init(|| onepipeline::verbs::agents(view.paths, AgentScope::Run).ok())
-            .as_ref()
+        judges
+            .pointer()
             .and_then(|agents| pointed_in(agents, id))
             .map(|(located, _)| located)
     };
@@ -5471,7 +5553,7 @@ fn judge_field(kind: JudgeTurnKind, worker: &str, rules_on: Option<&str>) -> Val
 /// the worker turn each rules on, in the conversation's order — or `None` where
 /// the run serves no judge conversation for it. What `judged_by` is read from.
 fn judge_rulings(
-    view: &Run<'_>,
+    judges: &JudgeSources<'_>,
     transcript: &SessionTranscript<'_>,
 ) -> Option<Vec<(JudgeTurnKind, Option<String>)>> {
     match transcript.stored.as_ref() {
@@ -5480,7 +5562,7 @@ fn judge_rulings(
                 return None;
             }
             let mut rulings: Vec<(JudgeTurnKind, Option<String>)> =
-                JudgePlan::of(view, transcript, stored)
+                JudgePlan::of(judges, transcript, stored)
                     .into_iter()
                     .map(|plan| (plan.kind, plan.rules_on))
                     .collect();
@@ -5488,7 +5570,7 @@ fn judge_rulings(
             Some(rulings)
         }
         None => {
-            let live = LiveJudge::of(view, transcript);
+            let live = LiveJudge::of(judges, transcript);
             (!live.is_empty()).then(|| {
                 live.into_iter()
                     .map(|turn| (turn.kind, turn.rules_on))
@@ -5500,10 +5582,13 @@ fn judge_rulings(
 
 /// Each worker turn's `judged_by`: every judge turn whose `rules_on` names it,
 /// in the judge conversation's order, keyed by the worker turn's id.
-fn judged_by(view: &Run<'_>, transcript: &SessionTranscript<'_>) -> HashMap<String, Vec<Value>> {
+fn judged_by(
+    judges: &JudgeSources<'_>,
+    transcript: &SessionTranscript<'_>,
+) -> HashMap<String, Vec<Value>> {
     let mut judged: HashMap<String, Vec<Value>> = HashMap::new();
     let conversation = judge_session(transcript.session.as_str());
-    for (place, (kind, rules_on)) in judge_rulings(view, transcript)
+    for (place, (kind, rules_on)) in judge_rulings(judges, transcript)
         .unwrap_or_default()
         .into_iter()
         .enumerate()
@@ -5741,13 +5826,15 @@ impl LiveJudge {
     /// conversations). A run whose pointer file names none for the session is
     /// read off its `oneharness-session` records instead, each a supervisor's
     /// unless its closing record names the verdict call.
-    fn of(view: &Run<'_>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
-        let pointed = Self::pointed(view, transcript);
+    fn of(judges: &JudgeSources<'_>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
+        let pointed = Self::pointed(judges, transcript);
         if !pointed.is_empty() {
             return pointed;
         }
-        judge_sessions(view, transcript.session.as_str())
-            .into_iter()
+        judges
+            .relayed(transcript.session.as_str())
+            .iter()
+            .copied()
             .map(|event| {
                 let history = relayed_history(event)
                     .and_then(|id| ArtifactId::try_from(id).ok())
@@ -5772,22 +5859,12 @@ impl LiveJudge {
 
     /// The judge calls the run's pointer file names for this session, in the
     /// order they began.
-    fn pointed(view: &Run<'_>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
-        let Ok(agents) = onepipeline::verbs::agents(view.paths, AgentScope::Run) else {
-            return Vec::new();
-        };
-        let session = transcript.session.as_str();
-        let mut calls: Vec<Self> = agents
-            .sessions
-            .iter()
+    fn pointed(judges: &JudgeSources<'_>, transcript: &SessionTranscript<'_>) -> Vec<Self> {
+        let mut calls: Vec<Self> = judges
+            .pointed(transcript.session.as_str())
+            .into_iter()
             .filter_map(|pointed| {
                 let labels = pointed.labels.as_map();
-                // Only a call onejudge stamped: without `judge`, `role: judge`
-                // may label the simulated user rather than the verdict judge.
-                labels.get("judge")?;
-                if labels.get("session").map(String::as_str) != Some(session) {
-                    return None;
-                }
                 let kind = JudgeTurnKind::of_word(labels.get(graph::ROLE)?)?;
                 let number = labels
                     .get(graph::TURN)
@@ -5826,10 +5903,11 @@ impl LiveJudge {
 fn live_judge_conversation(
     view: &Run<'_>,
     declared: &DeclaredMembers,
+    judges: &JudgeSources<'_>,
     transcript: &SessionTranscript<'_>,
     events: &[&Envelope],
 ) -> Option<Value> {
-    let live = LiveJudge::of(view, transcript);
+    let live = LiveJudge::of(judges, transcript);
     let last_kind = live.last()?.kind;
     let first_at = live.first()?.at.clone();
     let session = transcript.session.as_str();
@@ -5916,12 +5994,13 @@ fn live_judge_conversation(
 fn judge_conversation_of(
     view: &Run<'_>,
     declared: &DeclaredMembers,
+    judges: &JudgeSources<'_>,
     transcript: &SessionTranscript<'_>,
     events: &[&Envelope],
 ) -> Option<Value> {
     match transcript.stored.as_ref() {
-        Some(stored) => judge_conversation(view, declared, transcript, events, stored),
-        None => live_judge_conversation(view, declared, transcript, events),
+        Some(stored) => judge_conversation(view, declared, judges, transcript, events, stored),
+        None => live_judge_conversation(view, declared, judges, transcript, events),
     }
 }
 
@@ -5942,6 +6021,7 @@ pub(crate) fn conversation_over(
         return Some(conversation_document(
             view,
             declared,
+            &transcripts.judges,
             session,
             &session.records,
         ));
@@ -5951,7 +6031,13 @@ pub(crate) fn conversation_over(
         .strip_suffix(JUDGE_PARTY.as_str())
         .and_then(|head| head.strip_suffix('.'))?;
     let session = transcripts.session(worker)?;
-    judge_conversation_of(view, declared, session, &session.records)
+    judge_conversation_of(
+        view,
+        declared,
+        &transcripts.judges,
+        session,
+        &session.records,
+    )
 }
 
 /// `conversation`, over everything `view` read: the whole merged store.

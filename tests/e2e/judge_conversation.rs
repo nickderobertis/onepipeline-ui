@@ -272,7 +272,7 @@ pub fn write_call(store: &Path, member: &Member, call: &Call, pointer: Option<&P
 }
 
 /// The worker's relayed turn records: each turn opened, answered and closed.
-fn relay_worker(dir: &Path, member: &Member) {
+pub fn relay_worker(dir: &Path, member: &Member) {
     append(
         dir,
         &member.stream,
