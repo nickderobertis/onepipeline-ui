@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  type RunTimeline,
   runTimelineSchema,
   type TimelineEvent,
   type TimelineSpan,
@@ -103,11 +104,26 @@ interface Wanted {
   readonly index?: number;
 }
 
-async function nodeTimeline(page: Page, node: string) {
+/**
+ * Each node's served timeline, read once for the corpus the server is serving.
+ *
+ * Every journey looks its record up in the same reading, and `panels`' is over a
+ * megabyte: read and checked again per journey, it was a second or more of the
+ * server's and this runner's time each, on a runner the other browser lanes share.
+ * Only `relay`, and the rebuild that undoes it, change what is served, so each
+ * drops what is held.
+ */
+const timelines = new Map<string, RunTimeline>();
+
+async function nodeTimeline(page: Page, node: string): Promise<RunTimeline> {
+  const held = timelines.get(node);
+  if (held !== undefined) return held;
   const answer = await page.request.get(
     `${up().origin}/api/v2/runs/${facts.run}/timeline?scope=node&node=${node}`,
   );
-  return runTimelineSchema.parse(await answer.json());
+  const timeline = runTimelineSchema.parse(await answer.json());
+  timelines.set(node, timeline);
+  return timeline;
 }
 
 /** The one record a reader opens, as the real server served it. */
@@ -164,9 +180,6 @@ async function openNode(page: Page, node: string): Promise<void> {
 
 /** Click a row of the event list, the way a reader opens it. */
 async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
-  // Once the node's whole read is held: a row a later page brings is otherwise
-  // taken for a record the list draws no row of.
-  await nodeTimelineHeld(page);
   // llmlint: ignore-block[e2e_uses_accessible_selectors] a turn's start and close, and every activity of it, are read under the same few words, so the one record a journey opens is told apart only by the ids the list puts on its row — the record's own id and journal place, which are what the served timeline names it by.
   const row = list(page).locator(
     seq === undefined
@@ -174,6 +187,11 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
       : `article[data-row-id="${id}"][data-journal-seq="${seq}"]`,
   );
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  // A row not drawn yet is waited for until the node's whole read is held, so a
+  // row a later page brings is not taken for a record the list draws no row of.
+  // A row already drawn is not: waiting out every page and judge read for it
+  // was the longest wait of a journey that opens it.
+  if ((await row.count()) === 0) await nodeTimelineHeld(page);
   if ((await row.count()) === 0) await openRepeatedLoops(page);
   if ((await row.count()) === 0) {
     // A turn's own start and end are its group's span in the event list, never
@@ -348,6 +366,7 @@ function relay(name: string): void {
     JSON.parse(readFileSync(join(up().workspace, facts.pending), "utf8")),
   )[name];
   if (pending === undefined) throw new Error(`nothing held back as ${name}`);
+  timelines.clear();
   appendLines(
     join(up().workspace, "runs", facts.run, "events.jsonl"),
     pending.lines,
@@ -404,6 +423,7 @@ async function arrivesInPlace(
   // fresh, which only a restart writes.
   await up().stopServing();
   await up().serveRebuilt();
+  timelines.clear();
 }
 
 for (const size of [
