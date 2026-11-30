@@ -64,6 +64,7 @@ function optionalText(
   return typeof value === "string" ? value : null;
 }
 
+// llmlint: ignore-block[changed_behavior_has_e2e] a field of a foreign type makes the text no ruling, which reads exactly as any other unrecognised text: shown as recorded. That path is driven end to end by the claude-code judge's Markdown in the judge-events journeys; the foreign types themselves are pure shape checks, each driven through `readRuling` by ruling.test.ts "shows malformed or foreign JSON as recorded", where a corpus record per type would add nothing a reader sees.
 function asCompletion(value: unknown): CompletionRuling | undefined {
   if (!isRecord(value) || typeof value.completion !== "boolean")
     return undefined;
@@ -79,6 +80,7 @@ function asVerdict(value: unknown): VerdictRuling | undefined {
   if (reason === null) return undefined;
   return { value: value.value, reason };
 }
+// llmlint: ignore-end[changed_behavior_has_e2e]
 
 /** A JSON object a judge may have wrapped in a Markdown code fence. */
 const FENCED = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/;

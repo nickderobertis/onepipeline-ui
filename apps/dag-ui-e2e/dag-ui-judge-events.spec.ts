@@ -691,7 +691,7 @@ test("a worker's repeated loop is one block of its turn, opened to every pass, a
   const block = blocks.first();
   await expect(block).toHaveAttribute("data-cycle-count", "3");
   await expect(block.getByText("×3", { exact: true })).toBeVisible();
-  // Closed, it shows one pass: the check and the reasoning after it.
+  // Closed, it shows one pass, its last: the check and the reasoning after it.
   const shown = rows(block);
   await expect(shown).toHaveCount(2);
   await expect(shown.nth(0)).toContainText("just check");

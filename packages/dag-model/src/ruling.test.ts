@@ -103,5 +103,12 @@ describe("readRuling", () => {
       sentence: foreign,
       word: "criteria met",
     });
+    // A field of a foreign type makes it no ruling, whichever field it is.
+    for (const text of [
+      '{"completion":true,"reason":5}',
+      '{"completion":false,"message":["more"]}',
+      '{"value":false,"reason":null}',
+    ])
+      expect(readRuling(text)).toEqual({ sentence: text, word: null });
   });
 });

@@ -344,6 +344,7 @@ export function conversationItemRow(
   id: string,
   at = new Date(0).toISOString(),
 ): TimelineRow | undefined {
+  // llmlint: ignore-block[changed_behavior_has_e2e] each refusal below is a pure check of an address's text with one outcome, no row; a journey opening every malformed address would load the app once per shape to watch nothing open. `dispatch-list.test.ts` "refuses an address that names no item" drives each shape through this export, and the judge-events journeys open well-formed addresses end to end.
   if (!id.startsWith(ITEM_MARK)) return undefined;
   const [, turn, part, index, toolCallId, ...rest] = id.split(ITEM_MARK);
   if (turn === undefined || part === undefined || rest.length > 0)
@@ -380,6 +381,7 @@ export function conversationItemRow(
     if (index === undefined || !/^\d+$/u.test(index)) return undefined;
     const position = Number(index);
     if (!Number.isSafeInteger(position)) return undefined;
+    // llmlint: ignore-end[changed_behavior_has_e2e]
     event = {
       ...base,
       fields: { kind: part },
