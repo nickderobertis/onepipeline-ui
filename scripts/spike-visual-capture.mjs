@@ -6,14 +6,15 @@
 //
 // Every run captures the sidebar's two afters: sidebar-after-opens.png (the sidebar
 // as it opens) and sidebar-after-chosen.png (the page after choosing the first
-// session's project holding the long-titled main run); `--sidebar` captures only those.
+// session's project holding the long-titled main run), composed side by side into the
+// report's sidebar-after-projects.png; `--sidebar` captures only those.
 //
 // "Before" is the released onepipeline-api 0.92.0 (this branch's base, v0.92.0),
 // whose embedded bundle is the unchanged base's view; "after" is a `vite preview`
 // of this branch's mock bundle proxied to the same server. Both read the
 // readability fixture corpus, whose 128-character run is the long-titled run.
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -85,6 +86,13 @@ try {
     await page.evaluate(() => document.activeElement?.blur());
     await page.mouse.move(1300, 850);
     await shot("sidebar-after-chosen");
+    // The report's one "after": the sidebar as it opens beside the page after choosing.
+    const img = (name) => `data:image/png;base64,${readFileSync(join(out, `${name}.png`)).toString("base64")}`;
+    const pane = (label, name) => `<figure style="margin:0"><figcaption style="color:#e6edf3;font:600 16px sans-serif;margin:0 0 8px">${label}</figcaption><img src="${img(name)}" style="display:block;border:1px solid #30363d"></figure>`;
+    await page.setViewportSize({ width: 1900, height: 1000 });
+    await page.setContent(`<body style="margin:0;background:#0d1117"><div id="pair" style="display:inline-flex;gap:24px;padding:16px">${pane("1. As it opens", "sidebar-after-opens")}${pane("2. After choosing observatory:launching-sessions: expanded, its newest run selected and open", "sidebar-after-chosen")}</div></body>`);
+    await shot("sidebar-after-projects", page.locator("#pair"));
+    await page.setViewportSize({ width: 1440, height: 900 });
   }
   if (!process.argv.includes("--sidebar")) for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
     await open(`${origin}/?run=${LONG}`);
