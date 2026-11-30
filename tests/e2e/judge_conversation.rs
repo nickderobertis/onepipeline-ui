@@ -1009,3 +1009,50 @@ fn a_judge_whose_reported_file_holds_no_record_is_served_from_the_engines_record
     assert_read_from(&served[0], &member.calls[0]);
     assert_read_from(&served[1], &member.calls[1]);
 }
+
+/// A member still at work whose run's pointer file names none of its judge calls
+/// is served its judge conversation from its own `oneharness-session` records:
+/// each relayed call one turn, read from its history record and tied to the
+/// worker turn it ruled on, and each worker turn naming the ruling on it.
+#[test]
+fn a_running_judge_named_only_on_its_members_records_is_served_from_its_history() {
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let member = Member {
+        stream: "node-scope-1795000000012-5012".to_owned(),
+        worker_turns: 2,
+        calls: vec![Call::supervisor(1, NOT_DONE), Call::supervisor(2, DONE)],
+    };
+    let serving = Serving::start(|root| {
+        let dir = run_dir(root);
+        relay_worker(&dir, &member);
+        for call in &member.calls {
+            let written = write_call(&store, &member, call, None);
+            relay_judge_session(&dir, &member, call, &written);
+        }
+    });
+    let workers = worker_turn_ids(&serving, &member);
+    let served = turns(&conversation(serving.address, &member.judge_conversation()));
+    assert_eq!(served.len(), 2, "one turn per relayed call: {served:?}");
+    for (at, turn) in served.iter().enumerate() {
+        assert_read_from(turn, &member.calls[at]);
+        assert_eq!(turn["judge"]["kind"], json!("supervisor"), "{turn}");
+        assert_eq!(
+            turn["judge"]["rules_on"]["turn"],
+            json!(workers[at]),
+            "{turn}"
+        );
+    }
+    let worker = turns(&conversation(serving.address, &member.session()));
+    for (at, turn) in worker.iter().enumerate() {
+        assert_eq!(
+            turn["judged_by"],
+            json!([{
+                "conversation": member.judge_conversation(),
+                "turn": format!("{}.{at}", member.judge_conversation()),
+                "kind": "supervisor",
+            }]),
+            "{turn}"
+        );
+    }
+}
