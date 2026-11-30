@@ -677,6 +677,21 @@ test("a group's rows hang from a tree line, eight at a time", async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   const list = await openList(page);
   const session = card(list, 3).getByRole("region", { name: "Worker turn 2" });
+  // Folded, the turn's rows are in the list but draw none of their parts: a
+  // long node's unseen rows must not weigh on every reading of its page.
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a folded row is out of the accessibility tree, and the criterion is the elements it draws, which no role or name reaches.
+  const folded = await session
+    .locator("article.transcript-item")
+    .evaluateAll((all) => ({
+      rows: all.length,
+      parts: all.reduce(
+        (sum, row) => sum + row.querySelectorAll("*").length,
+        0,
+      ),
+    }));
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  expect(folded.rows).toBeGreaterThan(8);
+  expect(folded.parts).toBe(0);
   await head(session).click();
   const held = rows(session);
   await expect(held).toHaveCount(8);

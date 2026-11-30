@@ -202,9 +202,11 @@ function TurnGroupView({
           </button>
         )}
       </div>
-      {/* Every row is drawn, and only the shown ones are visible: a folded
-          group's rows and those past the first few stay in the list, hidden, so
-          the list still holds every record and opening a group draws nothing new. */}
+      {/* Every row is in the list, and only the shown ones are drawn whole: a
+          folded group's rows and those past the first few stay as bare hidden
+          rows, named and worded, so the list still holds every record without a
+          long node's thousands of unseen labels, glyphs and times weighing on
+          its page. */}
       <div className="turn-group-rows" hidden={!open}>
         {group.entries.map((entry, at) => {
           const shown = open && (widened || at < GROUP_ROW_LIMIT);
@@ -287,6 +289,24 @@ const GroupRow = memo(function GroupRow({
     [register, id, hidden],
   );
   const failed = row.status === "failed";
+  const journalSeq =
+    row.row.rowKind === "event" ? row.row.event.seq : undefined;
+  if (hidden)
+    return (
+      <article
+        aria-label={row.title}
+        className="transcript-item group-row"
+        data-dispatch-group={dispatch}
+        data-journal-seq={journalSeq}
+        data-kind={row.label}
+        data-row-id={row.id}
+        data-status={row.status}
+        hidden
+        ref={registered}
+      >
+        {row.title}
+      </article>
+    );
   return (
     <article
       aria-current={selected ? "true" : undefined}
@@ -294,13 +314,10 @@ const GroupRow = memo(function GroupRow({
       className="transcript-item group-row"
       data-dispatch-group={dispatch}
       data-kind={row.label}
-      data-journal-seq={
-        row.row.rowKind === "event" ? row.row.event.seq : undefined
-      }
+      data-journal-seq={journalSeq}
       data-row-id={row.id}
       data-selected={selected}
       data-status={row.status}
-      hidden={hidden}
       ref={registered}
     >
       <button
