@@ -1030,3 +1030,17 @@ projected word reach it only as data it passes through, so it serves nothing new
 is announced as a break: it carries this crate from onepipeline 0.120 to 0.121, whose
 re-exported engine types change. Its oneagentgraph, onejudge and oneharness-core
 requirements are the ones 0.120.0 resolved.
+
+0.122.0 is the engine whose plan tasks carry acceptance criteria that each name their
+verifier: one list may mix criteria the judge rules on with criteria held to a named check
+of the merge path, amendments included, and the judge is handed instructions for each kind
+(onepipeline#1915). It validates a criterion's structure and the merge-path names it cites
+when a plan is written or edited, rejects an empty criterion, and links onetaskgraph 0.17.4,
+whose list template variables may hold entries of any type their schema refines. This crate
+moves to it, with onevcs 0.69.2 and the onetaskgraph family at 0.17.4, so that a host holding
+its engine pin equal to the one this read API links can write plans whose criteria name
+their verifier. The read API composes no task and validates no plan: a criterion reaches it
+only as task prose and as the text a judge's report records against it, which it passes
+through, so it serves nothing new. The move is announced as a break: it carries this crate
+from onepipeline 0.121 to 0.122, whose re-exported engine types change. Its oneagentgraph,
+onejudge, oneharness-core and onemessagebus requirements are the ones 0.121.0 resolved.
