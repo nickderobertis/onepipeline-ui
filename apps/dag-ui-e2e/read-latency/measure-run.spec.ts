@@ -3,7 +3,7 @@
  * command line, as an operator runs it: the release server over that root, a real
  * browser on each view, and the figures handed back on stdout or in a file.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -128,11 +128,53 @@ function realRoot(): Root {
   };
 }
 
-const measureRun = (args: readonly string[]) =>
-  spawnSync(process.execPath, [MEASURE_RUN, ...args], {
-    encoding: "utf8",
-    timeout: 900_000,
+/** How long one measurement may take before it and everything it started stop. */
+const MEASURE_DEADLINE_MS = 900_000;
+
+/**
+ * Run `measure-run.mjs` in a process group of its own and answer how it exited
+ * and what it wrote. Past the deadline the whole group is asked to stop, then
+ * killed: the nested runner, the servers its pages read and their browser, all
+ * of which outlive a signal to the script alone and would hold the runner's CPU
+ * through every test after this one.
+ */
+function measureRun(
+  args: readonly string[],
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const child = spawn(process.execPath, [MEASURE_RUN, ...args], {
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  const group = (signal: NodeJS.Signals) => {
+    try {
+      if (child.pid !== undefined) process.kill(-child.pid, signal);
+    } catch {
+      // The group has already gone.
+    }
+  };
+  const stopping = setTimeout(() => {
+    stderr += `\nmeasure-run: past ${MEASURE_DEADLINE_MS / 1000} s; stopping its process group\n`;
+    group("SIGTERM");
+    setTimeout(() => group("SIGKILL"), 10_000).unref();
+  }, MEASURE_DEADLINE_MS);
+  return new Promise((done, failed) => {
+    child.once("error", failed);
+    child.once("close", (status) => {
+      clearTimeout(stopping);
+      // Anything the script left behind goes with it.
+      group("SIGKILL");
+      done({ status, stdout, stderr });
+    });
+  });
+}
 
 let host: Root;
 test.beforeAll(() => {
@@ -140,9 +182,9 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(host.dir, { recursive: true, force: true }));
 
-test("measure-run-load-on-host measures the node it is named into the file it is named", () => {
+test("measure-run-load-on-host measures the node it is named into the file it is named", async () => {
   const output = join(host.dir, "measured.json");
-  const run = measureRun([
+  const run = await measureRun([
     "--runs-root",
     host.root,
     "--run",
@@ -162,8 +204,8 @@ test("measure-run-load-on-host measures the node it is named into the file it is
   expect(measured.node).toBe(host.named);
 });
 
-test("measure-run-load-on-host measures the busiest node by default and writes its figures alone on stdout", () => {
-  const run = measureRun(["--runs-root", host.root, "--run", host.run]);
+test("measure-run-load-on-host measures the busiest node by default and writes its figures alone on stdout", async () => {
+  const run = await measureRun(["--runs-root", host.root, "--run", host.run]);
   expect(run.status, run.stderr).toBe(0);
   // stdout is the measurement and nothing else: the runner's own report goes to stderr.
   const measured = hostMeasurementSchema.parse(JSON.parse(run.stdout));
