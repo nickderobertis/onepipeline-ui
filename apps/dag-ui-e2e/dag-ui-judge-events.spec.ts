@@ -227,7 +227,6 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
   });
   const list = await openList(page);
 
-  // Newest first.
   await expect(cards(list)).toHaveCount(3);
   expect(
     await cards(list).evaluateAll((all) =>

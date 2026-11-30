@@ -41,8 +41,6 @@ export interface GroupState {
  * One dispatch, read as its turns: headed `Dispatch N` with when it began and how
  * many worker turns it took, and each turn a group that folds.
  */
-export { GROUP_ROW_LIMIT };
-
 export function DispatchCardView({
   card,
   groups,
