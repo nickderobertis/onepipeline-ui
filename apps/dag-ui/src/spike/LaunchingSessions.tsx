@@ -32,8 +32,7 @@ const SIDEBAR = fixture.sidebar as unknown as {
 /** The whole sidebar is mocked, so today's grouping is drawn by nothing else. */
 export const withoutSessionRuns = (rows?: readonly SidebarRow[]) => rows;
 
-const clock = (at: string) => `${at.slice(5, 10)} ${at.slice(11, 16)}`;
-const INDENT = 12;
+const INDENT = 8;
 
 function Toggle({
   open,
@@ -59,11 +58,11 @@ function Toggle({
 
 const line =
   "flex h-[24px] min-w-0 flex-1 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-1.5 text-left text-[12px] hover:bg-accent";
+const gap = <span className="inline-block w-4 shrink-0" />;
 
 function RunTree({
   run,
   depth,
-  prefix,
   rows,
   selectedRunId,
   onSelect,
@@ -72,7 +71,6 @@ function RunTree({
 }: {
   run: MockRun;
   depth: number;
-  prefix?: string;
   rows?: readonly SidebarRow[];
   selectedRunId?: string;
   onSelect: (id: string) => void;
@@ -81,7 +79,7 @@ function RunTree({
 }) {
   const key = `${run.id}:${run.name}`;
   const open = !closed.has(key);
-  const selected = selectedRunId === run.id && depth >= 0;
+  const selected = selectedRunId === run.id;
   const state = rows?.find((row) => row.id === run.id)?.state ?? run.state;
   return (
     <li>
@@ -89,13 +87,14 @@ function RunTree({
         {run.children.length > 0 ? (
           <Toggle flip={() => flip(key)} label={run.name} open={open} />
         ) : (
-          <span className="inline-block w-4 shrink-0" />
+          gap
         )}
         <button
           aria-current={selected ? "page" : undefined}
           className={cn(line, selected && "bg-accent font-medium")}
           onClick={() => onSelect(run.id)}
-          title={prefix ? `${prefix} / ${run.name}` : run.name}
+          style={{ fontSize: 12.5 }}
+          title={run.name}
           type="button"
         >
           <span
@@ -103,20 +102,9 @@ function RunTree({
             className={cn("run-dot shrink-0", stateDotClass(state))}
             role="img"
           />
-          {prefix && (
-            <span className="max-w-[38%] shrink-0 overflow-hidden text-ellipsis text-muted-foreground">
-              {prefix}
-            </span>
-          )}
           <span className="min-w-0 flex-1 overflow-hidden text-ellipsis">
             {run.name}
           </span>
-          {run.children.length > 0 && (
-            <span className="shrink-0 text-[10.5px] text-muted-foreground">
-              {run.children.length}
-              <span className="sr-only"> child runs</span>
-            </span>
-          )}
         </button>
       </div>
       {open && run.children.length > 0 && (
@@ -146,6 +134,34 @@ const everyParent = (runs: MockRun[]): string[] =>
       : [],
   );
 
+/** A one-line project row: its name and its count of root runs. */
+function ProjectRow({
+  project,
+  count,
+  depth,
+  toggle,
+}: {
+  project: string;
+  count: number;
+  depth: number;
+  toggle?: { open: boolean; flip: () => void };
+}) {
+  return (
+    <div className="flex items-center" style={{ paddingLeft: depth * INDENT }}>
+      {toggle ? <Toggle {...toggle} label={project} /> : gap}
+      <div className={cn(line, "font-medium text-muted-foreground")} title={project}>
+        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis">
+          {project}
+        </span>
+        <span className="shrink-0 text-[10.5px] font-medium">
+          {count}
+          <span className="sr-only"> root runs</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function LaunchingSessionNav({
   current,
   onOpen,
@@ -159,12 +175,10 @@ export function LaunchingSessionNav({
   selectedRunId?: string;
   onSelect: (id: string) => void;
 }) {
-  // Everything with children starts collapsed: sessions, project groups, and runs with children.
+  // Sessions and project groups start expanded; every run with children starts collapsed.
   const [closed, setClosed] = useState<ReadonlySet<string>>(
     () =>
       new Set([
-        ...SIDEBAR.sessions.map((s) => `session:${s.key}`),
-        ...SIDEBAR.unrecorded.map((g) => `project:${g.project}`),
         ...SIDEBAR.sessions.flatMap((s) => everyParent(s.roots)),
         ...SIDEBAR.unrecorded.flatMap((g) => everyParent(g.runs)),
       ]),
@@ -176,12 +190,17 @@ export function LaunchingSessionNav({
       return next;
     });
   const tree = { closed, flip, onSelect, rows, selectedRunId };
+  const sessions = [...SIDEBAR.sessions].sort((a, b) =>
+    b.newest.localeCompare(a.newest),
+  );
+  const shared = (launcher: string) =>
+    SIDEBAR.sessions.filter((s) => s.launcher === launcher).length > 1;
   return (
     <ul aria-label="Runs" className="run-list">
-      {SIDEBAR.sessions.map((session) => {
+      {sessions.map((session) => {
         const open = !closed.has(`session:${session.key}`);
-        const spans =
-          new Set(session.roots.map((r) => r.project)).size > 1;
+        const projects = [...new Set(session.roots.map((r) => r.project))];
+        const here = current && session.key === SESSION.key;
         return (
           <li key={session.key}>
             <div className="flex items-center">
@@ -191,43 +210,41 @@ export function LaunchingSessionNav({
                 open={open}
               />
               <button
-                aria-current={
-                  current && session.key === SESSION.key ? "page" : undefined
-                }
-                className={cn(
-                  line,
-                  "font-semibold",
-                  current && session.key === SESSION.key && "bg-accent",
-                )}
+                aria-current={here ? "page" : undefined}
+                className={cn(line, "font-semibold", here && "bg-accent")}
                 onClick={onOpen}
+                style={{ fontSize: 13 }}
+                title={`${session.launcher} session ${session.key}`}
                 type="button"
               >
                 <span className="shrink-0">{session.launcher}</span>
-                <code className="min-w-0 flex-1 overflow-hidden text-ellipsis font-mono text-[11px] font-normal text-muted-foreground">
-                  {session.key}
-                </code>
-                <time
-                  className="shrink-0 text-[10.5px] font-medium text-muted-foreground"
-                  dateTime={session.newest}
-                >
-                  {clock(session.newest)}
-                </time>
+                {shared(session.launcher) && (
+                  <code className="font-mono text-[11px] font-normal text-muted-foreground">
+                    {session.key.slice(0, 4)}
+                  </code>
+                )}
               </button>
             </div>
             {open && (
               <ul
-                aria-label={`Runs of session ${session.key}`}
+                aria-label={`Projects of session ${session.key}`}
                 className="run-list"
               >
-                {session.roots.map((run) => (
-                  <RunTree
-                    {...tree}
-                    depth={1}
-                    key={run.id}
-                    prefix={spans ? run.project : undefined}
-                    run={run}
-                  />
-                ))}
+                {projects.map((project) => {
+                  const roots = session.roots.filter(
+                    (r) => r.project === project,
+                  );
+                  return (
+                    <li key={project}>
+                      <ProjectRow count={roots.length} depth={1} project={project} />
+                      <ul aria-label={`Runs of ${project}`} className="run-list">
+                        {roots.map((run) => (
+                          <RunTree {...tree} depth={2} key={run.id} run={run} />
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </li>
@@ -237,21 +254,12 @@ export function LaunchingSessionNav({
         const open = !closed.has(`project:${group.project}`);
         return (
           <li key={group.project}>
-            <div className="flex items-center">
-              <Toggle
-                flip={() => flip(`project:${group.project}`)}
-                label={group.project}
-                open={open}
-              />
-              <button className={cn(line, "font-semibold")} type="button">
-                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis">
-                  {group.project}
-                </span>
-                <span className="shrink-0 text-[10.5px] font-medium text-muted-foreground">
-                  {group.runs.length}
-                </span>
-              </button>
-            </div>
+            <ProjectRow
+              count={group.runs.length}
+              depth={0}
+              project={group.project}
+              toggle={{ open, flip: () => flip(`project:${group.project}`) }}
+            />
             {open && (
               <ul aria-label={`Runs of ${group.project}`} className="run-list">
                 {group.runs.map((run) => (

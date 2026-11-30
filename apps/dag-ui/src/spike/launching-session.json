@@ -61,7 +61,7 @@
         "reasoning": null,
         "unknown": {},
         "usage": {},
-        "user": "Answered AskUserQuestion: \"Should a task reviewer read only its sibling tasks, or the whole plan?\"\n\nSibling tasks only — the whole plan is too much context for one review.",
+        "user": "Answered AskUserQuestion: \"Should a task reviewer read only its sibling tasks, or the whole plan?\"\n\nSibling tasks only \u2014 the whole plan is too much context for one review.",
         "assistant": "Launched the planning run for authoring:user-words-in-briefs.",
         "tools": [
           {
@@ -183,6 +183,20 @@
             "name": "release-notes-follow-ups-1",
             "project": "authoring:release-notes",
             "state": "No progress",
+            "children": []
+          }
+        ]
+      },
+      {
+        "launcher": "codex",
+        "key": "3b9f0c27",
+        "newest": "2026-11-29T10:12:44Z",
+        "roots": [
+          {
+            "id": "readable-one-line-title-28ch",
+            "name": "changelog-sections-planning-1",
+            "project": "authoring:changelog-sections",
+            "state": "Running",
             "children": []
           }
         ]

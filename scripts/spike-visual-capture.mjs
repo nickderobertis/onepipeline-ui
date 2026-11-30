@@ -70,7 +70,6 @@ try {
     await page.getByRole("heading", { name: LONG }).first().waitFor();
     await shot("sidebar-after-collapsed");
     const nav = page.getByRole("list", { name: "Runs", exact: true });
-    await nav.getByRole("button", { name: "Expand session 1c9014b6" }).click();
     await nav.getByRole("button", { name: `Expand ${LONG}` }).click();
     await nav.getByRole("button", { name: "Expand user-words-in-briefs-planning-10" }).click();
     await nav.getByRole("button", { name: "Expand user-words-in-briefs-spikes-5", exact: true }).click();
@@ -79,8 +78,8 @@ try {
     await shot("sidebar-after-expanded");
     // The report's one "after": both sidebars cropped and side by side.
     const crop = (name) => `data:image/png;base64,${readFileSync(join(out, `${name}.png`)).toString("base64")}`;
-    const pane = (label, name) => `<figure style="margin:0"><figcaption style="color:#e6edf3;font:600 15px sans-serif;margin:0 0 8px">${label}</figcaption><div style="width:280px;height:540px;overflow:hidden;border:1px solid #30363d"><img src="${crop(name)}" style="display:block"></div></figure>`;
-    await page.setContent(`<body style="margin:0;background:#0d1117"><div id="pair" style="display:inline-flex;gap:24px;padding:16px">${pane("Everything collapsed", "sidebar-after-collapsed")}${pane("First session's runs and the spikes run expanded", "sidebar-after-expanded")}</div></body>`);
+    const pane = (label, name) => `<figure style="margin:0"><figcaption style="color:#e6edf3;font:600 15px sans-serif;margin:0 0 8px">${label}</figcaption><div style="width:280px;height:600px;overflow:hidden;border:1px solid #30363d"><img src="${crop(name)}" style="display:block"></div></figure>`;
+    await page.setContent(`<body style="margin:0;background:#0d1117"><div id="pair" style="display:inline-flex;gap:24px;padding:16px">${pane("As it opens: sessions expanded, runs collapsed", "sidebar-after-collapsed")}${pane("First session's main and planning runs and the spikes child expanded", "sidebar-after-expanded")}</div></body>`);
     await shot("sidebar-after-compact", page.locator("#pair"));
   }
   if (!process.argv.includes("--sidebar")) for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
