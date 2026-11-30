@@ -344,8 +344,8 @@ async function expectPlaced(
   return last.top;
 }
 
-/** Open one record of `node`'s event list, and hold where it lands. */
-async function opensAt(
+/** Open one record of `node`'s event list on screen, and hold where it lands. */
+async function openAt(
   page: Page,
   node: string,
   wanted: Wanted,
@@ -353,9 +353,23 @@ async function opensAt(
   options: { oversized?: boolean } = {},
 ): Promise<void> {
   const event = await served(page, node, wanted);
-  await openNode(page, node);
   await clickRow(page, event.record_id ?? event.id, event.seq);
   await expectPlaced(page, await settledFrames(page), expected(event), options);
+}
+
+/** Load `node`'s event list, then open one record of it and hold where it lands. */
+async function opensAt(
+  page: Page,
+  node: string,
+  wanted: Wanted,
+  expected: (event: TimelineEvent) => Expected,
+  options: { oversized?: boolean } = {},
+): Promise<void> {
+  // The record is looked up before the page loads, as a reader's list is read
+  // before they click: the click then waits on the list's reads as it always has.
+  await served(page, node, wanted);
+  await openNode(page, node);
+  await openAt(page, node, wanted, expected, options);
 }
 
 const turnId = (session: string, turn: number) => `${session}.${turn - 1}`;
@@ -426,50 +440,105 @@ async function arrivesInPlace(
   timelines.clear();
 }
 
-for (const size of [
-  { name: "desktop", width: 1440, height: 900 },
-  { name: "phone", width: 390, height: 844 },
-]) {
-  test.describe(`at ${size.width}x${size.height}`, () => {
-    test.use({ viewport: { width: size.width, height: size.height } });
+/**
+ * One record opened from the node's event list already on screen, held where it
+ * lands, and its drawer closed again.
+ *
+ * The records of one node open from one page load: every cold start of the app
+ * is seconds on a loaded runner, and opening a second record is the reader's own
+ * path from the first. Each closes its drawer before the next is clicked, so the
+ * next one is sampled from a closed drawer as a cold one is — every frame from
+ * the click on is that record's. Each sampled opening holds the page some
+ * seconds, so a node's records are split across journeys of five or so, which
+ * keeps each well inside its time on a loaded runner.
+ */
+type Opening = readonly [name: string, open: (page: Page) => Promise<void>];
 
-    test("a tool call opens at that call, open", async ({ page }) => {
-      const session = facts.sessions.panels;
-      await opensAt(
+/** Close the drawer from its own Close, and wait for it to be gone. */
+async function closeDetail(page: Page): Promise<void> {
+  const drawer = page.getByRole("complementary", { name: "Item detail panel" });
+  await drawer.getByRole("button", { name: "Close detail" }).click();
+  await expect(drawer).toHaveCount(0);
+}
+
+/** Open each of `openings` in turn on `node`'s list, from one page load. */
+async function openEach(
+  page: Page,
+  node: string,
+  openings: readonly Opening[],
+): Promise<void> {
+  // The node's served timeline is read before the page loads, as each journey
+  // read its record before loading the page when it loaded its own.
+  await nodeTimeline(page, node);
+  await openNode(page, node);
+  for (const [name, open] of openings)
+    await test.step(name, async () => {
+      await open(page);
+      await closeDetail(page);
+    });
+}
+
+/** `conversation`'s span on `node` opens at its first turn's prompt. */
+const spanOpening = (
+  name: string,
+  node: string,
+  conversation: () => string,
+): Opening => [
+  `${name}'s conversation span opens at its first turn's prompt`,
+  async (page) => {
+    const span = await servedSpan(page, node, conversation());
+    await clickRow(page, span.id);
+    await expectPlaced(page, await settledFrames(page), {
+      turn: `${conversation()}.0`,
+      part: "prompt",
+    });
+  },
+];
+
+/** The activity rows of panels' worker turns. */
+const PANELS_ACTIVITY: readonly Opening[] = [
+  [
+    "a tool call opens at that call, open",
+    (page) =>
+      openAt(
         page,
         "panels",
-        { session, kind: "turn-activity", turn: undefined, index: 4 },
+        {
+          session: facts.sessions.panels,
+          kind: "turn-activity",
+          turn: undefined,
+          index: 4,
+        },
         (event) => ({
           turn: event.tool?.turn ?? "",
           toolCallId: event.tool?.tool_call_id ?? "",
         }),
-      );
-    });
-
-    test("an agent message opens at that message", async ({ page }) => {
-      await opensAt(
+      ),
+  ],
+  [
+    "an agent message opens at that message",
+    (page) =>
+      openAt(
         page,
         "panels",
         { session: facts.sessions.panels, kind: "turn-activity", index: 6 },
         (event) => ({ turn: event.tool?.turn ?? "", eventIndex: 6 }),
-      );
-    });
-
-    test("an agent's final message opens at its turn's answer", async ({
-      page,
-    }) => {
-      await opensAt(
+      ),
+  ],
+  [
+    "an agent's final message opens at its turn's answer",
+    (page) =>
+      openAt(
         page,
         "panels",
         { session: facts.sessions.panels, kind: "turn-activity", index: 7 },
         (event) => ({ turn: event.tool?.turn ?? "", part: "answer" }),
-      );
-    });
-
-    test("a reasoning item past index 80 in a turn of fifty calls opens at it, open", async ({
-      page,
-    }) => {
-      await opensAt(
+      ),
+  ],
+  [
+    "a reasoning item past index 80 in a turn of fifty calls opens at it, open",
+    (page) =>
+      openAt(
         page,
         "panels",
         {
@@ -481,12 +550,11 @@ for (const size of [
           turn: turnId(facts.sessions.panels, facts.busyTurn),
           eventIndex: facts.busyReasoning,
         }),
-      );
-    });
-
-    test("a reasoning item of several screens fills the view from the card's edge", async ({
-      page,
-    }) => {
+      ),
+  ],
+  [
+    "a reasoning item of several screens fills the view from the card's edge",
+    async (page) => {
       const session = facts.sessions.panels;
       const busy = await served(page, "panels", {
         session,
@@ -505,7 +573,6 @@ for (const size of [
         );
       if (event === undefined || busy === undefined)
         throw new Error("the corpus has no long reasoning item");
-      await openNode(page, "panels");
       await clickRow(page, event.record_id ?? event.id, event.seq);
       await expectPlaced(
         page,
@@ -516,102 +583,306 @@ for (const size of [
         },
         { oversized: true },
       );
-    });
+    },
+  ],
+];
 
-    for (const [kind, part] of [
+/** The records that open and close a worker turn, and the message between. */
+const PANELS_TURNS: readonly Opening[] = [
+  ...(
+    [
       ["turn-started", "prompt"],
       ["turn-message", "answer"],
       ["turn-completed", "end"],
-    ] as const)
-      test(`an agent ${kind} opens at its turn's ${part}`, async ({ page }) => {
-        const session = facts.sessions.panels;
-        await opensAt(
+    ] as const
+  ).map(
+    ([kind, part]): Opening => [
+      `an agent ${kind} opens at its turn's ${part}`,
+      (page) =>
+        openAt(
           page,
           "panels",
-          { session, kind, turn: 10, role: "assistant" },
-          () => ({ turn: turnId(session, 10), part }),
-        );
-      });
-
-    test("a prompt of several screens fills the view from the card's edge", async ({
-      page,
-    }) => {
-      const session = facts.sessions.panels;
-      await opensAt(
+          { session: facts.sessions.panels, kind, turn: 10, role: "assistant" },
+          () => ({ turn: turnId(facts.sessions.panels, 10), part }),
+        ),
+    ],
+  ),
+  [
+    "a prompt of several screens fills the view from the card's edge",
+    (page) =>
+      openAt(
         page,
         "panels",
         {
-          session,
+          session: facts.sessions.panels,
           kind: "turn-started",
           turn: facts.longPromptTurn,
           role: "assistant",
         },
-        () => ({ turn: turnId(session, facts.longPromptTurn), part: "prompt" }),
+        () => ({
+          turn: turnId(facts.sessions.panels, facts.longPromptTurn),
+          part: "prompt",
+        }),
         { oversized: true },
-      );
-    });
-
-    test("a supervisor's message opens at the prompt it became", async ({
-      page,
-    }) => {
-      const session = facts.sessions.panels;
-      await opensAt(
+      ),
+  ],
+  [
+    "a supervisor's message opens at the prompt it became",
+    (page) =>
+      openAt(
         page,
         "panels",
-        { session, kind: "turn-message", turn: 10, role: "user" },
-        () => ({ turn: turnId(session, 11), part: "prompt" }),
-      );
-    });
+        {
+          session: facts.sessions.panels,
+          kind: "turn-message",
+          turn: 10,
+          role: "user",
+        },
+        () => ({ turn: turnId(facts.sessions.panels, 11), part: "prompt" }),
+      ),
+  ],
+];
 
-    for (const kind of ["turn-started", "turn-completed"])
-      test(`a running dispatch's supervisor ${kind} opens at the reply it judges`, async ({
-        page,
-      }) => {
-        const session = facts.sessions.panels;
-        await opensAt(
+/** The supervisor's records of a running dispatch, and the worker's whole span. */
+const PANELS_SUPERVISED: readonly Opening[] = [
+  ...(["turn-started", "turn-completed"] as const).map(
+    (kind): Opening => [
+      `a running dispatch's supervisor ${kind} opens at the reply it judges`,
+      (page) =>
+        openAt(
           page,
           "panels",
-          { session, kind, turn: 10, role: "user" },
-          () => ({ turn: turnId(session, 10), part: "end" }),
-        );
-      });
+          { session: facts.sessions.panels, kind, turn: 10, role: "user" },
+          () => ({ turn: turnId(facts.sessions.panels, 10), part: "end" }),
+        ),
+    ],
+  ),
+  spanOpening("a worker", "panels", () => facts.sessions.panels),
+];
 
-    for (const [kind, part] of [
+const REVIEWED: readonly Opening[] = [
+  ...(
+    [
       ["turn-started", "prompt"],
       ["turn-completed", "end"],
-    ] as const)
-      test(`a settled dispatch's supervisor ${kind} opens its judge turn's ${part}`, async ({
-        page,
-      }) => {
-        const session = facts.sessions.reviewed;
-        await opensAt(
+    ] as const
+  ).map(
+    ([kind, part]): Opening => [
+      `a settled dispatch's supervisor ${kind} opens its judge turn's ${part}`,
+      (page) =>
+        openAt(
           page,
           "reviewed",
-          { session, kind, turn: 2, role: "user" },
-          () => ({ turn: `${session}.judge.1`, part }),
-        );
-      });
-
-    for (const [name, node, conversation] of [
-      ["a worker", "panels", () => facts.sessions.panels],
-      [
-        "a worker's judge",
-        "reviewed",
-        () => `${facts.sessions.reviewed}.judge`,
-      ],
-      ["a change request drafter", "drafted", () => facts.sessions.drafted],
-    ] as const)
-      test(`${name}'s conversation span opens at its first turn's prompt`, async ({
+          { session: facts.sessions.reviewed, kind, turn: 2, role: "user" },
+          () => ({ turn: `${facts.sessions.reviewed}.judge.1`, part }),
+        ),
+    ],
+  ),
+  spanOpening(
+    "a worker's judge",
+    "reviewed",
+    () => `${facts.sessions.reviewed}.judge`,
+  ),
+  [
+    "a turn the settled transcript no longer holds is a marked note in its place",
+    (page) => {
+      const session = facts.sessions.reviewed;
+      const turn = facts.reviewTurns + 1;
+      return openAt(
         page,
-      }) => {
-        const span = await servedSpan(page, node, conversation());
-        await openNode(page, node);
-        await clickRow(page, span.id);
-        await expectPlaced(page, await settledFrames(page), {
-          turn: `${conversation()}.0`,
-          part: "prompt",
-        });
+        "reviewed",
+        { session, kind: "turn-message", turn, role: "assistant" },
+        (event) => {
+          expect(event.conversation_item?.turn).toBe(turnId(session, turn));
+          return { turn: turnId(session, turn), note: NO_LONGER };
+        },
+      );
+    },
+  ],
+];
+
+const DRAFTED: readonly Opening[] = [
+  spanOpening(
+    "a change request drafter",
+    "drafted",
+    () => facts.sessions.drafted,
+  ),
+  [
+    "an oneharness-session opens as its record's conversation alone, at its prompt",
+    async (page) => {
+      const event = await served(page, "drafted", {
+        session: facts.sessions.drafted,
+        kind: "oneharness-session",
       });
+      await clickRow(page, event.record_id ?? event.id, event.seq);
+      const frames = await settledFrames(page);
+      const turn = frames.at(-1)?.mark?.turn ?? "";
+      await expectPlaced(
+        page,
+        frames,
+        { turn, part: "prompt" },
+        { harness: true },
+      );
+      await expect(
+        page.getByRole("region", { name: "Recorded fields" }),
+      ).toHaveCount(0);
+    },
+  ],
+];
+
+/**
+ * Open `node`'s record — `conversation`'s span, or the node's dispatch where it
+ * names none — from the list on screen, and hold that the drawer's Close lies
+ * inside it and over nothing of it, and closes it.
+ */
+async function closesFromInside(
+  page: Page,
+  node: string,
+  conversation: (() => string) | undefined,
+): Promise<void> {
+  const drawer = page.getByRole("complementary", {
+    name: "Item detail panel",
+  });
+  const detail = drawer.getByRole("region", {
+    name: "Timeline item detail",
+  });
+  if (conversation === undefined) {
+    const dispatched = (await nodeTimeline(page, node)).spans
+      .flatMap((span) => span.events)
+      .find((event) => event.kind === "node-dispatched");
+    if (dispatched === undefined)
+      throw new Error(`the corpus dispatches no ${node}`);
+    await clickRow(page, dispatched.record_id ?? dispatched.id);
+    await expect(detail.getByRole("heading", { level: 2 })).toBeVisible();
+  } else {
+    const span = await servedSpan(page, node, conversation());
+    await clickRow(page, span.id);
+    // The conversation's own header, its state badge drawn: the one
+    // element that sat under Close while Close floated over the reading.
+    // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
+    const badge = detail.locator('.transcript-header [data-slot="badge"]');
+    // llmlint: ignore-end[e2e_uses_accessible_selectors]
+    await expect(badge).toBeVisible();
+    // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
+    await expect(detail.locator(MARKED)).toHaveCount(1);
+  }
+  await stopRecording(page);
+  const close = drawer.getByRole("button", { name: "Close detail" });
+  const placed = await drawer.evaluate(
+    (panel, button) => {
+      const at = button.getBoundingClientRect();
+      const border = panel.getBoundingClientRect();
+      const covered: string[] = [];
+      // llmlint: ignore[e2e_uses_accessible_selectors] the criterion is that Close overlaps no other painted element of the panel, whatever its role or none, so every element is measured.
+      for (const element of panel.querySelectorAll("*")) {
+        if (element.contains(button) || button.contains(element)) continue;
+        const style = getComputedStyle(element);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        // What of it is painted: its box, clipped by every scrolling or
+        // clipping container it sits in, so a turn scrolled up out of the
+        // reading is not counted where it no longer shows.
+        const box = element.getBoundingClientRect();
+        let [left, top, right, bottom] = [
+          box.left,
+          box.top,
+          box.right,
+          box.bottom,
+        ];
+        for (
+          let parent = element.parentElement;
+          parent !== null && parent !== panel.parentElement;
+          parent = parent.parentElement
+        ) {
+          const clips = getComputedStyle(parent);
+          if (clips.overflowX === "visible" && clips.overflowY === "visible")
+            continue;
+          const frame = parent.getBoundingClientRect();
+          left = Math.max(left, frame.left);
+          top = Math.max(top, frame.top);
+          right = Math.min(right, frame.right);
+          bottom = Math.min(bottom, frame.bottom);
+        }
+        // A visually hidden copy is a pixel, and paints nothing.
+        if (right - left <= 1 || bottom - top <= 1) continue;
+        if (
+          left < at.right &&
+          at.left < right &&
+          top < at.bottom &&
+          at.top < bottom
+        )
+          covered.push(
+            `${element.tagName.toLowerCase()}.${element.className}: ${element.textContent?.slice(0, 40) ?? ""}`,
+          );
+      }
+      const hit = document.elementFromPoint(
+        at.left + at.width / 2,
+        at.top + at.height / 2,
+      );
+      return {
+        inside:
+          at.left >= border.left &&
+          at.right <= border.right &&
+          at.top >= border.top &&
+          at.bottom <= border.bottom,
+        covered,
+        hit: hit !== null && button.contains(hit),
+      };
+    },
+    await close.elementHandle(),
+  );
+  expect(placed.inside, "Close lies inside the panel's border box").toBe(true);
+  expect(placed.covered, "Close lies over nothing of the panel").toEqual([]);
+  expect(placed.hit, "a tap at Close's centre is Close").toBe(true);
+  await close.click();
+  await expect(drawer).toHaveCount(0);
+}
+
+for (const size of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "phone", width: 390, height: 844 },
+]) {
+  test.describe(`at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test("each of panels' activity rows opens at its own item", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_ACTIVITY);
+    });
+
+    test("each of panels' turn records opens at its turn's part", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_TURNS);
+    });
+
+    test("panels' supervisor records and worker span open in place, and its drawers close from inside", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_SUPERVISED);
+      await test.step("a worker's conversation closes from a Close inside the panel that lies over nothing of it", () =>
+        closesFromInside(page, "panels", () => facts.sessions.panels));
+      await test.step("a record that is no conversation closes from a Close inside the panel that lies over nothing of it", () =>
+        closesFromInside(page, "panels", undefined));
+    });
+
+    test("each of reviewed's records opens at its own item, and a judge's drawer closes from inside", async ({
+      page,
+    }) => {
+      await openEach(page, "reviewed", REVIEWED);
+      await test.step("a judge's conversation closes from a Close inside the panel that lies over nothing of it", () =>
+        closesFromInside(
+          page,
+          "reviewed",
+          () => `${facts.sessions.reviewed}.judge`,
+        ));
+    });
+
+    test("each of drafted's records opens at its own item", async ({
+      page,
+    }) => {
+      await openEach(page, "drafted", DRAFTED);
+    });
 
     test("a run-level session opens at its first turn's prompt", async ({
       page,
@@ -628,44 +899,6 @@ for (const size of [
         turn: `${facts.sessions.observer}.0`,
         part: "prompt",
       });
-    });
-
-    test("an oneharness-session opens as its record's conversation alone, at its prompt", async ({
-      page,
-    }) => {
-      const event = await served(page, "drafted", {
-        session: facts.sessions.drafted,
-        kind: "oneharness-session",
-      });
-      await openNode(page, "drafted");
-      await clickRow(page, event.record_id ?? event.id, event.seq);
-      const frames = await settledFrames(page);
-      const turn = frames.at(-1)?.mark?.turn ?? "";
-      await expectPlaced(
-        page,
-        frames,
-        { turn, part: "prompt" },
-        { harness: true },
-      );
-      await expect(
-        page.getByRole("region", { name: "Recorded fields" }),
-      ).toHaveCount(0);
-    });
-
-    test("a turn the settled transcript no longer holds is a marked note in its place", async ({
-      page,
-    }) => {
-      const session = facts.sessions.reviewed;
-      const turn = facts.reviewTurns + 1;
-      await opensAt(
-        page,
-        "reviewed",
-        { session, kind: "turn-message", turn, role: "assistant" },
-        (event) => {
-          expect(event.conversation_item?.turn).toBe(turnId(session, turn));
-          return { turn: turnId(session, turn), note: NO_LONGER };
-        },
-      );
     });
 
     test("a turn a failed node never started is a marked note that it is no longer coming", async ({
@@ -863,128 +1096,6 @@ for (const size of [
       releaseRest();
       await page.unrouteAll({ behavior: "wait" });
     });
-
-    for (const [name, node, conversation] of [
-      ["a worker's conversation", "panels", () => facts.sessions.panels],
-      [
-        "a judge's conversation",
-        "reviewed",
-        () => `${facts.sessions.reviewed}.judge`,
-      ],
-      ["a record that is no conversation", "panels", undefined],
-    ] as const)
-      test(`${name} closes from a Close inside the panel that lies over nothing of it`, async ({
-        page,
-      }) => {
-        const drawer = page.getByRole("complementary", {
-          name: "Item detail panel",
-        });
-        const detail = drawer.getByRole("region", {
-          name: "Timeline item detail",
-        });
-        if (conversation === undefined) {
-          const dispatched = (await nodeTimeline(page, node)).spans
-            .flatMap((span) => span.events)
-            .find((event) => event.kind === "node-dispatched");
-          if (dispatched === undefined)
-            throw new Error(`the corpus dispatches no ${node}`);
-          await openNode(page, node);
-          await clickRow(page, dispatched.record_id ?? dispatched.id);
-          await expect(detail.getByRole("heading", { level: 2 })).toBeVisible();
-        } else {
-          const span = await servedSpan(page, node, conversation());
-          await openNode(page, node);
-          await clickRow(page, span.id);
-          // The conversation's own header, its state badge drawn: the one
-          // element that sat under Close while Close floated over the reading.
-          // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
-          const badge = detail.locator(
-            '.transcript-header [data-slot="badge"]',
-          );
-          // llmlint: ignore-end[e2e_uses_accessible_selectors]
-          await expect(badge).toBeVisible();
-          // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
-          await expect(detail.locator(MARKED)).toHaveCount(1);
-        }
-        await stopRecording(page);
-        const close = drawer.getByRole("button", { name: "Close detail" });
-        const placed = await drawer.evaluate(
-          (panel, button) => {
-            const at = button.getBoundingClientRect();
-            const border = panel.getBoundingClientRect();
-            const covered: string[] = [];
-            // llmlint: ignore[e2e_uses_accessible_selectors] the criterion is that Close overlaps no other painted element of the panel, whatever its role or none, so every element is measured.
-            for (const element of panel.querySelectorAll("*")) {
-              if (element.contains(button) || button.contains(element))
-                continue;
-              const style = getComputedStyle(element);
-              if (style.display === "none" || style.visibility === "hidden")
-                continue;
-              // What of it is painted: its box, clipped by every scrolling or
-              // clipping container it sits in, so a turn scrolled up out of the
-              // reading is not counted where it no longer shows.
-              const box = element.getBoundingClientRect();
-              let [left, top, right, bottom] = [
-                box.left,
-                box.top,
-                box.right,
-                box.bottom,
-              ];
-              for (
-                let parent = element.parentElement;
-                parent !== null && parent !== panel.parentElement;
-                parent = parent.parentElement
-              ) {
-                const clips = getComputedStyle(parent);
-                if (
-                  clips.overflowX === "visible" &&
-                  clips.overflowY === "visible"
-                )
-                  continue;
-                const frame = parent.getBoundingClientRect();
-                left = Math.max(left, frame.left);
-                top = Math.max(top, frame.top);
-                right = Math.min(right, frame.right);
-                bottom = Math.min(bottom, frame.bottom);
-              }
-              // A visually hidden copy is a pixel, and paints nothing.
-              if (right - left <= 1 || bottom - top <= 1) continue;
-              if (
-                left < at.right &&
-                at.left < right &&
-                top < at.bottom &&
-                at.top < bottom
-              )
-                covered.push(
-                  `${element.tagName.toLowerCase()}.${element.className}: ${element.textContent?.slice(0, 40) ?? ""}`,
-                );
-            }
-            const hit = document.elementFromPoint(
-              at.left + at.width / 2,
-              at.top + at.height / 2,
-            );
-            return {
-              inside:
-                at.left >= border.left &&
-                at.right <= border.right &&
-                at.top >= border.top &&
-                at.bottom <= border.bottom,
-              covered,
-              hit: hit !== null && button.contains(hit),
-            };
-          },
-          await close.elementHandle(),
-        );
-        expect(placed.inside, "Close lies inside the panel's border box").toBe(
-          true,
-        );
-        expect(placed.covered, "Close lies over nothing of the panel").toEqual(
-          [],
-        );
-        expect(placed.hit, "a tap at Close's centre is Close").toBe(true);
-        await close.click();
-        await expect(drawer).toHaveCount(0);
-      });
   });
 }
 

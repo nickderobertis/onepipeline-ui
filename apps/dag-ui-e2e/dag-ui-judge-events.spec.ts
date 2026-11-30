@@ -216,17 +216,12 @@ const hueApart = (a: number, b: number) => {
   return Math.min(d, 360 - d);
 };
 
-test("each dispatch is a card of its turns, headed by who acted and with what verdict", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const conversations: string[] = [];
-  page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (path.includes("/conversations/")) conversations.push(path);
-  });
-  const list = await openList(page);
-
+/** Each dispatch is a card of its turns, headed by who acted and with what verdict. */
+async function cardsOfTurns(
+  page: Page,
+  list: Locator,
+  conversations: readonly string[],
+): Promise<void> {
   await expect(cards(list)).toHaveCount(3);
   expect(
     await cards(list).evaluateAll((all) =>
@@ -342,13 +337,10 @@ test("each dispatch is a card of its turns, headed by who acted and with what ve
       );
     }
   }
-});
+}
 
-test("a ruling's rows are its judge's own calls, reasoning and messages, its last the ruling said", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const list = await openList(page);
+/** A ruling's rows are its judge's own calls, reasoning and messages, its last the ruling said. */
+async function rulingRows(page: Page, list: Locator): Promise<void> {
   const settled = { 1: true, 2: false, 3: false } as const;
   const served = await timeline(page);
   const bounds = new Set(
@@ -470,128 +462,10 @@ test("a ruling's rows are its judge's own calls, reasoning and messages, its las
     scope.getByRole("article").filter({ hasText: /^Verification/i });
   await expect(checks(list)).not.toHaveCount(0);
   await expect(checks(cards(list))).toHaveCount(0);
-});
+}
 
-test("a group's rows hang from a tree line, eight at a time", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const list = await openList(page);
-  const session = card(list, 3).getByRole("region", { name: "Worker turn 2" });
-  await head(session).click();
-  const held = rows(session);
-  await expect(held).toHaveCount(8);
-  // What is left counts every row it holds, a repeat block's every pass.
-  const more = session.getByRole("button", { name: /^Show \d+ more$/ });
-  const rest = Number((await more.textContent())?.match(/\d+/)?.[0]);
-  expect(rest).toBeGreaterThan(0);
-  await more.click();
-  for (const block of await session
-    .getByRole("button", { name: /^Show all \d+$/ })
-    .all())
-    await block.click();
-  await expect(held).toHaveCount(8 + rest);
-  // llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is the tree line's border and where each label sits against it, and neither the rows' container nor a label has a role or name of its own.
-  const tree = session.locator(".turn-group-rows");
-  const line = await tree.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      width: Number.parseFloat(style.borderLeftWidth),
-      style: style.borderLeftStyle,
-      left: element.getBoundingClientRect().left,
-    };
-  });
-  expect(line.width).toBeGreaterThan(0);
-  expect(line.style).not.toBe("none");
-  for (const label of await held.locator(".row-label").all()) {
-    const box = await label.boundingBox();
-    expect(box?.x ?? 0).toBeGreaterThan(line.left);
-  }
-  // llmlint: ignore-end[e2e_uses_accessible_selectors]
-});
-
-test("a worker's repeated loop is one block of its turn, opened to every pass, and an address to a pass opens it", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const list = await openList(page);
-  const turn = card(list, 3).getByRole("region", { name: "Worker turn 2" });
-  // Folded, the turn counts every row it holds, each pass of the loop included:
-  // seven Reads, three checks and the commit; its opening reasoning and three more.
-  await expect(head(turn)).toHaveAttribute("aria-expanded", "false");
-  const count = (kind: string) =>
-    // llmlint: ignore[e2e_uses_accessible_selectors] a folded header's count is a kind's aria-hidden glyph beside a number, so its kind has no role or name to be found by.
-    turn.locator(`.turn-group-count[data-kind='${kind}']`);
-  await expect(count("tool")).toHaveText("11");
-  await expect(count("reasoning")).toHaveText("4");
-
-  // Open, its first eight rows show, and the block past them is counted as the
-  // six rows it holds, with the commit and the closing message.
-  await head(turn).click();
-  await expect(rows(turn)).toHaveCount(8);
-  await turn.getByRole("button", { name: "Show 8 more" }).click();
-  const blocks = turn.getByRole("region", { name: / repeated \d+ times: / });
-  await expect(blocks).toHaveCount(1);
-  const block = blocks.first();
-  await expect(block).toHaveAttribute("data-cycle-count", "3");
-  await expect(block.getByText("×3", { exact: true })).toBeVisible();
-  // Closed, it shows one pass: the check and the reasoning after it.
-  const shown = rows(block);
-  await expect(shown).toHaveCount(2);
-  await expect(shown.nth(0)).toContainText("just check");
-  await expect(shown.nth(1)).toHaveAttribute("data-kind", "reasoning");
-  // Every other row of the turn stands outside it, once.
-  await expect(rows(turn)).toHaveCount(2 + 10);
-
-  // Opened, it shows every pass, in order; closed again, one.
-  const toggle = block.getByRole("button", { name: "Show all 6" });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  await expect(shown).toHaveCount(6);
-  expect(
-    await shown.evaluateAll((all) =>
-      all.map((row) => row.getAttribute("data-kind")),
-    ),
-  ).toEqual(["tool", "reasoning", "tool", "reasoning", "tool", "reasoning"]);
-  await block.getByRole("button", { name: "Show one pass" }).click();
-  await expect(shown).toHaveCount(2);
-
-  // An address naming the last pass's check opens its turn and its block to it.
-  const last = await rowsOf(block, "Tool")
-    .last()
-    // llmlint: ignore[e2e_uses_accessible_selectors] the address names a record by its served id, which only the row's id carries.
-    .getAttribute("data-row-id");
-  expect(last).not.toBeNull();
-  await page.goto(
-    `${up().origin}/?run=${facts.run}&node=${facts.node}&event=${encodeURIComponent(last ?? "")}`,
-  );
-  const opened = page
-    .getByRole("region", { name: "Node transcript" })
-    .getByRole("region", { name: "Dispatch 3" })
-    .getByRole("region", { name: "Worker turn 2" });
-  await expect(head(opened)).toHaveAttribute("aria-expanded", "true");
-  const reopened = opened
-    .getByRole("region", { name: / repeated \d+ times: / })
-    .first();
-  await expect(
-    reopened.getByRole("button", { name: "Show one pass" }),
-  ).toHaveAttribute("aria-expanded", "true");
-  const member = rows(reopened).and(
-    // llmlint: ignore[e2e_uses_accessible_selectors] the addressed record is the one with this served id, which only its row's id carries.
-    page.locator(`[data-row-id="${last}"]`),
-  );
-  await expect(member).toBeVisible();
-  await expect(member).toHaveAttribute("aria-current", "true");
-  await expect(
-    page.getByRole("region", { name: "Timeline item detail" }),
-  ).toBeVisible();
-});
-
-test("colour says what happened, never who: muted kinds, the base label's type, nothing clipped", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const list = await openList(page);
+/** Colour says what happened, never who: muted kinds, the base label's type, nothing clipped. */
+async function colourSaysWhat(page: Page, list: Locator): Promise<void> {
   for (const n of [1, 2, 3])
     for (const group of await groups(card(list, n)).all())
       await openWhole(group);
@@ -708,6 +582,145 @@ test("colour says what happened, never who: muted kinds, the base label's type, 
     );
   expect(clipped).toEqual([]);
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
+}
+
+/**
+ * The list read three ways from one page load, in an order that keeps each
+ * reading's own starting point: the cards and their default folding first, as the
+ * list opened, then every ruling's rows, then the colours, each of which opens
+ * every group it reads and leaves the others' readings standing.
+ */
+test("each dispatch is a card of its turns, a ruling's rows its judge's own, and colour says what happened", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const conversations: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes("/conversations/")) conversations.push(path);
+  });
+  const list = await openList(page);
+  await test.step("each dispatch is a card of its turns, headed by who acted and with what verdict", () =>
+    cardsOfTurns(page, list, conversations));
+  await test.step("a ruling's rows are its judge's own calls, reasoning and messages, its last the ruling said", () =>
+    rulingRows(page, list));
+  await test.step("colour says what happened, never who: muted kinds, the base label's type, nothing clipped", () =>
+    colourSaysWhat(page, list));
+});
+
+test("a group's rows hang from a tree line, eight at a time", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const list = await openList(page);
+  const session = card(list, 3).getByRole("region", { name: "Worker turn 2" });
+  await head(session).click();
+  const held = rows(session);
+  await expect(held).toHaveCount(8);
+  // What is left counts every row it holds, a repeat block's every pass.
+  const more = session.getByRole("button", { name: /^Show \d+ more$/ });
+  const rest = Number((await more.textContent())?.match(/\d+/)?.[0]);
+  expect(rest).toBeGreaterThan(0);
+  await more.click();
+  for (const block of await session
+    .getByRole("button", { name: /^Show all \d+$/ })
+    .all())
+    await block.click();
+  await expect(held).toHaveCount(8 + rest);
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is the tree line's border and where each label sits against it, and neither the rows' container nor a label has a role or name of its own.
+  const tree = session.locator(".turn-group-rows");
+  const line = await tree.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      width: Number.parseFloat(style.borderLeftWidth),
+      style: style.borderLeftStyle,
+      left: element.getBoundingClientRect().left,
+    };
+  });
+  expect(line.width).toBeGreaterThan(0);
+  expect(line.style).not.toBe("none");
+  for (const label of await held.locator(".row-label").all()) {
+    const box = await label.boundingBox();
+    expect(box?.x ?? 0).toBeGreaterThan(line.left);
+  }
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+});
+
+test("a worker's repeated loop is one block of its turn, opened to every pass, and an address to a pass opens it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const list = await openList(page);
+  const turn = card(list, 3).getByRole("region", { name: "Worker turn 2" });
+  // Folded, the turn counts every row it holds, each pass of the loop included:
+  // seven Reads, three checks and the commit; its opening reasoning and three more.
+  await expect(head(turn)).toHaveAttribute("aria-expanded", "false");
+  const count = (kind: string) =>
+    // llmlint: ignore[e2e_uses_accessible_selectors] a folded header's count is a kind's aria-hidden glyph beside a number, so its kind has no role or name to be found by.
+    turn.locator(`.turn-group-count[data-kind='${kind}']`);
+  await expect(count("tool")).toHaveText("11");
+  await expect(count("reasoning")).toHaveText("4");
+
+  // Open, its first eight rows show, and the block past them is counted as the
+  // six rows it holds, with the commit and the closing message.
+  await head(turn).click();
+  await expect(rows(turn)).toHaveCount(8);
+  await turn.getByRole("button", { name: "Show 8 more" }).click();
+  const blocks = turn.getByRole("region", { name: / repeated \d+ times: / });
+  await expect(blocks).toHaveCount(1);
+  const block = blocks.first();
+  await expect(block).toHaveAttribute("data-cycle-count", "3");
+  await expect(block.getByText("×3", { exact: true })).toBeVisible();
+  // Closed, it shows one pass: the check and the reasoning after it.
+  const shown = rows(block);
+  await expect(shown).toHaveCount(2);
+  await expect(shown.nth(0)).toContainText("just check");
+  await expect(shown.nth(1)).toHaveAttribute("data-kind", "reasoning");
+  // Every other row of the turn stands outside it, once.
+  await expect(rows(turn)).toHaveCount(2 + 10);
+
+  // Opened, it shows every pass, in order; closed again, one.
+  const toggle = block.getByRole("button", { name: "Show all 6" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(shown).toHaveCount(6);
+  expect(
+    await shown.evaluateAll((all) =>
+      all.map((row) => row.getAttribute("data-kind")),
+    ),
+  ).toEqual(["tool", "reasoning", "tool", "reasoning", "tool", "reasoning"]);
+  await block.getByRole("button", { name: "Show one pass" }).click();
+  await expect(shown).toHaveCount(2);
+
+  // An address naming the last pass's check opens its turn and its block to it.
+  const last = await rowsOf(block, "Tool")
+    .last()
+    // llmlint: ignore[e2e_uses_accessible_selectors] the address names a record by its served id, which only the row's id carries.
+    .getAttribute("data-row-id");
+  expect(last).not.toBeNull();
+  await page.goto(
+    `${up().origin}/?run=${facts.run}&node=${facts.node}&event=${encodeURIComponent(last ?? "")}`,
+  );
+  const opened = page
+    .getByRole("region", { name: "Node transcript" })
+    .getByRole("region", { name: "Dispatch 3" })
+    .getByRole("region", { name: "Worker turn 2" });
+  await expect(head(opened)).toHaveAttribute("aria-expanded", "true");
+  const reopened = opened
+    .getByRole("region", { name: / repeated \d+ times: / })
+    .first();
+  await expect(
+    reopened.getByRole("button", { name: "Show one pass" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const member = rows(reopened).and(
+    // llmlint: ignore[e2e_uses_accessible_selectors] the addressed record is the one with this served id, which only its row's id carries.
+    page.locator(`[data-row-id="${last}"]`),
+  );
+  await expect(member).toBeVisible();
+  await expect(member).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.getByRole("region", { name: "Timeline item detail" }),
+  ).toBeVisible();
 });
 
 test("the filter offers the four kinds, shows one alone, and reads the old session type as all four", async ({
