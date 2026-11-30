@@ -4,16 +4,16 @@
 //
 //   node scripts/spike-visual-capture.mjs <out-dir> [--sidebar]
 //
-// Every run captures the compact sidebar's two afters (sidebar-after-collapsed.png,
-// sidebar-after-expanded.png) and composes them, cropped to the sidebar, into the
-// report's sidebar-after-compact.png; `--sidebar` captures only those.
+// Every run captures the sidebar's two afters: sidebar-after-opens.png (the sidebar
+// as it opens) and sidebar-after-chosen.png (the page after choosing the first
+// session's project holding the long-titled main run); `--sidebar` captures only those.
 //
 // "Before" is the released onepipeline-api 0.92.0 (this branch's base, v0.92.0),
 // whose embedded bundle is the unchanged base's view; "after" is a `vite preview`
 // of this branch's mock bundle proxied to the same server. Both read the
 // readability fixture corpus, whose 128-character run is the long-titled run.
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -66,21 +66,25 @@ try {
     (locator ?? page).screenshot({ path: join(out, `${name}.png`) });
 
   {
-    await open(`${AFTER}/?run=${LONG}`);
-    await page.getByRole("heading", { name: LONG }).first().waitFor();
-    await shot("sidebar-after-collapsed");
+    // As it opens: sessions expanded to their project rows, every project collapsed.
+    await open(`${AFTER}/`);
     const nav = page.getByRole("list", { name: "Runs", exact: true });
-    await nav.getByRole("button", { name: `Expand ${LONG}` }).click();
-    await nav.getByRole("button", { name: "Expand user-words-in-briefs-planning-10" }).click();
-    await nav.getByRole("button", { name: "Expand user-words-in-briefs-spikes-5", exact: true }).click();
+    await nav.waitFor();
+    const box = await nav.evaluate((el) => {
+      let n = el;
+      while (n.parentElement && n.parentElement.getBoundingClientRect().width < 600) n = n.parentElement;
+      const r = n.getBoundingClientRect();
+      return { x: 0, y: 0, width: Math.ceil(r.right), height: 900 };
+    });
+    await page.mouse.move(1300, 850);
+    await page.screenshot({ path: join(out, "sidebar-after-opens.png"), clip: box });
+    // Choosing the first session's project holding the long-titled main run.
+    await nav.getByRole("button", { name: /^observatory:launching-sessions 1 root runs$/ }).click();
+    await page.getByRole("heading", { name: LONG }).first().waitFor();
+    await page.waitForTimeout(1500);
     await page.evaluate(() => document.activeElement?.blur());
-    await page.mouse.move(900, 850);
-    await shot("sidebar-after-expanded");
-    // The report's one "after": both sidebars cropped and side by side.
-    const crop = (name) => `data:image/png;base64,${readFileSync(join(out, `${name}.png`)).toString("base64")}`;
-    const pane = (label, name) => `<figure style="margin:0"><figcaption style="color:#e6edf3;font:600 15px sans-serif;margin:0 0 8px">${label}</figcaption><div style="width:280px;height:600px;overflow:hidden;border:1px solid #30363d"><img src="${crop(name)}" style="display:block"></div></figure>`;
-    await page.setContent(`<body style="margin:0;background:#0d1117"><div id="pair" style="display:inline-flex;gap:24px;padding:16px">${pane("As it opens: sessions expanded, runs collapsed", "sidebar-after-collapsed")}${pane("First session's main and planning runs and the spikes child expanded", "sidebar-after-expanded")}</div></body>`);
-    await shot("sidebar-after-compact", page.locator("#pair"));
+    await page.mouse.move(1300, 850);
+    await shot("sidebar-after-chosen");
   }
   if (!process.argv.includes("--sidebar")) for (const [side, origin] of [["before", BEFORE], ["after", AFTER]]) {
     await open(`${origin}/?run=${LONG}`);

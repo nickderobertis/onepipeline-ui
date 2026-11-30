@@ -134,22 +134,30 @@ const everyParent = (runs: MockRun[]): string[] =>
       : [],
   );
 
-/** A one-line project row: its name and its count of root runs. */
+/** A one-line project row: its name and its count of root runs. Choosing it
+ * expands it and opens its newest-launched run; its chevron alone only toggles. */
 function ProjectRow({
   project,
   count,
   depth,
   toggle,
+  onChoose,
 }: {
   project: string;
   count: number;
   depth: number;
-  toggle?: { open: boolean; flip: () => void };
+  toggle: { open: boolean; flip: () => void };
+  onChoose: () => void;
 }) {
   return (
     <div className="flex items-center" style={{ paddingLeft: depth * INDENT }}>
-      {toggle ? <Toggle {...toggle} label={project} /> : gap}
-      <div className={cn(line, "font-medium text-muted-foreground")} title={project}>
+      <Toggle {...toggle} label={project} />
+      <button
+        className={cn(line, "font-medium text-muted-foreground")}
+        onClick={onChoose}
+        title={project}
+        type="button"
+      >
         <span className="min-w-0 flex-1 overflow-hidden text-ellipsis">
           {project}
         </span>
@@ -157,7 +165,7 @@ function ProjectRow({
           {count}
           <span className="sr-only"> root runs</span>
         </span>
-      </div>
+      </button>
     </div>
   );
 }
@@ -190,6 +198,24 @@ export function LaunchingSessionNav({
       return next;
     });
   const tree = { closed, flip, onSelect, rows, selectedRunId };
+  // Every project row starts collapsed; choosing one opens it and its newest root.
+  const [openProjects, setOpenProjects] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const projectToggle = (key: string) => ({
+    open: openProjects.has(key),
+    flip: () =>
+      setOpenProjects((held) => {
+        const next = new Set(held);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+  });
+  const choose = (key: string, roots: MockRun[]) => {
+    setOpenProjects((held) => new Set([...held, key]));
+    // Roots are listed newest-launched first.
+    if (roots[0]) onSelect(roots[0].id);
+  };
   const sessions = [...SIDEBAR.sessions].sort((a, b) =>
     b.newest.localeCompare(a.newest),
   );
@@ -234,14 +260,24 @@ export function LaunchingSessionNav({
                   const roots = session.roots.filter(
                     (r) => r.project === project,
                   );
+                  const pkey = `${session.key}:${project}`;
+                  const toggle = projectToggle(pkey);
                   return (
                     <li key={project}>
-                      <ProjectRow count={roots.length} depth={1} project={project} />
-                      <ul aria-label={`Runs of ${project}`} className="run-list">
-                        {roots.map((run) => (
-                          <RunTree {...tree} depth={2} key={run.id} run={run} />
-                        ))}
-                      </ul>
+                      <ProjectRow
+                        count={roots.length}
+                        depth={1}
+                        onChoose={() => choose(pkey, roots)}
+                        project={project}
+                        toggle={toggle}
+                      />
+                      {toggle.open && (
+                        <ul aria-label={`Runs of ${project}`} className="run-list">
+                          {roots.map((run) => (
+                            <RunTree {...tree} depth={2} key={run.id} run={run} />
+                          ))}
+                        </ul>
+                      )}
                     </li>
                   );
                 })}
@@ -251,16 +287,18 @@ export function LaunchingSessionNav({
         );
       })}
       {SIDEBAR.unrecorded.map((group) => {
-        const open = !closed.has(`project:${group.project}`);
+        const pkey = `project:${group.project}`;
+        const toggle = projectToggle(pkey);
         return (
           <li key={group.project}>
             <ProjectRow
               count={group.runs.length}
               depth={0}
+              onChoose={() => choose(pkey, group.runs)}
               project={group.project}
-              toggle={{ open, flip: () => flip(`project:${group.project}`) }}
+              toggle={toggle}
             />
-            {open && (
+            {toggle.open && (
               <ul aria-label={`Runs of ${group.project}`} className="run-list">
                 {group.runs.map((run) => (
                   <RunTree {...tree} depth={1} key={run.id} run={run} />
