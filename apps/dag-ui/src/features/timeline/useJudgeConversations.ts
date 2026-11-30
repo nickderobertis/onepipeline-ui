@@ -78,15 +78,11 @@ export function useJudgeConversations(
           }),
     [key],
   );
-  const mounted = useRef(true);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    // A card no longer shown has no read to land: its answer is dropped.
+    // A card no longer shown has no read to land: its answer is dropped. A
+    // card leaves only while the node's timeline is read again, which no
+    // journey can hold open beside a judge read it also holds, so the hook's
+    // own test drives that path and the browser journeys the other three.
     const shown = new Set(wanted.map(({ id }) => id));
     for (const id of asked.current.keys())
       if (!shown.has(id)) asked.current.delete(id);
@@ -108,7 +104,7 @@ export function useJudgeConversations(
         )
         .then((read) => {
           // Only the newest read for a card lands, and only while it is shown.
-          if (!mounted.current || asked.current.get(id) !== ask) return;
+          if (asked.current.get(id) !== ask) return;
           setLanded((was) => new Map(was).set(id, ask));
           setReads((was) => {
             const held = was.get(id);

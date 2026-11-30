@@ -10,7 +10,14 @@ import {
   EVENT_CATEGORIES,
   eventCategoryLabel,
 } from "@onepipeline-ui/timeline-categories";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  type APIResponse,
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { MARKED } from "./focus-recorder";
@@ -882,10 +889,60 @@ test("a judge at work streams its rows in as it writes them, the reader's groups
   step("judge:1");
   await expect(rows(ruling)).toHaveCount(2);
   await expect(rows(ruling).nth(1)).toHaveAttribute("data-kind", "tool");
-  step("judge:2");
+
+  // Each read the judge's writing asks is held at the network boundary as it
+  // arrives, with the server's answer at that moment, so the journey decides
+  // when — and in what order — each lands, or refuses it as a server that
+  // cannot answer would.
+  const reads: { readonly route: Route; readonly answer: APIResponse }[] = [];
+  // llmlint: ignore-block[e2e_not_mocked] the criterion is what the list shows while a reread is outstanding, when an older answer lands after a newer one, and when a reread fails, none of which a corpus can hold open on demand: each answer is the real server's, fetched as its request arrives and passed through unchanged, or refused as a server that cannot answer it would.
+  await page.route(
+    (url) => url.pathname.endsWith(".judge"),
+    async (route) => {
+      reads.push({ route, answer: await route.fetch() });
+    },
+  );
+  // llmlint: ignore-end[e2e_not_mocked]
+  const asked = (n: number) =>
+    expect.poll(() => reads.length, { message: `read ${n} was asked` }).toBe(n);
+
+  // The call's result lands on its row; while that reread is out, the rows the
+  // last read served stay, and the list says it is still being filled.
+  step("judge:1");
+  await asked(1);
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await expect(rows(ruling)).toHaveCount(2);
+  await expect(rows(ruling).nth(1)).toHaveAttribute("data-kind", "tool");
+  // It says something, and the newer read lands first: its rows are shown.
+  step("judge:1");
+  await asked(2);
+  await reads[1]?.route.fulfill({ response: reads[1].answer });
   await expect(rows(ruling)).toHaveCount(3);
   await expect(rows(ruling).nth(2)).toHaveAttribute("data-kind", "message");
   await expect(rows(ruling).nth(2)).toContainText("Turn 1's commit is there.");
+  await expect(list).toHaveAttribute("aria-busy", "false");
+  // The older read, landing after it, is not what the list shows.
+  const olderLanded = page.waitForEvent("requestfinished", (request) =>
+    request.url().endsWith(".judge"),
+  );
+  await reads[0]?.route.fulfill({ response: reads[0].answer });
+  await olderLanded;
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  await expect(rows(ruling)).toHaveCount(3);
+  await expect(rows(ruling).nth(2)).toContainText("Turn 1's commit is there.");
+  // Its next call begins, and that reread fails: what was served stays.
+  step("judge:1");
+  await asked(3);
+  await reads[2]?.route.abort("failed");
+  await expect(list).toHaveAttribute("aria-busy", "false");
+  await expect(rows(ruling)).toHaveCount(3);
+  await expect(rows(ruling).nth(2)).toContainText("Turn 1's commit is there.");
+  await page.unrouteAll({ behavior: "wait" });
   // No verdict word until it rules.
   await expect(ruling).toHaveAccessibleName("Judge ruling on turn 1");
 

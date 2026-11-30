@@ -100,6 +100,29 @@ describe("useJudgeConversations", () => {
     expect(result.current.reads.get("card-1")).toBe(served);
   });
 
+  test("a card that leaves the list while its read is out drops that answer, and is read again when it returns", async () => {
+    const reads = heldJudgeReads();
+    const { result, rerender } = renderHook(
+      ({ targets }) => useJudgeConversations(reads.client, RUN, targets),
+      { initialProps: { targets: [target("1")] } },
+    );
+    await waitFor(() => expect(reads.asked()).toBe(1));
+    // The node's timeline is read again: no card is shown while it is.
+    rerender({ targets: [] });
+    expect(result.current.pending).toBe(false);
+    await reads.serve(0);
+    expect(result.current.reads.get("card-1")).toEqual({ state: "pending" });
+    // The card is shown again, at the same stamp: it is asked again.
+    rerender({ targets: [target("1")] });
+    expect(result.current.pending).toBe(true);
+    await waitFor(() => expect(reads.asked()).toBe(2));
+    await reads.serve(1);
+    await waitFor(() =>
+      expect(result.current.reads.get("card-1")?.state).toBe("served"),
+    );
+    expect(result.current.pending).toBe(false);
+  });
+
   test("a first read that is refused says the dispatch's judge is not served", async () => {
     const reads = heldJudgeReads();
     const { result } = renderHook(() =>

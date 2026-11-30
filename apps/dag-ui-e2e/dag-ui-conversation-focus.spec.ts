@@ -5,13 +5,7 @@ import {
   type TimelineEvent,
   type TimelineSpan,
 } from "@onepipeline-ui/dag-model";
-import {
-  expect,
-  type Locator,
-  type Page,
-  type Route,
-  test,
-} from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import {
@@ -981,10 +975,7 @@ for (const size of [
  * it stands would act on rows about to go. A read the server refuses settles it
  * as surely as one it serves.
  */
-for (const [outcome, settle] of [
-  ["served", (route: Route) => route.continue()],
-  ["refused", (route: Route) => route.abort("failed")],
-] as const)
+for (const outcome of ["served", "refused"] as const)
   test(`the event list is busy until its dispatches' judge conversations are read, then settles once ${outcome}`, async ({
     page,
   }) => {
@@ -999,7 +990,8 @@ for (const [outcome, settle] of [
       async (route) => {
         asked += 1;
         await held;
-        await settle(route);
+        if (outcome === "served") await route.continue();
+        else await route.abort("failed");
       },
     );
     // llmlint: ignore-end[e2e_not_mocked]
