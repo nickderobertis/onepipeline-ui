@@ -339,3 +339,28 @@ test("a failed run read stays under the graph while a span's failed page is said
       .first(),
   ).toBeVisible();
 });
+
+test("a node whose sessions name no judge reads no judge conversation, and logs nothing failed", async ({
+  page,
+}) => {
+  const judgeReads: string[] = [];
+  const failed: string[] = [];
+  page.on("request", (request) => {
+    if (/\/conversations\/[^/?]+\.judge(\?|$)/u.test(request.url()))
+      judgeReads.push(request.url());
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") failed.push(message.text());
+  });
+  // The live run's dispatches relay worker turns and no judge's: no supervisor
+  // turn, no judge session record and no verdict on their settlements.
+  for (const node of ["dashboard", "foundation", "publish"]) {
+    await page.goto(`/?run=${runs().live}&node=${node}`);
+    const list = page.getByRole("region", { name: "Node transcript" });
+    await expect(list.getByRole("heading", { name: "Events" })).toBeVisible();
+    // Which judges to read is decided once the node's whole timeline is held.
+    await nodeTimelineHeld(page);
+  }
+  expect(judgeReads).toEqual([]);
+  expect(failed).toEqual([]);
+});

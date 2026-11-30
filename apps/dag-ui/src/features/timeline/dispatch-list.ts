@@ -144,6 +144,12 @@ export interface DispatchCard {
    * ending, or the member settling. A card whose stamp is unchanged is not read.
    */
   readonly judgeStamp: string;
+  /**
+   * Whether the session's own records name a judge: a supervisor's turn, a
+   * judge's `oneharness-session` record, or a settlement's verdict. Where none
+   * does, there is no judge conversation to read.
+   */
+  readonly judged: boolean;
 }
 
 export type ListSegment =
@@ -454,6 +460,8 @@ interface CardGathering {
   supervisorEnds: number;
   settled?: boolean;
   settledVerdict?: boolean;
+  /** A judge's own `oneharness-session` record was relayed on the session. */
+  judgeSession?: boolean;
 }
 
 function gathering(map: Map<number, Gathering>, turn: number): Gathering {
@@ -528,6 +536,8 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
       card.settled = true;
       card.settledVerdict = settledVerdictOf(event);
     }
+    if (event.kind === "oneharness-session" && fields.role === "judge")
+      card.judgeSession = true;
     if (event.kind === "turn-started" || event.kind === "turn-completed") {
       if (turn === undefined) {
         card.session.push(row);
@@ -961,6 +971,10 @@ function buildCard(
       ? {}
       : { conversation: card.conversation }),
     judgeStamp: `${card.supervisorEnds}|${card.settled === true ? "settled" : "live"}`,
+    judged:
+      card.rulings.size > 0 ||
+      card.judgeSession === true ||
+      card.settledVerdict !== undefined,
   };
 }
 

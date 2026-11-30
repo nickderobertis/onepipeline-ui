@@ -1284,11 +1284,11 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
         node: "dashboard",
       }),
     );
-    // The node's event list reads each dispatch's judge conversation for its
-    // rulings, and no transcript until one is opened.
-    await waitFor(() =>
-      expect(paths().some((url) => isJudgeConversation(url))).toBe(true),
-    );
+    // The node's event list reads no transcript until one is opened, and no
+    // judge conversation for a dispatch whose records name no judge: this
+    // fixture's dispatches relay no supervisor turn, judge session or verdict.
+    await screen.findAllByRole("region", { name: /^Dispatch \d+$/ });
+    expect(paths().some((url) => isJudgeConversation(url))).toBe(false);
     const transcriptReads = () =>
       paths().filter((url) => isConversation(url) && !isJudgeConversation(url))
         .length;

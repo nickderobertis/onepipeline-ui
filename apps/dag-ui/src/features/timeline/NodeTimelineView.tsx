@@ -550,23 +550,26 @@ function NodeExecution({
   );
   const judgeTargets = useMemo(
     () =>
-      unjudged.segments.flatMap((segment) =>
-        segment.kind === "card" && segment.card.conversation !== undefined
-          ? [
-              {
-                id: segment.card.id,
-                conversation: segment.card.conversation,
-                // The journal's judge records, and how far the judge's history
-                // record has been written: the judge is read again as it works.
-                stamp: `${segment.card.judgeStamp}|${
-                  timeline.judge_activity?.[
-                    judgeConversationId(segment.card.conversation)
-                  ] ?? ""
-                }`,
-              },
-            ]
-          : [],
-      ),
+      unjudged.segments.flatMap((segment) => {
+        if (segment.kind !== "card" || segment.card.conversation === undefined)
+          return [];
+        const activity =
+          timeline.judge_activity?.[
+            judgeConversationId(segment.card.conversation)
+          ];
+        // A session no record names a judge for, and whose judge the run's
+        // pointer file names no call of, has no judge conversation to read.
+        if (!segment.card.judged && activity === undefined) return [];
+        return [
+          {
+            id: segment.card.id,
+            conversation: segment.card.conversation,
+            // The journal's judge records, and how far the judge's history
+            // record has been written: the judge is read again as it works.
+            stamp: `${segment.card.judgeStamp}|${activity ?? ""}`,
+          },
+        ];
+      }),
     [unjudged, timeline.judge_activity],
   );
   // Only once the node's whole timeline has been read: a stamp read off the
