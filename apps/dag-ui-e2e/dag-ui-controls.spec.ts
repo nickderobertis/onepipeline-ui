@@ -615,8 +615,34 @@ async function transcriptsShown(page: Page, runId: string): Promise<string[]> {
  * a CI runner whose crate tiers ran beside it, one of those starts ran past an
  * assertion's wait, and their sum past the journey's.
  */
+/** DIAGNOSTIC (reverted after one CI run). */
+const DIAG_REQUESTS: string[] = [];
+
 async function visit(page: Page, address: string): Promise<void> {
   if (page.url() === "about:blank") {
+    // DIAGNOSTIC (reverted after one CI run): the requests this page makes, printed only if the turns never show.
+    const t0 = Date.now();
+    const log = DIAG_REQUESTS;
+    log.length = 0;
+    page.on("request", (r) =>
+      log.push(`${Date.now() - t0} + ${r.method()} ${r.url().slice(0, 200)}`),
+    );
+    page.on("requestfinished", (r) =>
+      log.push(`${Date.now() - t0} - ${r.url().slice(0, 200)}`),
+    );
+    page.on("requestfailed", (r) =>
+      log.push(
+        `${Date.now() - t0} x ${r.url().slice(0, 200)} ${r.failure()?.errorText}`,
+      ),
+    );
+    page.on("console", (m) =>
+      log.push(
+        `${Date.now() - t0} console.${m.type()} ${m.text().slice(0, 300)}`,
+      ),
+    );
+    page.on("pageerror", (e) =>
+      log.push(`${Date.now() - t0} pageerror ${String(e).slice(0, 300)}`),
+    );
     await page.goto(`/${address}`);
     return;
   }
@@ -691,7 +717,63 @@ async function expectTranscriptShown(
           `^Turn ${conversation.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.\\d+ from `,
         ),
       });
-    await expect(turns).toHaveCount(conversation.turns.length);
+    try {
+      await expect(turns).toHaveCount(conversation.turns.length);
+    } catch (failure) {
+      // DIAGNOSTIC (reverted after one CI run): CI's DOM at the failure, in the job log.
+      const state = await page
+        .evaluate(() => {
+          const section = document.querySelector(
+            'section[aria-label="Timeline item detail"]',
+          );
+          const hidden = (el: Element | null) => {
+            const out: string[] = [];
+            for (
+              let e = el;
+              e !== null && e !== document.documentElement;
+              e = e.parentElement
+            ) {
+              const cs = getComputedStyle(e);
+              out.push(
+                `${e.tagName}#${e.id}.${String(e.getAttribute("class")).slice(0, 40)}[${e.getAttribute("aria-label") ?? ""}] vis=${cs.visibility} disp=${cs.display} ah=${e.getAttribute("aria-hidden")} inert=${e.hasAttribute("inert")} behind=${e.hasAttribute("data-app-behind-first-screen")}`,
+              );
+            }
+            return out;
+          };
+          const articles = [...document.querySelectorAll("article")].map(
+            (a) => ({
+              name: a.getAttribute("aria-label"),
+              inSection: section?.contains(a) ?? false,
+            }),
+          );
+          return {
+            url: location.href,
+            now: Date.now() - performance.timeOrigin,
+            roots: [...document.body.children].map(
+              (c) =>
+                `${c.tagName}#${c.id} style=${c.getAttribute("style")} behind=${c.hasAttribute("data-app-behind-first-screen")}`,
+            ),
+            section: section === null ? "absent" : hidden(section),
+            turnArticles: articles.filter((a) => a.name?.startsWith("Turn ")),
+            firstTurnAncestors: hidden(
+              [...document.querySelectorAll("article")].find((a) =>
+                a.getAttribute("aria-label")?.startsWith("Turn "),
+              ) ?? null,
+            ),
+            articleCount: articles.length,
+          };
+        })
+        .catch((error: unknown) => `evaluate failed: ${String(error)}`);
+      console.log(`DIAG state ${JSON.stringify(state, null, 1)}`);
+      console.log(`DIAG requests\n${DIAG_REQUESTS.join("\n")}`);
+      console.log(
+        `DIAG snapshot\n${await page
+          .locator("body")
+          .ariaSnapshot()
+          .catch((error: unknown) => String(error))}`,
+      );
+      throw failure;
+    }
     shown.push(await turns.allTextContents());
   }
   for (const span of dispatches.filter(
