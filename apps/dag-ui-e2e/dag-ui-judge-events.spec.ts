@@ -144,9 +144,38 @@ async function openWhole(group: Locator): Promise<void> {
 const workerTurn = (id: string) =>
   Number(id.slice(id.lastIndexOf(".") + 1)) + 1;
 
+/**
+ * The worker turn a served ruling is read under: the one its `rules_on` names,
+ * else — a ruling on a turn the worker's transcript holds none of — a
+ * supervisor's own count among the conversation's supervisors, a verdict
+ * judge's the last worker turn.
+ */
+function rulingOn(
+  served: readonly Turn[],
+  turn: Turn,
+  workers: number,
+): number {
+  const tied = turn.judge?.rules_on?.turn;
+  if (tied !== undefined) return workerTurn(tied);
+  if (turn.judge?.kind !== "supervisor") return workers;
+  return (
+    served.filter((each) => each.judge?.kind === "supervisor").indexOf(turn) + 1
+  );
+}
+
+/** The last worker turn any served ruling is tied to. */
+const tiedWorkers = (served: readonly Turn[]): number =>
+  served.reduce((most, turn) => {
+    const tied = turn.judge?.rules_on?.turn;
+    return tied === undefined ? most : Math.max(most, workerTurn(tied));
+  }, 0);
+
 /** What a group's header is called for one served judge turn. */
-function rulingTitle(turn: Turn, settled?: boolean): string {
-  const on = workerTurn(turn.judge?.rules_on?.turn ?? "");
+function rulingTitle(
+  turn: Turn,
+  settled?: boolean,
+  on = workerTurn(turn.judge?.rules_on?.turn ?? ""),
+): string {
   const word = readRuling(
     turn.assistant ?? "",
     turn.judge?.kind === "verdict" ? settled : undefined,
@@ -235,11 +264,7 @@ async function cardsOfTurns(
   const settled = { 1: true, 2: false, 3: false } as const;
   for (const n of [1, 2, 3] as const) {
     const served = await judge(page, facts.sessions[n - 1] ?? "");
-    const workers = served.reduce(
-      (most, turn) =>
-        Math.max(most, workerTurn(turn.judge?.rules_on?.turn ?? "")),
-      0,
-    );
+    const workers = tiedWorkers(served);
     const expected: string[] = ["Session"];
     for (let worker = 1; worker <= workers; worker += 1) {
       expected.push(`Worker turn ${worker}`);
@@ -247,7 +272,8 @@ async function cardsOfTurns(
         if (
           (turn.judge?.kind === "supervisor" ||
             turn.judge?.kind === "verdict") &&
-          workerTurn(turn.judge.rules_on?.turn ?? "") === worker
+          turn.judge.rules_on !== undefined &&
+          workerTurn(turn.judge.rules_on.turn) === worker
         )
           expected.push(
             turn.user === "" && turn.tools.length === 0
@@ -259,6 +285,20 @@ async function cardsOfTurns(
               : rulingTitle(turn, settled[n]),
           );
     }
+    // A ruling tied to no worker turn still reads, after the turns, under its
+    // own count: dispatch 2's second ruling, on a turn its worker never took.
+    const untied = served.filter(
+      (turn) =>
+        (turn.judge?.kind === "supervisor" || turn.judge?.kind === "verdict") &&
+        turn.judge.rules_on === undefined,
+    );
+    expect(untied, `dispatch ${n}'s untied rulings`).toHaveLength(
+      n === 2 ? 1 : 0,
+    );
+    for (const turn of untied)
+      expected.push(
+        rulingTitle(turn, settled[n], rulingOn(served, turn, workers)),
+      );
     expect(
       await groups(card(list, n)).evaluateAll((all) =>
         all.map((group) => group.getAttribute("aria-label")),
@@ -353,14 +393,17 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
       .map((event) => event.record_id ?? event.id),
   );
   for (const n of [1, 2, 3] as const) {
-    for (const turn of await judge(page, facts.sessions[n - 1] ?? "")) {
+    const conversation = await judge(page, facts.sessions[n - 1] ?? "");
+    const workers = tiedWorkers(conversation);
+    for (const turn of conversation) {
       if (turn.judge?.kind !== "supervisor" && turn.judge?.kind !== "verdict")
         continue;
       const missing = turn.user === "" && turn.tools.length === 0;
+      const on = rulingOn(conversation, turn, workers);
       const group = card(list, n).getByRole("region", {
         name: missing
-          ? `Judge ruling on turn ${workerTurn(turn.judge.rules_on?.turn ?? "")} · not done`
-          : rulingTitle(turn, settled[n]),
+          ? `Judge ruling on turn ${on} · not done`
+          : rulingTitle(turn, settled[n], on),
       });
       await openWhole(group);
       const shown = await rows(group).evaluateAll((all) =>

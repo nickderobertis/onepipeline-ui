@@ -8144,6 +8144,12 @@ export function buildJudgeTurnsRuns(root) {
     1,
     '{"completion":true,"reason":"Part one is committed."}',
   );
+  // A ruling on a worker turn the worker's transcript holds none of, which the
+  // read API serves with no `rules_on`.
+  second.supervisorTurn(
+    2,
+    '{"completion":false,"message":"Part two is not started."}',
+  );
   second.verdictJudge(
     "**Verdict: not met.** Part one is committed, but no journey drives it yet.",
     { harness: "claude" },
