@@ -160,6 +160,19 @@ const WORKSPACE_PREFIX = "dag-ui-e2e-";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 /**
+ * Where a server over `workspace` traces its requests: one file per fixture
+ * workspace under the e2e project's `test-results/request-traces/`.
+ */
+function requestTraceFor(workspace) {
+  const directory = join(
+    REPO_ROOT,
+    "apps/dag-ui-e2e/test-results/request-traces",
+  );
+  mkdirSync(directory, { recursive: true });
+  return join(directory, `${basename(workspace)}.jsonl`);
+}
+
+/**
  * Report a failure and stop, under the same exit-code contract the crate serves:
  * `2` is a usage error — the caller asked for something this cannot mean — and
  * `70` is this side failing at something it was asked to do correctly. A server
@@ -473,6 +486,11 @@ async function serve(workspace, port, ui, corpus) {
         // operator's own oneharness history, behind a lock every turn on the
         // host shares.
         ONEPIPELINE_PROJECT_DIR: overridesDir(workspace),
+        // Every request this server answers, with how long its read waited for
+        // a worker and how long it took: kept under `test-results/`, which a
+        // failed test-linux uploads, so a read a journey waited on can be told
+        // apart as queued in the server or slow in itself.
+        ONEPIPELINE_UI_REQUEST_TRACE: requestTraceFor(workspace),
         XDG_STATE_HOME: join(workspace, "state"),
         // Confine any library cache writes to this fixture's workspace.
         XDG_CACHE_HOME: join(workspace, "cache"),

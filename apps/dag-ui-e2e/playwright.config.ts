@@ -289,13 +289,20 @@ export default defineConfig({
   ],
   use: {
     baseURL: `http://${LOOPBACK}:${session.ui}`,
-    // A failing journey keeps its trace — every request with when it left and
-    // when it was answered, the console and the DOM at each step — so a read
-    // that never answered on CI can be read back rather than guessed at.
-    // ci.yml's test-linux uploads `test-results/` when the job fails.
-    // Screenshots are off: the DOM snapshots say what was drawn, at less cost
-    // to every journey that records one.
-    trace: { mode: "retain-on-failure", screenshots: false },
+    // On a re-run of a failed CI job, a failing journey keeps its trace —
+    // every request with when it left and when it was answered, the console and
+    // the DOM at each step — so a read that never answered can be read back
+    // rather than guessed at; ci.yml's test-linux uploads `test-results/` when
+    // the job fails. Only on a re-run: recording snapshots costs every journey
+    // on a loaded runner, and a first attempt that passes should pay nothing.
+    // Screenshots are off: the DOM snapshots say what was drawn.
+    trace: {
+      mode:
+        Number(process.env.GITHUB_RUN_ATTEMPT ?? "1") > 1
+          ? "retain-on-failure"
+          : "off",
+      screenshots: false,
+    },
   },
   /**
    * Every timeout below is a *readiness* budget: how long a process may take to bind
