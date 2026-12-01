@@ -24,6 +24,8 @@ const factsSchema = z.object({
   cwd: z.string(),
   environment: z.record(z.string(), z.string()),
   removed: z.array(z.string()),
+  /** The session every run of the world is launched as. */
+  launcher: z.string().min(1),
 });
 type Facts = z.infer<typeof factsSchema>;
 
@@ -43,10 +45,15 @@ test.afterEach(async () => {
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-/** The provisioned CLI, as the world's own session, in the world's environment. */
+/**
+ * The provisioned CLI, as the world's own session — the one whose recorded
+ * history holds the words the user said, which an answer relayed as the user's
+ * is held to — in the world's environment.
+ */
 function cli(facts: Facts, args: readonly string[]): string {
   const env = { ...process.env, ...facts.environment };
   for (const name of facts.removed) delete env[name];
+  env.ONEPIPELINE_LAUNCHER_SESSION = facts.launcher;
   return execFileSync(facts.engine, args, {
     cwd: facts.cwd,
     env,

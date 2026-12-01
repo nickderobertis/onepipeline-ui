@@ -169,10 +169,14 @@ test("the run's rendered summaries count each held node under its own word, and 
     .getByRole("navigation")
     .getByRole("button", { name: new RegExp(run) });
   await expect(row).toBeVisible();
-  // The state word is the driver's liveness, which this host reads for itself;
-  // the counts after it are the run's.
-  await expect(row.getByText(/ · 1 done$/)).toHaveText(/^[a-z-]+ · 1 done$/);
-  await expect(row).not.toContainText(/running|failed|blocked|unknown/);
+  // Its tooltip, the one line keeping room for the name: the state word is the
+  // driver's liveness, which this host reads for itself; the counts after it are
+  // the run's.
+  await expect(row).toHaveAttribute("title", /^[a-z-]+ · 1 done$/);
+  await expect(row).not.toHaveAttribute(
+    "title",
+    /running|failed|blocked|unknown/,
+  );
 
   // The Host page's run list renders every word the run's summary counts: each
   // held node under its own, beside the landed node and the one behind them, in

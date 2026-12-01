@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Every successful response carries the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(31), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(32), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -73,8 +73,11 @@ fn receipt_json(receipt: &onepipeline::verbs::Receipt) -> Value {
     json!({ "receipt": receipt, "advice": receipt.advice })
 }
 
-/// `onepipeline reply RUN --as user`: `envelope`, byte for byte, as the user's
-/// words, under `correlation` where one is named.
+/// `onepipeline reply RUN --as manager`: `envelope`, byte for byte, as the
+/// manager's own ruling, under `correlation` where one is named. The manager's
+/// because these are the planner's commands rather than words a person gave:
+/// the engine holds a reply recorded as the user's to the acting session's
+/// recorded user turns (`surface_records::answer` relays one).
 fn engine_reply(
     root: &Path,
     run: &str,
@@ -92,13 +95,13 @@ fn engine_reply(
         &run_paths(root, run),
         correlation.as_ref(),
         envelope,
-        onepipeline::provenance::Provenance::User,
+        onepipeline::provenance::Provenance::Manager,
     )
     .map(|receipt| receipt_json(&receipt))
     .map_err(|refused| refused.to_string())
 }
 
-/// `onepipeline reply RUN FILE --as user`, run as the pinned CLI in an
+/// `onepipeline reply RUN FILE --as manager`, run as the pinned CLI in an
 /// environment changed by `environment` — for a reply that waits on a live
 /// driver under a reply timeout the journey names, which the engine reads off
 /// its own process's environment. The receipt the CLI printed, as JSON. Every
@@ -121,7 +124,7 @@ fn cli_reply(
             run,
             path.to_str().expect("a UTF-8 path"),
             "--as",
-            "user",
+            "manager",
         ],
         environment,
     );
@@ -152,7 +155,7 @@ fn cli_reply_in(
             run,
             path.to_str().expect("a UTF-8 path"),
             "--as",
-            "user",
+            "manager",
         ])
         .current_dir(dir)
         .env(onepipeline_ui::store::RUNS_DIR_ENV, root)

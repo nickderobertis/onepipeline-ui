@@ -87,17 +87,59 @@ the API, or route those paths to it.
 
 ## Use
 
-**Projects are the sidebar's one list.** Groups come from `GET /api/v2/projects`,
-most recent activity first, and expand into runs by newest launch first, with undated launches last by activity.
-Each is one row with its count, collapsed but for the selected run's project; its
-chevron opens or closes it and its row selects its newest visible run and opens it.
-A run is one row of state dot, name and kind tag, with its counts in a hover title
-and, on the selected run's row, a second line. Rows that change order travel to
-their new places, unless the reader prefers reduced motion. Effective `labels.kind`
-values populate the one **Run kinds** dropdown from data, including unfamiliar kinds;
-all are shown by default and hidden kinds are kept in repeated `hide-kind` URL
-parameters. A run without a kind carries no badge. Runs without a resolved group sit under **Other
-runs** at the end. Copy-origin and overlay groups are resolved by the engine.
+**The sidebar is one list: the launching sessions, then the projects.** It starts
+with one row per **launching session** — the person's own harness session a run was
+launched from, which a sidebar row names in `session` (schema 32) only where the
+server's oneharness history holds that session's file, so no session without recorded
+history is ever drawn. Sessions are ordered by their runs' latest activity, newest
+first; a session's row reads its launcher word alone, with the first four characters
+of its session key after it where another listed session shares the word, and its
+tooltip names its key and its **newest run**'s launch time — the run the sidebar orders
+first among the session's, by newest launch, undated launches after dated ones by
+activity. Under each session are its projects, one row per project its root runs are
+in, and under each project its root runs. Then, with no heading or separator, come
+the project groups of every run with no recorded session, from the same rows, most
+recent activity first, and **Other runs** at the end for runs without a resolved group.
+
+**A run launched for another run is drawn under it.** A row's `parent`, from the
+run's `labels.parent`, names the run it was launched for — a planning run's spikes run,
+a run's follow-ups run — and the child is drawn there, newest launch first, whatever
+its own project or session, and nowhere else. A run whose `parent` names a run the
+sidebar does not hold is a root.
+
+**Every row is one line of names.** A session row is its chevron and its label; a
+project row its chevron, its name and its count; a run row its state dot, a chevron
+where runs were launched for it, and its name, cut short rather than wrapped. A run's
+kind, state and node counts are its tooltip, the selected run's included, and no row
+carries a project prefix, an id beside its name, a time, a kind tag or a count of
+children. Each level of nesting is one 8px step (`--nav-indent`). A project row's
+count is the runs drawn directly under it: its root runs after the Run kinds filter,
+a hidden run's shown children counted in its place, its runs' children not at all.
+
+**What starts open.** Sessions start expanded; every project row starts collapsed,
+under a session or not, and so does every run with children. A chevron opens or
+closes its row and chooses nothing. Choosing a project row expands it and opens the
+run it draws first, its newest launch. The selected run's session, project row and
+the runs it is nested under open once when it is selected — by a choice or by an
+address naming it — so its row is in view; a reader may close them after. Rows that
+change order travel to their new places, unless the reader prefers reduced motion.
+
+**Run kinds.** Effective `labels.kind` values populate the one **Run kinds** dropdown
+from data, including unfamiliar kinds; all are shown by default and hidden kinds are
+kept in repeated `hide-kind` URL parameters. A hidden kind's runs are drawn nowhere,
+and each one's shown children are drawn in its place. Copy-origin and overlay groups
+are resolved by the engine.
+
+**A session's conversation.** Choosing a session row opens its conversation in the
+view a dispatch's conversation opens in — the same panel and transcript card
+(`ConversationDetail` in `features/timeline/TimelineItemDetail.tsx`) — read from
+`GET /api/v2/runs/{run}/conversations/{id}` with the reserved id `launching-session`, on the
+session's newest run,
+and the address names it as `?session=<key>`. Its turns are the session's own, the
+person's words byte for byte; the shared conversation component shows no per-turn time
+and no action item's identity, and this view adds none. Choosing a run leaves it. An
+address naming a session the sidebar does not list lands where an address naming
+nothing does. The run page's header is unchanged by any of this.
 
 There is no project landing or separate project page. The run id stays in `?run=`;
 its launching session is in the **Run details** card on Overall. **Host** opens the host's
@@ -107,8 +149,8 @@ confirmation naming each owner and the number of runs it affects.
 
 At phone width (`max-width: 640px`) the navigation is a drawer over a scrim, closed
 until the top bar's menu button opens it, and the main area has the whole width.
-Choosing a run, Host or Action items closes it, as do Escape and the scrim; a project
-row leaves it open so its runs can be chosen.
+Choosing a run, a session, Host or Action items closes it, as do Escape and the scrim; a
+project row leaves it open so its runs can be chosen.
 
 **Two update settings, each remembered per browser.** **Navigation updates**, under
 Run kinds, defaults to every 30 seconds, so rows do not jump while being read. **Main

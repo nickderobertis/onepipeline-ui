@@ -159,23 +159,24 @@ p {
   font-size: 11px;
 }
 
-/* One structured line: the dot and the tag take what they need and the name the
-   rest, so neither a long name nor a tag leaves dead space. The selected run's
-   counts are a second line, under the name. */
+/* One line: the dot takes what it needs and the name the rest, cut short rather
+   than wrapped. A run's kind, state and counts are its tooltip. */
 .run-link {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
+  grid-template-columns: 10px minmax(0, 1fr);
   align-items: center;
   width: 100%;
-  gap: 2px 7px;
+  min-width: 0;
+  gap: 7px;
   margin: 1px 0;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: inherit;
   font-size: 12px;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -192,28 +193,6 @@ p {
 .run-link-name {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-link-tag {
-  max-width: 96px;
-  overflow: hidden;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  font-size: 10px;
-  line-height: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-link-counts {
-  grid-column: 2 / -1;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2476,6 +2455,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   gap: 10px;
 }
 .nav-rows {
+  --nav-indent: 8px;
   margin-top: 10px;
 }
 .project-group {
@@ -2489,10 +2469,24 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   padding: 0;
   list-style: none;
 }
-.project-row {
+/* Every row is one line under the rows it is nested in, each level of nesting a
+   step of --nav-indent: a session's projects, a project's runs, a run's children. */
+.project-row,
+.run-row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   align-items: stretch;
+  padding-left: calc(var(--nav-depth, 0) * var(--nav-indent));
+}
+.run-row {
+  align-items: center;
+}
+.session-open {
+  font-size: 13px;
+}
+.session-open[data-active="true"] {
+  background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 .project-toggle,
 .project-open {
@@ -2512,6 +2506,8 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .project-open {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   min-height: 26px;
@@ -2600,7 +2596,8 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   .nav-pages > button {
     flex: 1;
   }
-  .project-row {
+  .project-row,
+  .run-row {
     grid-template-columns: 44px minmax(0, 1fr);
   }
   .project-toggle {
