@@ -1,7 +1,7 @@
 import { isProjectId } from "@onepipeline-ui/dag-model";
 import {
   type EventType,
-  isEventType,
+  eventTypesNamed,
 } from "@onepipeline-ui/timeline-categories";
 import { useCallback, useSyncExternalStore } from "react";
 import { isOpaqueId } from "../first-screen/address";
@@ -172,9 +172,7 @@ export function useUrlSelection(): UrlSelection {
     list,
     host: params.get("page") === "host",
     hiddenKinds: params.getAll("hide-kind"),
-    hiddenEventTypes: [...new Set(params.getAll("hide-event"))].filter(
-      isEventType,
-    ),
+    hiddenEventTypes: eventTypesNamed(params.getAll("hide-event")),
     selectEventTypes: (hidden) =>
       update((next) => {
         next.delete("hide-event");

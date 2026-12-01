@@ -1551,6 +1551,31 @@ fn a_run_stopped_or_settled_retires_only_its_own_holds_and_tells_their_owner() {
         .map(id_of)
         .collect();
     assert_eq!(step_items.len(), 2);
+    // The driver `start --attach` retains goes on driving after each decision,
+    // so a step's item is raised by that driver in its own time rather than by
+    // an `adopt` here, which the engine refuses while it is active.
+    let gate = |node: &str| {
+        let key = format!("run:{settled}#{node}");
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            if let Some(view) = world
+                .listed(&["--run", &settled])
+                .iter()
+                .find(|v| v["item"]["dedup_key"] == key)
+            {
+                break id_of(view);
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the retained driver never raised {key}"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    // The settled run's first gates are raised by its driver whenever it gets
+    // to them; on a loaded runner that is after this watch, and their
+    // `human-item-raised` would then read as the stop's news.
+    let (notes_gate, sign_gate) = (gate("notes"), gate("sign"));
     world.watch(owner);
 
     world.ok(Some(owner), &["stop", &stopped]);
@@ -1589,29 +1614,8 @@ fn a_run_stopped_or_settled_retires_only_its_own_holds_and_tells_their_owner() {
         );
         assert_eq!(response.status, 200, "{}", response.body);
     };
-    // The driver `start --attach` retains goes on driving after each decision,
-    // so a later step's item is raised by that driver in its own time rather
-    // than by an `adopt` here, which the engine refuses while it is active.
-    let gate = |node: &str| {
-        let key = format!("run:{settled}#{node}");
-        let deadline = Instant::now() + Duration::from_secs(60);
-        loop {
-            if let Some(view) = world
-                .listed(&["--run", &settled])
-                .iter()
-                .find(|v| v["item"]["dedup_key"] == key)
-            {
-                break id_of(view);
-            }
-            assert!(
-                Instant::now() < deadline,
-                "the retained driver never raised {key}"
-            );
-            std::thread::sleep(Duration::from_millis(100));
-        }
-    };
     complete(&host);
-    complete(&gate("notes"));
+    complete(&notes_gate);
     let settles = world.raise(
         owner,
         &input(
@@ -1622,7 +1626,7 @@ fn a_run_stopped_or_settled_retires_only_its_own_holds_and_tells_their_owner() {
             json!({"scope": "work", "run": settled, "node": "notes"}),
         ),
     );
-    complete(&gate("sign"));
+    complete(&sign_gate);
     complete(&gate("ship"));
     world.ok(
         Some(owner),

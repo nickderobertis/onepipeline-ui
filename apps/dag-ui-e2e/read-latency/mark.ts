@@ -9,10 +9,16 @@ import type { LiveRunDetail, RunTimeline } from "@onepipeline-ui/dag-model";
 import { z } from "zod";
 // llmlint: ignore-block[shared_ui_graduates_to_its_own_project] no second app consumes these: this is dag-ui's own first-screen check, in its e2e project, whose project.json declares `implicitDependencies: ["dag-ui"]`, so the graph holds the edge. The expected screen is the app's own models over the answer the browser received, because a second reading here would mark a screen against itself. Graduating these to a shared project would move about 2,100 lines out of the app, including timeline-model's React elements and the item-reading component, for a test oracle alone; that move is drafted as a follow-up.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- the mark checks the screen against the app's own view models, the spike's check, so the expected value cannot be a second reading of the app.
+import {
+  dispatchList,
+  GROUP_ROW_LIMIT,
+  openByDefault,
+} from "../../dag-ui/src/features/timeline/dispatch-list";
+// eslint-disable-next-line @nx/enforce-module-boundaries -- the mark checks the screen against the app's own view models, the spike's check, so the expected value cannot be a second reading of the app.
 import { graphTimeline } from "../../dag-ui/src/features/timeline/graph-timeline";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- the mark checks the screen against the app's own view models, the spike's check, so the expected value cannot be a second reading of the app.
 import {
-  eventList,
+  joinedEventList,
   nodeTimelineV2,
   readingRows,
   transcriptEntries,
@@ -143,7 +149,9 @@ export const SCREEN_OBSERVER = `
       line: bars.length,
       node_heading: node?.getAttribute("aria-label") ?? null,
       node_state: text(document, ".node-view-state"),
-      rows: transcript ? [...transcript.querySelectorAll(".transcript-item")].map((row) => row.getAttribute("aria-label")) : [],
+      // Only the rows a reader is shown: the app also draws a folded turn's rows,
+      // hidden, which the first screen leaves out.
+      rows: transcript ? [...transcript.querySelectorAll(".transcript-item")].filter((row) => row.closest("[hidden]") === null).map((row) => row.getAttribute("aria-label")) : [],
     };
   };
   const look = () => { states.push(snapshot()); };
@@ -308,11 +316,28 @@ function checkNode(
       range[1],
     ),
   );
-  // The event list as the app draws it with every type shown and no block opened:
-  // one row per surface, and each repeated loop as one pass inside its block.
-  const rows = readingRows(
-    transcriptEntries(eventList(projection.tree), new Set()),
-  ).map((row) => row.displayLabel);
+  // The event list as the app shows it with every type shown, no judge read yet
+  // and no block opened: each dispatch a card whose default-open turns show their
+  // first rows, a repeat as one pass; elsewhere one row per surface, each
+  // repeated loop as one pass inside its block.
+  const list = dispatchList(projection.tree, new Map(), new Set());
+  const opened = openByDefault(list);
+  const rows = list.segments.flatMap((segment) =>
+    segment.kind === "rows"
+      ? readingRows(
+          transcriptEntries(joinedEventList(segment.rows), new Set()),
+        ).map((row) => row.displayLabel)
+      : segment.card.groups.flatMap((group) =>
+          opened.has(group.id)
+            ? group.entries
+                .slice(0, GROUP_ROW_LIMIT)
+                .flatMap((entry) =>
+                  entry.kind === "row" ? [entry.row] : entry.pass,
+                )
+                .map((row) => row.title)
+            : [],
+        ),
+  );
   if (state.rows.length !== rows.length)
     out.push(`rows: ${state.rows.length} drawn, the answer has ${rows.length}`);
   rows.forEach((row, index) => {

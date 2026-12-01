@@ -48,6 +48,93 @@ use crate::live::Hub;
 use crate::store::{RunStore, HEARTBEAT_INTERVAL};
 use crate::ui::View;
 
+/// The environment variable naming a file the server appends one JSON line to
+/// per request: its method and URI, its status and how long its response took
+/// to begin, and — for a read deferred to a blocking worker — how long it waited
+/// for one and how long the read itself took. Passive, as [`crate::live::TRACE_ENV`]
+/// is: nothing reads it back, and unset it costs nothing. It is what tells a read
+/// that waited behind others from one that was slow itself.
+pub const REQUEST_TRACE_ENV: &str = "ONEPIPELINE_UI_REQUEST_TRACE";
+
+tokio::task_local! {
+    /// The request a handler is answering, for [`answer`]'s line of the trace.
+    static TRACED_REQUEST: String;
+}
+
+/// Where [`REQUEST_TRACE_ENV`] names a file, that file; read once.
+fn request_trace() -> Option<&'static std::path::Path> {
+    static PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| std::env::var_os(REQUEST_TRACE_ENV).map(std::path::PathBuf::from))
+        .as_deref()
+}
+
+/// Append `line` to the request trace whole, one line at a time whatever other
+/// threads are tracing.
+fn trace_request(line: &Value) {
+    static TRACING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let Some(path) = request_trace() else { return };
+    let rendered = format!("{line}\n");
+    let _tracing = TRACING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = file.write_all(rendered.as_bytes());
+    }
+}
+
+/// Milliseconds from `from` to `to`.
+fn ms(from: std::time::Instant, to: std::time::Instant) -> f64 {
+    to.duration_since(from).as_secs_f64() * 1000.0
+}
+
+/// The request trace's middleware: names the request for [`answer`], and says
+/// when its response began. A no-op where no trace is named.
+async fn trace_requests(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    if request_trace().is_none() {
+        return next.run(request).await;
+    }
+    let named = format!("{} {}", request.method(), request.uri());
+    let started = std::time::Instant::now();
+    let response = TRACED_REQUEST.scope(named.clone(), next.run(request)).await;
+    trace_request(&serde_json::json!({
+        "request": named,
+        "status": response.status().as_u16(),
+        "response_ms": ms(started, std::time::Instant::now()),
+    }));
+    response
+}
+
+/// Run `work` on a blocking worker, tracing how long it waited for one and how
+/// long it took where [`REQUEST_TRACE_ENV`] names a file.
+async fn blocking<F, T>(work: F) -> Result<T, tokio::task::JoinError>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    if request_trace().is_none() {
+        return tokio::task::spawn_blocking(work).await;
+    }
+    let asked = std::time::Instant::now();
+    let done = tokio::task::spawn_blocking(move || {
+        let began = std::time::Instant::now();
+        let answered = work();
+        (answered, began, std::time::Instant::now())
+    })
+    .await?;
+    let (answered, began, ended) = done;
+    trace_request(&serde_json::json!({
+        "request": TRACED_REQUEST.try_with(Clone::clone).unwrap_or_default(),
+        "queued_ms": ms(asked, began),
+        "work_ms": ms(began, ended),
+    }));
+    Ok(answered)
+}
+
 /// How many frames the stream may buffer ahead of the client.
 ///
 /// Small on purpose: the blocking reader parks on a full channel, so a client
@@ -128,6 +215,7 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
             view: view.map(Arc::new),
         })
         .layer(axum::middleware::from_fn(crate::encoding::negotiate))
+        .layer(axum::middleware::from_fn(trace_requests))
 }
 // llmlint: ignore-end[authorization_enforced_server_side]
 
@@ -329,7 +417,7 @@ async fn answer<F>(work: F) -> Response
 where
     F: FnOnce() -> Result<Envelope<Value>, ApiError> + Send + 'static,
 {
-    match tokio::task::spawn_blocking(work).await {
+    match blocking(work).await {
         Ok(Ok(envelope)) => Json(envelope).into_response(),
         Ok(Err(error)) => error.into_response(),
         // The worker panicked. The panic itself can name a path or a record, so
@@ -346,7 +434,7 @@ where
     F: FnOnce() -> Result<T, ApiError> + Send + 'static,
     T: serde::Serialize + Send + 'static,
 {
-    match tokio::task::spawn_blocking(work).await {
+    match blocking(work).await {
         Ok(Ok(record)) => Json(record).into_response(),
         Ok(Err(error)) => error.into_response(),
         Err(_) => ApiError::Read("unexpected read failure".to_owned()).into_response(),
@@ -544,7 +632,7 @@ async fn subscribe(State(serving): Store, raw: String) -> Response {
     };
     let hub = serving.hub.clone();
     // Serialized on the blocking thread that built it, rather than on the runtime.
-    match tokio::task::spawn_blocking(move || hub.subscribe_serialized(&request)).await {
+    match blocking(move || hub.subscribe_serialized(&request)).await {
         Ok(Ok(subscribed)) => (
             axum::http::StatusCode::CREATED,
             [(
@@ -657,12 +745,11 @@ async fn node_stream(
         Ok(node) => node,
         Err(error) => return error.into_response(),
     };
-    let built =
-        match tokio::task::spawn_blocking(move || serving.hub.node_stream(&run, &node)).await {
-            Ok(Ok(built)) => built,
-            Ok(Err(error)) => return error.into_response(),
-            Err(_) => return ApiError::Read("unexpected read failure".to_owned()).into_response(),
-        };
+    let built = match blocking(move || serving.hub.node_stream(&run, &node)).await {
+        Ok(Ok(built)) => built,
+        Ok(Err(error)) => return error.into_response(),
+        Err(_) => return ApiError::Read("unexpected read failure".to_owned()).into_response(),
+    };
     let (tx, rx) = mpsc::channel::<Result<String, Infallible>>(2);
     tokio::task::spawn_blocking(move || {
         let start = NodeStreamLine::Start {

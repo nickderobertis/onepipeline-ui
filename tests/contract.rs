@@ -525,7 +525,28 @@ fn every_route_serves_the_payload_its_golden_pins() {
          would be pinned absent — read the server's own account of why on stderr"
     );
 
-    let served: [(&str, Value); 7] = [
+    let served: [(&str, Value); 9] = [
+        // The judge's conversation of a settled dispatch and the worker
+        // conversation it ruled on: the two directions of schema 31's tie, each
+        // golden carrying one, so the browser's parser and this server fail
+        // together.
+        (
+            "run-judge-conversation.json",
+            enveloped(
+                store.conversation(
+                    &run,
+                    &ConversationId::try_from(fixture_run::REVIEW_JUDGE_CONVERSATION_ID)
+                        .expect("valid"),
+                ),
+            ),
+        ),
+        (
+            "run-judged-conversation.json",
+            enveloped(store.conversation(
+                &run,
+                &ConversationId::try_from(fixture_run::REVIEW_CONVERSATION_ID).expect("valid"),
+            )),
+        ),
         (
             "runs.json",
             enveloped(store.runs(&RunsQuery::Page(RunsPage {
@@ -1183,12 +1204,12 @@ fn the_acting_sessions_key_round_trips_when_present_and_is_omitted_when_absent()
 #[test]
 fn the_schema_version_the_envelope_carries_is_the_one_the_contract_names() {
     // The contract names the version in prose; the constant is what is served.
-    assert_eq!(TELEMETRY_SCHEMA_VERSION, 30);
+    assert_eq!(TELEMETRY_SCHEMA_VERSION, 31);
     assert!(contract_text().contains(&format!("schema {TELEMETRY_SCHEMA_VERSION}")));
     // The timeline's own meaning moves on its own, so the document names it on its
     // own: a bump nobody wrote a paragraph for is a payload a client is told
     // nothing about.
-    assert_eq!(TIMELINE_SCHEMA_VERSION, 18);
+    assert_eq!(TIMELINE_SCHEMA_VERSION, 19);
     assert!(
         contract_text().contains(&format!("Timeline schema {TIMELINE_SCHEMA_VERSION}")),
         "docs/contract.md names no timeline schema {TIMELINE_SCHEMA_VERSION}"
@@ -1229,6 +1250,13 @@ fn the_fields_and_review_kinds_a_timeline_schema_added_are_the_ones_the_contract
                 && paragraph.contains(&format!("**`{field}`**"))
                 && paragraph.contains(&format!("`{kind}`")),
             "docs/contract.md's timeline schema {schema} adds no `{field}` to `{kind}`"
+        );
+    }
+    for &(schema, key) in timeline_schema::TIMELINE_DOCUMENT_ADDITIONS {
+        assert!(
+            schema <= u64::from(TIMELINE_SCHEMA_VERSION)
+                && timeline_schema_paragraph(schema).contains(&format!("**`{key}`**")),
+            "docs/contract.md's timeline schema {schema} adds no `{key}` to the document"
         );
     }
     // The one bump that re-keyed a field rather than adding one says so.
@@ -4435,5 +4463,90 @@ fn every_engine_record_of_the_event_list_corpus_is_in_its_own_shape() {
         "{}:\n{}",
         path.display(),
         refused.join("\n")
+    );
+}
+
+/// What the judge that wrote `text` reads it as, by its own reader: the ruling's
+/// word and the text it gives, or `None` where it reads no ruling.
+fn producer_reading(judge: &str, text: &str) -> Option<(&'static str, String)> {
+    match judge {
+        "supervisor" => match onejudge::parse_supervisor(text) {
+            onejudge::SupervisorOutcome::Completed { reason } => Some(("done", reason)),
+            onejudge::SupervisorOutcome::Continue { message, .. } => Some(("not done", message)),
+            onejudge::SupervisorOutcome::NoInstruction { reason } => Some(("not done", reason)),
+            onejudge::SupervisorOutcome::Unparseable { .. } => None,
+        },
+        "verdict" => match onejudge::parse_verdict(onejudge::JudgeKind::Boolean, "judge", text) {
+            Ok(onejudge::JudgeVerdict {
+                value: onejudge::JudgeValue::Bool(met),
+                reason,
+                ..
+            }) => Some((
+                if met {
+                    "criteria met"
+                } else {
+                    "criteria not met"
+                },
+                reason,
+            )),
+            Ok(_) | Err(_) => None,
+        },
+        other => panic!("a judge the fixture cannot name: {other}"),
+    }
+}
+
+/// The ruling shapes `packages/dag-model`'s `readRuling` words are the judge's
+/// own: each of `tests/fixtures/judge-rulings.json`'s texts reads, by
+/// `onejudge`'s `parse_supervisor` and `parse_verdict`, as the ruling the fixture
+/// says — and that ruling is the sentence and word the DAG view shows for it,
+/// which `ruling.test.ts` holds `readRuling` to. A shape the producer changes
+/// fails here before the view words a ruling the judge never gave.
+#[test]
+fn the_judge_rulings_the_view_words_are_the_ones_onejudge_reads() {
+    let fixture: Value =
+        serde_json::from_str(&read_fixture("judge-rulings.json")).expect("the fixture is JSON");
+    let rulings = fixture["rulings"].as_array().expect("rulings");
+    let lead = |word: &str| match word {
+        "done" => "Done",
+        "not done" => "Not done",
+        "criteria met" => "Criteria met",
+        "criteria not met" => "Criteria not met",
+        other => panic!("a word the view does not show: {other}"),
+    };
+    let mut read = 0;
+    for ruling in rulings {
+        let judge = ruling["judge"].as_str().expect("a judge");
+        let text = ruling["text"].as_str().expect("a text");
+        let produced = producer_reading(judge, text);
+        let expected = match &ruling["producer"] {
+            Value::Null => None,
+            producer => Some((
+                producer["word"].as_str().expect("a word"),
+                producer["said"].as_str().expect("what it said").to_owned(),
+            )),
+        };
+        assert_eq!(
+            produced.as_ref().map(|(word, said)| (*word, said.as_str())),
+            expected.as_ref().map(|(word, said)| (*word, said.as_str())),
+            "{text:?}"
+        );
+        match &expected {
+            // A ruling the producer reads is the one the view words.
+            Some((word, said)) => {
+                read += 1;
+                assert_eq!(ruling["word"], *word, "{text:?}");
+                assert_eq!(
+                    ruling["sentence"],
+                    format!("{}: {said}", lead(word)),
+                    "{text:?}"
+                );
+            }
+            // Text it reads no ruling from is shown as recorded.
+            None => assert_eq!(ruling["sentence"], text, "{text:?}"),
+        }
+    }
+    assert!(
+        read > 0 && read < rulings.len(),
+        "the fixture holds both kinds"
     );
 }

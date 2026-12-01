@@ -14,7 +14,12 @@
  */
 import { layoutDag } from "@onepipeline-ui/dag-layout";
 import type { LiveRunDetail, RunTimeline } from "@onepipeline-ui/dag-model";
-import { isEventType } from "@onepipeline-ui/timeline-categories";
+import {
+  eventCategoryLabel,
+  eventTypesNamed,
+  isRowKind,
+  rowKindWord,
+} from "@onepipeline-ui/timeline-categories";
 import {
   Fragment,
   type ReactNode,
@@ -22,10 +27,19 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  type DispatchCard,
+  dispatchList,
+  entryRows,
+  GROUP_ROW_LIMIT,
+  groupTitle,
+  type ListRow,
+  openByDefault,
+} from "../features/timeline/dispatch-list";
 import { graphTimeline } from "../features/timeline/graph-timeline";
 import {
   cycleLabel,
-  eventList,
+  joinedEventList,
   nodeTimelineV2,
   readingRows,
   type TimelineRow,
@@ -514,16 +528,28 @@ function useFirstNodeTimeline(
   // The event list as the app reads it under the address's filter, so the swap
   // draws the same rows in the same blocks.
   const hidden = new Set(
-    new URLSearchParams(window.location.search)
-      .getAll("hide-event")
-      .filter(isEventType),
+    eventTypesNamed(
+      new URLSearchParams(window.location.search).getAll("hide-event"),
+    ),
   );
-  const reading = transcriptEntries(
-    eventList(projection.tree, hidden),
-    new Set(),
+  // Each dispatch a card of its turns, as the app draws it before any judge's
+  // conversation is read; every other stretch in the blocks the app draws.
+  const list = dispatchList(projection.tree, new Map(), hidden);
+  const segments = list.segments.map((segment) =>
+    segment.kind === "rows"
+      ? {
+          ...segment,
+          entries: transcriptEntries(
+            joinedEventList(segment.rows, hidden),
+            new Set(),
+          ),
+        }
+      : segment,
   );
-  const rows = readingRows(reading);
-  const entries = reading;
+  const opened = openByDefault(list);
+  const rows = segments.flatMap((segment) =>
+    segment.kind === "rows" ? readingRows(segment.entries) : [],
+  );
   const starts = projection.items.map((item) => item.start);
   const ends = projection.items.map((item) => item.end ?? item.start);
   const range: readonly [number, number] =
@@ -543,7 +569,7 @@ function useFirstNodeTimeline(
       return [[Date.parse(span.started_at), Date.parse(earliest.at)]];
     },
   );
-  return { projection, rows, entries, range, unheld };
+  return { projection, rows, segments, opened, range, unheld };
 }
 
 function NodeTimeline({
@@ -553,7 +579,7 @@ function NodeTimeline({
   readonly timeline?: RunTimeline;
   readonly node: NodeView;
 }) {
-  const { projection, entries, range, unheld } = useFirstNodeTimeline(
+  const { projection, segments, opened, range, unheld } = useFirstNodeTimeline(
     timeline,
     node.id,
   );
@@ -640,28 +666,184 @@ function NodeTimeline({
                   </summary>
                 </details>
               </Reserved>
-              {transcriptRuns(entries).map((run) => {
-                const items = (
-                  <FirstEntries entries={run.entries} key={run.id} />
-                );
-                return run.dispatch === undefined ? (
-                  <Fragment key={run.id}>{items}</Fragment>
+              {segments.map((segment) =>
+                segment.kind === "card" ? (
+                  segment.card.groups.length === 0 ? null : (
+                    <FirstCard
+                      card={segment.card}
+                      key={segment.card.id}
+                      opened={opened}
+                    />
+                  )
                 ) : (
-                  <section
-                    aria-label={run.dispatch.label}
-                    className="transcript-dispatch"
-                    key={run.id}
-                  >
-                    <h3>{run.dispatch.label}</h3>
-                    {items}
-                  </section>
-                );
-              })}
+                  <Fragment key={segment.id}>
+                    {transcriptRuns(segment.entries).map((run) => (
+                      <FirstEntries entries={run.entries} key={run.id} />
+                    ))}
+                  </Fragment>
+                ),
+              )}
             </section>
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * One dispatch as the app draws it: its heading, and each turn's header with the
+ * groups the app opens first drawn open — the rows a reader is shown first, in
+ * the places the app puts them, with room where each glyph goes.
+ */
+function FirstCard({
+  card,
+  opened,
+}: {
+  readonly card: DispatchCard;
+  readonly opened: ReadonlySet<string>;
+}) {
+  return (
+    <section aria-label={card.label} className="dispatch-card">
+      <header className="dispatch-card-head">
+        <h3>{card.label}</h3>
+        <span className="dispatch-card-meta">
+          <Timestamp at={card.startedAt} /> ·{" "}
+          {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
+        </span>
+      </header>
+      {card.groups.map((group) => {
+        const open = opened.has(group.id);
+        const duration =
+          group.startedAt === undefined || group.endedAt === undefined
+            ? undefined
+            : Date.parse(group.endedAt) - Date.parse(group.startedAt);
+        const title = groupTitle(group);
+        return (
+          <section
+            aria-label={
+              group.word === undefined ? title : `${title} · ${group.word}`
+            }
+            className="turn-group"
+            data-open={open}
+            data-role={group.role}
+            key={group.id}
+          >
+            <div className="turn-group-bar">
+              <Reserved className="turn-group-head">
+                <IconRoom size={12} />
+                <IconRoom size={12} />
+                <span className="turn-group-title">{title}</span>
+                {group.word !== undefined && (
+                  <span className="turn-group-word">· {group.word}</span>
+                )}
+                {!open && <span className="turn-group-counts" />}
+                <span className="turn-group-meta">
+                  {group.startedAt !== undefined && (
+                    <Timestamp at={group.startedAt} />
+                  )}
+                  {duration !== undefined &&
+                    !Number.isNaN(duration) &&
+                    ` · ${formatDuration(Math.max(0, duration))}`}
+                </span>
+              </Reserved>
+              {group.opener !== undefined && (
+                <Reserved className="turn-group-open">
+                  <IconRoom size={12} />
+                </Reserved>
+              )}
+            </div>
+            {open && (
+              <div className="turn-group-rows">
+                {group.entries.slice(0, GROUP_ROW_LIMIT).map((entry) =>
+                  entry.kind === "row" ? (
+                    <FirstGroupRow key={entry.row.id} row={entry.row} />
+                  ) : (
+                    <section
+                      aria-label={`${cycleLabel(entry.block)}: ${entry.block.displayLabel}`}
+                      className="transcript-cycle"
+                      data-cycle-count={entry.block.count}
+                      key={entry.block.id}
+                    >
+                      <Reserved className="transcript-cycle-head">
+                        <IconRoom size={14} />
+                        <strong className="transcript-cycle-count">
+                          ×{entry.block.count}
+                        </strong>
+                        <span className="transcript-cycle-span">
+                          {cycleLabel(entry.block)}
+                        </span>
+                        <span>{`Show all ${entry.members.length}`}</span>
+                      </Reserved>
+                      {entry.pass.map((row) => (
+                        <FirstGroupRow key={row.id} row={row} />
+                      ))}
+                    </section>
+                  ),
+                )}
+                {group.entries.length > GROUP_ROW_LIMIT && (
+                  <span className="turn-group-more">
+                    Show{" "}
+                    {group.entries
+                      .slice(GROUP_ROW_LIMIT)
+                      .reduce(
+                        (total, entry) => total + entryRows(entry),
+                        0,
+                      )}{" "}
+                    more
+                  </span>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+
+/** One row of a turn as the app draws it, opening the record when pressed. */
+function FirstGroupRow({ row }: { readonly row: ListRow }) {
+  return (
+    <article
+      aria-label={row.title}
+      className="transcript-item group-row"
+      data-kind={row.label}
+      data-row-id={row.id}
+    >
+      <button
+        aria-label={`Open ${row.title}`}
+        onClick={() =>
+          ask((params) => {
+            params.set("event", row.id);
+          })
+        }
+        type="button"
+      >
+        <span className={`eyebrow row-label row-label-${row.label}`}>
+          <IconRoom size={12} />
+          {isRowKind(row.label)
+            ? rowKindWord(row.label)
+            : eventCategoryLabel(row.label)}
+        </span>
+        <span className="group-row-text" title={row.title}>
+          {row.tool !== undefined && (
+            <span className="group-row-tool">{row.tool}</span>
+          )}
+          {row.lead !== undefined && (
+            <span className="group-row-lead">{row.lead}</span>
+          )}
+          {row.command !== undefined ? (
+            <code className="group-row-command">{row.command}</code>
+          ) : row.tool === undefined && row.lead === undefined ? (
+            row.title
+          ) : null}
+        </span>
+        <span className="group-row-time">
+          {row.at !== undefined && <Timestamp at={row.at} />}
+        </span>
+      </button>
+    </article>
   );
 }
 

@@ -660,6 +660,7 @@ p {
 .node-transcript::after {
   content: "";
   display: block;
+  grid-column: 1 / -1;
   height: 50vh;
 }
 
@@ -906,6 +907,304 @@ p {
   margin-left: 24px;
 }
 
+/* A dispatch's four row kinds, each one colour per theme and nothing else: colour
+   means what happened, never who did it, so there is no worker or judge tint
+   anywhere in the list. Muted, as the user ruled on approving the design: each
+   sits at most 40% saturated and within 15 points of the base EVENT label's
+   lightness (`--muted-foreground`, 36.5% light and 73.9% dark), Tool, Message and
+   Reasoning at least 30 degrees apart, and Session the near-grey the rest of the
+   lifecycle reads in. The labels and the journeys that hold them read these. */
+:root {
+  --row-kind-tool: hsl(38 38% 38%);
+  --row-kind-message: hsl(208 36% 40%);
+  --row-kind-reasoning: hsl(266 30% 45%);
+  --row-kind-session: hsl(220 8% 42%);
+}
+.dark {
+  --row-kind-tool: hsl(38 38% 60%);
+  --row-kind-message: hsl(208 36% 63%);
+  --row-kind-reasoning: hsl(266 32% 67%);
+  --row-kind-session: hsl(220 8% 61%);
+}
+.row-label-tool {
+  color: var(--row-kind-tool);
+}
+.row-label-message {
+  color: var(--row-kind-message);
+}
+.row-label-reasoning {
+  color: var(--row-kind-reasoning);
+}
+.row-label-session-record {
+  color: var(--row-kind-session);
+}
+
+/* A row's label is the base EVENT label's twin — the eyebrow's small uppercase
+   type with no pill, border or fill — and its glyph sits before the whole word. */
+.row-label {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 0;
+  gap: 4px;
+  white-space: nowrap;
+}
+.row-label > svg {
+  flex: none;
+}
+
+/* The node's event list is one grid, and its first column is as wide as the
+   widest label in use, glyph and all: every row, a dispatch's included, takes its
+   columns from it (`subgrid`), so the labels line their words up in one column and
+   none is cut — `VERIFICATION` no more than `TOOL`. */
+.node-transcript {
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  column-gap: 0;
+}
+.node-transcript > *,
+.node-transcript .transcript-cycle > *,
+.dispatch-card > *,
+.turn-group > *,
+.turn-group-rows > * {
+  grid-column: 1 / -1;
+}
+.node-transcript > .transcript-item,
+.node-transcript .transcript-cycle,
+.node-transcript .transcript-cycle > .transcript-item,
+.turn-group-rows > .transcript-item,
+.node-transcript .transcript-item > button,
+.dispatch-card,
+.turn-group,
+.turn-group-rows {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.node-transcript .transcript-item {
+  width: auto;
+  margin-inline: 0;
+}
+/* A folded group's rows, and those past the ones a group shows, are drawn and
+   not shown: `hidden` has to win over the grid each of them is laid out in. */
+.turn-group-rows[hidden],
+.turn-group-rows > .transcript-item[hidden],
+.turn-group-rows > .transcript-cycle > .transcript-item[hidden] {
+  display: none;
+}
+.node-transcript .transcript-item > button {
+  grid-column: 1 / -1;
+  column-gap: 10px;
+}
+.node-transcript .transcript-item .eyebrow {
+  grid-column: 1;
+  width: auto;
+  overflow: visible;
+}
+.node-transcript .transcript-cycle {
+  width: auto;
+  margin-inline: 0;
+}
+
+/* One dispatch, read as its turns. */
+.dispatch-card {
+  margin: 6px 0;
+  padding: 6px 12px 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.dispatch-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 2px 0 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.dispatch-card-head > h3 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.dispatch-card-meta {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* One turn: a header that says who acted, on which turn and with what verdict,
+   and — open — its rows hanging from a thin tree line. */
+.turn-group {
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+.turn-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.turn-group-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.turn-group-open:hover,
+.turn-group-open:focus-visible {
+  background: color-mix(in oklab, var(--accent) 50%, transparent);
+  color: var(--foreground);
+}
+.turn-group-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.turn-group-bar > .turn-group-head {
+  flex: 1 1 auto;
+}
+/* The turn the reader opened from its header, marked as the row they opened is. */
+.turn-group[data-selected="true"] > .turn-group-bar {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.turn-group-chevron,
+.turn-group-role {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.turn-group-chevron {
+  transition: transform 0.15s;
+}
+.turn-group[data-open="true"] .turn-group-chevron {
+  transform: rotate(90deg);
+}
+.turn-group-title,
+.turn-group-word {
+  white-space: nowrap;
+}
+.turn-group-word {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.turn-group-counts {
+  display: inline-flex;
+  gap: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.turn-group-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.turn-group-meta {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.turn-group-rows {
+  margin: 0 0 6px 5px;
+  padding-left: 13px;
+  border-left: 1px solid var(--border);
+}
+.group-row-text {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.group-row-tool,
+.group-row-lead {
+  margin-right: 6px;
+}
+.group-row-tool,
+.group-row-time,
+.group-row-command {
+  color: var(--muted-foreground);
+}
+.group-row-command {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.group-row-state {
+  margin-left: 6px;
+  color: var(--muted-foreground);
+}
+.group-row-status {
+  margin-left: 6px;
+  color: var(--destructive, var(--muted-foreground));
+  font-weight: 600;
+}
+.group-row-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.turn-group-more {
+  justify-self: start;
+  padding: 2px 4px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* A turn's links to the rulings on it, and a ruling's to the turn it ruled on. */
+.turn-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+.turn-link {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--primary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.turn-link:hover,
+.turn-link:focus-visible {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+/* On a phone a row is its label and what happened, and a folded header its title
+   and verdict word: the times, counts and durations are what gives way. */
+@media (max-width: 640px) {
+  .group-row-time,
+  .turn-group-counts,
+  .turn-group-meta,
+  .dispatch-card-meta {
+    display: none;
+  }
+}
+
 /* `TimelinePopover`'s portal — this app's own surface, in the design system's popover
    tokens, which is the one source it and the package both read colour from. Its
    position is written by that layer. Above the detail panel, because a segment can be
@@ -968,22 +1267,20 @@ p {
   display: flex;
   flex-direction: column;
 }
-.drawer-close {
-  position: absolute;
-  z-index: 2;
-  top: 12px;
-  right: 12px;
+/* The panel's own bar, holding Close above the reading rather than over it: in the
+   column's flow, so nothing the reading draws at its top lies under the control. */
+.drawer-bar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 6px 8px 0;
 }
-/* Pinned within its card, beneath the panel's own controls: the close button
-   (z-index 2) stays above it, and it is painted in the card's own colour so the
-   turns scrolling under it never show through around it. Its right edge stops
-   short of where the panel's Close sits once it is pinned at the top, so no control
-   of the timeline lies under Close. */
+/* Pinned within its card, painted in the card's own colour so the turns scrolling
+   under it never show through around it. */
 .conversation-timeline-sticky {
   position: sticky;
   z-index: 1;
   top: 0;
-  padding-right: 44px;
   padding-bottom: 10px;
   background: var(--card);
 }
@@ -1033,11 +1330,6 @@ p {
 }
 .conversation-focus-room {
   height: 100vh;
-}
-/* An oneharness invocation opened from the timeline has no pinned card: its item
-   is placed clear of the panel's own Close control instead. */
-.harness-conversation-focused {
-  --conversation-focus-offset: 52px;
 }
 .node-timeline-sticky [data-testid="timeline-cursor"] {
   pointer-events: none;
@@ -1190,12 +1482,6 @@ p {
 .detail-title h2 {
   margin: 0;
   font-size: 19px;
-}
-
-/* The panel's own close control floats over its content, so the record's heading
-   keeps a lane clear for it rather than putting its status badge underneath. */
-.detail-drawer .detail-title {
-  padding-right: 40px;
 }
 
 .section-heading {
@@ -1994,6 +2280,11 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     position: fixed;
     inset: 0;
     width: 100vw;
+  }
+  /* A thumb's target, like every other control at this width. */
+  .drawer-close {
+    width: 44px;
+    height: 44px;
   }
 
   .metric-grid,

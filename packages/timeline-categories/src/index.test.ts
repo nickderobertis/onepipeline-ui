@@ -13,7 +13,10 @@ import {
   eventCategoryLabel,
   eventType,
   eventTypeLabel,
+  eventTypesNamed,
   isEventType,
+  ROW_KINDS,
+  rowKindWord,
   type TypedRow,
 } from "./index.js";
 
@@ -64,6 +67,9 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   // rather than a step of the node's life.
   "node-requeued": "recovery",
   "boundary-retried": "recovery",
+  // The engine's request that a settled node run again (`edits.rs`), which the
+  // event list files under the Session group of the dispatch it opens.
+  "retry-requested": "recovery",
   "edit-committed": "repository",
   "command-accepted": "planning",
   // A `kind: command` node's command starting and ending: the node's own unit of
@@ -383,8 +389,13 @@ describe("event types", () => {
       [{ kind: "queued", span: true }, "contention"],
       [{ kind: "gate-run" }, "verification"],
       [{ kind: "pr-created" }, "publication"],
-      [{ kind: "session-opened" }, "session"],
-      [{ kind: "dispatch", span: true }, "session"],
+      [{ kind: "session-opened" }, "session-record"],
+      [{ kind: "dispatch", span: true }, "session-record"],
+      [{ kind: "turn-activity", activity: "tool_call" }, "tool"],
+      [{ kind: "turn-activity", activity: "tool_result" }, "tool"],
+      [{ kind: "turn-activity", activity: "message" }, "message"],
+      [{ kind: "turn-message" }, "message"],
+      [{ kind: "turn-activity", activity: "reasoning" }, "reasoning"],
       [{ kind: "push" }, "repository"],
       [{ kind: "node-settled" }, "lifecycle"],
       [{ kind: "worktree-pruned" }, "activity"],
@@ -399,6 +410,32 @@ describe("event types", () => {
       EVENT_TYPES.length,
     );
     expect(isEventType("detailed")).toBe(false);
+  });
+
+  test("the four row kinds are filtered under their own names, never under Session lifecycle", () => {
+    expect(ROW_KINDS.map(eventTypeLabel)).toEqual([
+      "Tool call",
+      "Message",
+      "Reasoning",
+      "Session",
+    ]);
+    expect(ROW_KINDS.map(rowKindWord)).toEqual([
+      "Tool",
+      "Message",
+      "Reasoning",
+      "Session",
+    ]);
+    // `session` is no type of its own any more: every record it filed is one of
+    // the four, so an address that hid it hides all four.
+    expect(isEventType("session")).toBe(false);
+    expect(eventTypesNamed(["session", "surface", "detailed"])).toEqual([
+      "tool",
+      "message",
+      "reasoning",
+      "session-record",
+      "surface",
+    ]);
+    expect(eventTypesNamed(["reasoning"])).toEqual(["reasoning"]);
   });
 
   test("a span kind nothing names reads as the run's lifecycle, never as nothing", () => {

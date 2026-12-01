@@ -71,7 +71,8 @@ use crate::http;
 use crate::serving::{ForeignServing, Serving};
 use crate::sibling;
 use crate::timeline_schema::{
-    TIMELINE_EVENT_ADDITIONS, TIMELINE_KIND_ADDITIONS, WIRE_KEYED_FIELDS,
+    TIMELINE_DOCUMENT_ADDITIONS, TIMELINE_EVENT_ADDITIONS, TIMELINE_KIND_ADDITIONS,
+    WIRE_KEYED_FIELDS,
 };
 
 /// The environment variable naming the provisioned baseline server.
@@ -715,7 +716,10 @@ fn timelines_of(
                 .any(|(added, _)| *added == schema)
             || TIMELINE_KIND_ADDITIONS
                 .iter()
-                .any(|(added, _, _)| *added == schema),
+                .any(|(added, _, _)| *added == schema)
+            || TIMELINE_DOCUMENT_ADDITIONS
+                .iter()
+                .any(|(added, _)| *added == schema),
         "{path} serves timeline schema {schema} and `TIMELINE_EVENT_ADDITIONS` says \
          nothing about what it added"
     );
@@ -814,6 +818,23 @@ fn timelines_of(
     // no further.
     if base_schema < WIRE_KEYED_FIELDS && schema >= WIRE_KEYED_FIELDS {
         rekeyed_fields_still_carry_the_base(&mut before, &mut after, path);
+    }
+    // Schema 19 reads the judge that supervised a session as a run-scope
+    // category of its own beside the member's: a judge category the base commit
+    // did not serve is the one span the bump adds. One the base did serve — a
+    // member that runs as the judge transport — is compared as ever.
+    if base_schema < 19 && schema >= 19 {
+        let served: Vec<Value> = before["spans"]
+            .as_array()
+            .map(|spans| spans.iter().map(|span| span["id"].clone()).collect())
+            .unwrap_or_default();
+        if let Some(spans) = after["spans"].as_array_mut() {
+            spans.retain(|span| {
+                !(span["kind"] == "rollup"
+                    && span["transport_role"] == "judge"
+                    && !served.contains(&span["id"]))
+            });
+        }
     }
     for body in [&mut before, &mut after] {
         let body = body.as_object_mut().expect("a timeline");

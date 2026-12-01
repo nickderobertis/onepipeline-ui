@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  type RunTimeline,
   runTimelineSchema,
   type TimelineEvent,
   type TimelineSpan,
@@ -16,7 +17,11 @@ import {
   stopRecording,
 } from "./focus-recorder";
 import { appendLines } from "./load/journal";
-import { openRepeatedLoops } from "./observatory-locators";
+import {
+  nodeTimelineHeld,
+  openRepeatedLoops,
+  revealRow,
+} from "./observatory-locators";
 
 /**
  * Every event and span that belongs to a conversation opens straight into that
@@ -99,11 +104,26 @@ interface Wanted {
   readonly index?: number;
 }
 
-async function nodeTimeline(page: Page, node: string) {
+/**
+ * Each node's served timeline, read once for the corpus the server is serving.
+ *
+ * Every journey looks its record up in the same reading, and `panels`' is over a
+ * megabyte: read and checked again per journey, it was a second or more of the
+ * server's and this runner's time each, on a runner the other browser lanes share.
+ * Only `relay`, and the rebuild that undoes it, change what is served, so each
+ * drops what is held.
+ */
+const timelines = new Map<string, RunTimeline>();
+
+async function nodeTimeline(page: Page, node: string): Promise<RunTimeline> {
+  const held = timelines.get(node);
+  if (held !== undefined) return held;
   const answer = await page.request.get(
     `${up().origin}/api/v2/runs/${facts.run}/timeline?scope=node&node=${node}`,
   );
-  return runTimelineSchema.parse(await answer.json());
+  const timeline = runTimelineSchema.parse(await answer.json());
+  timelines.set(node, timeline);
+  return timeline;
 }
 
 /** The one record a reader opens, as the real server served it. */
@@ -140,6 +160,16 @@ async function servedSpan(
   return span;
 }
 
+/**
+ * The read of `conversation` alone: the event list reads each shown dispatch's
+ * judge conversation on its own, and a journey holding the conversation it
+ * opens must not hold, or count, that read too.
+ */
+const readOf =
+  (conversation: string) =>
+  (url: URL): boolean =>
+    url.pathname.endsWith(`/conversations/${conversation}`);
+
 const list = (page: Page): Locator =>
   page.getByRole("region", { name: "Node transcript" });
 
@@ -157,7 +187,28 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
       : `article[data-row-id="${id}"][data-journal-seq="${seq}"]`,
   );
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  // A row not drawn yet is waited for until the node's whole read is held, so a
+  // row a later page brings is not taken for a record the list draws no row of.
+  // A row already drawn is not: waiting out every page and judge read for it
+  // was the longest wait of a journey that opens it.
+  if ((await row.count()) === 0) await nodeTimelineHeld(page);
   if ((await row.count()) === 0) await openRepeatedLoops(page);
+  if ((await row.count()) === 0) {
+    // A turn's own start and end are its group's span in the event list, never
+    // a row of it: the record is opened by its address, as a link to it opens
+    // it — pushed in place, so the recorder samples from before it opens.
+    await startRecording(page);
+    // llmlint: ignore[tests_mirror_real_usage] the record has no row and no control in the list links to it, so its address is how a reader reaches it; a browser's history moving to that address is a `popstate` the app reads it from, and a reload would start a page the recorder has not sampled.
+    await page.evaluate((record) => {
+      const next = new URLSearchParams(window.location.search);
+      next.set("event", record);
+      window.history.pushState(null, "", `?${next}`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, id);
+    return;
+  }
+  // A row of a folded turn is shown by opening its turn, as a reader does.
+  await revealRow(row);
   await startRecording(page);
   await row.getByRole("button").first().click();
 }
@@ -234,7 +285,7 @@ async function expectPlaced(
       throw new Error(
         `${at}: the drawer has no marked item or scroll viewport`,
       );
-    // A harness record pins no card of its own; Close is what it clears.
+    // A harness record pins no card of its own: its edge is the viewport's top.
     const edge = harness ? viewport.top : frame.cardBottom;
     if (edge === undefined)
       throw new Error(`${at}: the pinned card is not drawn`);
@@ -293,8 +344,8 @@ async function expectPlaced(
   return last.top;
 }
 
-/** Open one record of `node`'s event list, and hold where it lands. */
-async function opensAt(
+/** Open one record of `node`'s event list on screen, and hold where it lands. */
+async function openAt(
   page: Page,
   node: string,
   wanted: Wanted,
@@ -302,9 +353,23 @@ async function opensAt(
   options: { oversized?: boolean } = {},
 ): Promise<void> {
   const event = await served(page, node, wanted);
-  await openNode(page, node);
   await clickRow(page, event.record_id ?? event.id, event.seq);
   await expectPlaced(page, await settledFrames(page), expected(event), options);
+}
+
+/** Load `node`'s event list, then open one record of it and hold where it lands. */
+async function opensAt(
+  page: Page,
+  node: string,
+  wanted: Wanted,
+  expected: (event: TimelineEvent) => Expected,
+  options: { oversized?: boolean } = {},
+): Promise<void> {
+  // The record is looked up before the page loads, as a reader's list is read
+  // before they click: the click then waits on the list's reads as it always has.
+  await served(page, node, wanted);
+  await openNode(page, node);
+  await openAt(page, node, wanted, expected, options);
 }
 
 const turnId = (session: string, turn: number) => `${session}.${turn - 1}`;
@@ -315,6 +380,7 @@ function relay(name: string): void {
     JSON.parse(readFileSync(join(up().workspace, facts.pending), "utf8")),
   )[name];
   if (pending === undefined) throw new Error(`nothing held back as ${name}`);
+  timelines.clear();
   appendLines(
     join(up().workspace, "runs", facts.run, "events.jsonl"),
     pending.lines,
@@ -371,52 +437,108 @@ async function arrivesInPlace(
   // fresh, which only a restart writes.
   await up().stopServing();
   await up().serveRebuilt();
+  timelines.clear();
 }
 
-for (const size of [
-  { name: "desktop", width: 1440, height: 900 },
-  { name: "phone", width: 390, height: 844 },
-]) {
-  test.describe(`at ${size.width}x${size.height}`, () => {
-    test.use({ viewport: { width: size.width, height: size.height } });
+/**
+ * One record opened from the node's event list already on screen, held where it
+ * lands, and its drawer closed again.
+ *
+ * The records of one node open from one page load: every cold start of the app
+ * is seconds on a loaded runner, and opening a second record is the reader's own
+ * path from the first. Each closes its drawer before the next is clicked, so the
+ * next one is sampled from a closed drawer as a cold one is — every frame from
+ * the click on is that record's. Each sampled opening holds the page some
+ * seconds, so a node's records are split across journeys of five or so, which
+ * keeps each well inside its time on a loaded runner.
+ */
+type Opening = readonly [name: string, open: (page: Page) => Promise<void>];
 
-    test("a tool call opens at that call, open", async ({ page }) => {
-      const session = facts.sessions.panels;
-      await opensAt(
+/** Close the drawer from its own Close, and wait for it to be gone. */
+async function closeDetail(page: Page): Promise<void> {
+  const drawer = page.getByRole("complementary", { name: "Item detail panel" });
+  await drawer.getByRole("button", { name: "Close detail" }).click();
+  await expect(drawer).toHaveCount(0);
+}
+
+/** Open each of `openings` in turn on `node`'s list, from one page load. */
+async function openEach(
+  page: Page,
+  node: string,
+  openings: readonly Opening[],
+): Promise<void> {
+  // The node's served timeline is read before the page loads, as each journey
+  // read its record before loading the page when it loaded its own.
+  await nodeTimeline(page, node);
+  await openNode(page, node);
+  for (const [name, open] of openings)
+    await test.step(name, async () => {
+      await open(page);
+      await closeDetail(page);
+    });
+}
+
+/** `conversation`'s span on `node` opens at its first turn's prompt. */
+const spanOpening = (
+  name: string,
+  node: string,
+  conversation: () => string,
+): Opening => [
+  `${name}'s conversation span opens at its first turn's prompt`,
+  async (page) => {
+    const span = await servedSpan(page, node, conversation());
+    await clickRow(page, span.id);
+    await expectPlaced(page, await settledFrames(page), {
+      turn: `${conversation()}.0`,
+      part: "prompt",
+    });
+  },
+];
+
+/** The activity rows of panels' worker turns. */
+const PANELS_ACTIVITY: readonly Opening[] = [
+  [
+    "a tool call opens at that call, open",
+    (page) =>
+      openAt(
         page,
         "panels",
-        { session, kind: "turn-activity", turn: undefined, index: 4 },
+        {
+          session: facts.sessions.panels,
+          kind: "turn-activity",
+          turn: undefined,
+          index: 4,
+        },
         (event) => ({
           turn: event.tool?.turn ?? "",
           toolCallId: event.tool?.tool_call_id ?? "",
         }),
-      );
-    });
-
-    test("an agent message opens at that message", async ({ page }) => {
-      await opensAt(
+      ),
+  ],
+  [
+    "an agent message opens at that message",
+    (page) =>
+      openAt(
         page,
         "panels",
         { session: facts.sessions.panels, kind: "turn-activity", index: 6 },
         (event) => ({ turn: event.tool?.turn ?? "", eventIndex: 6 }),
-      );
-    });
-
-    test("an agent's final message opens at its turn's answer", async ({
-      page,
-    }) => {
-      await opensAt(
+      ),
+  ],
+  [
+    "an agent's final message opens at its turn's answer",
+    (page) =>
+      openAt(
         page,
         "panels",
         { session: facts.sessions.panels, kind: "turn-activity", index: 7 },
         (event) => ({ turn: event.tool?.turn ?? "", part: "answer" }),
-      );
-    });
-
-    test("a reasoning item past index 80 in a turn of fifty calls opens at it, open", async ({
-      page,
-    }) => {
-      await opensAt(
+      ),
+  ],
+  [
+    "a reasoning item past index 80 in a turn of fifty calls opens at it, open",
+    (page) =>
+      openAt(
         page,
         "panels",
         {
@@ -428,12 +550,11 @@ for (const size of [
           turn: turnId(facts.sessions.panels, facts.busyTurn),
           eventIndex: facts.busyReasoning,
         }),
-      );
-    });
-
-    test("a reasoning item of several screens fills the view from the card's edge", async ({
-      page,
-    }) => {
+      ),
+  ],
+  [
+    "a reasoning item of several screens fills the view from the card's edge",
+    async (page) => {
       const session = facts.sessions.panels;
       const busy = await served(page, "panels", {
         session,
@@ -452,7 +573,6 @@ for (const size of [
         );
       if (event === undefined || busy === undefined)
         throw new Error("the corpus has no long reasoning item");
-      await openNode(page, "panels");
       await clickRow(page, event.record_id ?? event.id, event.seq);
       await expectPlaced(
         page,
@@ -463,102 +583,310 @@ for (const size of [
         },
         { oversized: true },
       );
-    });
+    },
+  ],
+];
 
-    for (const [kind, part] of [
+/** The records that open and close a worker turn, and the message between. */
+const PANELS_TURNS: readonly Opening[] = [
+  ...(
+    [
       ["turn-started", "prompt"],
       ["turn-message", "answer"],
       ["turn-completed", "end"],
-    ] as const)
-      test(`an agent ${kind} opens at its turn's ${part}`, async ({ page }) => {
-        const session = facts.sessions.panels;
-        await opensAt(
+    ] as const
+  ).map(
+    ([kind, part]): Opening => [
+      `an agent ${kind} opens at its turn's ${part}`,
+      (page) =>
+        openAt(
           page,
           "panels",
-          { session, kind, turn: 10, role: "assistant" },
-          () => ({ turn: turnId(session, 10), part }),
-        );
-      });
-
-    test("a prompt of several screens fills the view from the card's edge", async ({
-      page,
-    }) => {
-      const session = facts.sessions.panels;
-      await opensAt(
+          { session: facts.sessions.panels, kind, turn: 10, role: "assistant" },
+          () => ({ turn: turnId(facts.sessions.panels, 10), part }),
+        ),
+    ],
+  ),
+  [
+    "a prompt of several screens fills the view from the card's edge",
+    (page) =>
+      openAt(
         page,
         "panels",
         {
-          session,
+          session: facts.sessions.panels,
           kind: "turn-started",
           turn: facts.longPromptTurn,
           role: "assistant",
         },
-        () => ({ turn: turnId(session, facts.longPromptTurn), part: "prompt" }),
+        () => ({
+          turn: turnId(facts.sessions.panels, facts.longPromptTurn),
+          part: "prompt",
+        }),
         { oversized: true },
-      );
-    });
-
-    test("a supervisor's message opens at the prompt it became", async ({
-      page,
-    }) => {
-      const session = facts.sessions.panels;
-      await opensAt(
+      ),
+  ],
+  [
+    "a supervisor's message opens at the prompt it became",
+    (page) =>
+      openAt(
         page,
         "panels",
-        { session, kind: "turn-message", turn: 10, role: "user" },
-        () => ({ turn: turnId(session, 11), part: "prompt" }),
-      );
-    });
+        {
+          session: facts.sessions.panels,
+          kind: "turn-message",
+          turn: 10,
+          role: "user",
+        },
+        () => ({ turn: turnId(facts.sessions.panels, 11), part: "prompt" }),
+      ),
+  ],
+];
 
-    for (const kind of ["turn-started", "turn-completed"])
-      test(`a running dispatch's supervisor ${kind} opens at the reply it judges`, async ({
-        page,
-      }) => {
-        const session = facts.sessions.panels;
-        await opensAt(
+/**
+ * The worker's whole span, then the supervisor's records of a running dispatch.
+ * The span opens first, straight after the page loads, as its own journey always
+ * opened it: its pages are still arriving then, which is the opening it holds.
+ */
+const PANELS_SUPERVISED: readonly Opening[] = [
+  spanOpening("a worker", "panels", () => facts.sessions.panels),
+  ...(["turn-started", "turn-completed"] as const).map(
+    (kind): Opening => [
+      `a running dispatch's supervisor ${kind} opens at the reply it judges`,
+      (page) =>
+        openAt(
           page,
           "panels",
-          { session, kind, turn: 10, role: "user" },
-          () => ({ turn: turnId(session, 10), part: "end" }),
-        );
-      });
+          { session: facts.sessions.panels, kind, turn: 10, role: "user" },
+          () => ({ turn: turnId(facts.sessions.panels, 10), part: "end" }),
+        ),
+    ],
+  ),
+];
 
-    for (const [kind, part] of [
+const REVIEWED: readonly Opening[] = [
+  ...(
+    [
       ["turn-started", "prompt"],
       ["turn-completed", "end"],
-    ] as const)
-      test(`a settled dispatch's supervisor ${kind} opens its judge turn's ${part}`, async ({
-        page,
-      }) => {
-        const session = facts.sessions.reviewed;
-        await opensAt(
+    ] as const
+  ).map(
+    ([kind, part]): Opening => [
+      `a settled dispatch's supervisor ${kind} opens its judge turn's ${part}`,
+      (page) =>
+        openAt(
           page,
           "reviewed",
-          { session, kind, turn: 2, role: "user" },
-          () => ({ turn: `${session}.judge.1`, part }),
-        );
-      });
-
-    for (const [name, node, conversation] of [
-      ["a worker", "panels", () => facts.sessions.panels],
-      [
-        "a worker's judge",
-        "reviewed",
-        () => `${facts.sessions.reviewed}.judge`,
-      ],
-      ["a change request drafter", "drafted", () => facts.sessions.drafted],
-    ] as const)
-      test(`${name}'s conversation span opens at its first turn's prompt`, async ({
+          { session: facts.sessions.reviewed, kind, turn: 2, role: "user" },
+          () => ({ turn: `${facts.sessions.reviewed}.judge.1`, part }),
+        ),
+    ],
+  ),
+  spanOpening(
+    "a worker's judge",
+    "reviewed",
+    () => `${facts.sessions.reviewed}.judge`,
+  ),
+  [
+    "a turn the settled transcript no longer holds is a marked note in its place",
+    (page) => {
+      const session = facts.sessions.reviewed;
+      const turn = facts.reviewTurns + 1;
+      return openAt(
         page,
-      }) => {
-        const span = await servedSpan(page, node, conversation());
-        await openNode(page, node);
-        await clickRow(page, span.id);
-        await expectPlaced(page, await settledFrames(page), {
-          turn: `${conversation()}.0`,
-          part: "prompt",
-        });
+        "reviewed",
+        { session, kind: "turn-message", turn, role: "assistant" },
+        (event) => {
+          expect(event.conversation_item?.turn).toBe(turnId(session, turn));
+          return { turn: turnId(session, turn), note: NO_LONGER };
+        },
+      );
+    },
+  ],
+];
+
+const DRAFTED: readonly Opening[] = [
+  spanOpening(
+    "a change request drafter",
+    "drafted",
+    () => facts.sessions.drafted,
+  ),
+  [
+    "an oneharness-session opens as its record's conversation alone, at its prompt",
+    async (page) => {
+      const event = await served(page, "drafted", {
+        session: facts.sessions.drafted,
+        kind: "oneharness-session",
       });
+      await clickRow(page, event.record_id ?? event.id, event.seq);
+      const frames = await settledFrames(page);
+      const turn = frames.at(-1)?.mark?.turn ?? "";
+      await expectPlaced(
+        page,
+        frames,
+        { turn, part: "prompt" },
+        { harness: true },
+      );
+      await expect(
+        page.getByRole("region", { name: "Recorded fields" }),
+      ).toHaveCount(0);
+    },
+  ],
+];
+
+/**
+ * Open `node`'s record — `conversation`'s span, or the node's dispatch where it
+ * names none — from the list on screen, and hold that the drawer's Close lies
+ * inside it and over nothing of it, and closes it.
+ */
+async function closesFromInside(
+  page: Page,
+  node: string,
+  conversation: (() => string) | undefined,
+): Promise<void> {
+  const drawer = page.getByRole("complementary", {
+    name: "Item detail panel",
+  });
+  const detail = drawer.getByRole("region", {
+    name: "Timeline item detail",
+  });
+  if (conversation === undefined) {
+    const dispatched = (await nodeTimeline(page, node)).spans
+      .flatMap((span) => span.events)
+      .find((event) => event.kind === "node-dispatched");
+    if (dispatched === undefined)
+      throw new Error(`the corpus dispatches no ${node}`);
+    await clickRow(page, dispatched.record_id ?? dispatched.id);
+    await expect(detail.getByRole("heading", { level: 2 })).toBeVisible();
+  } else {
+    const span = await servedSpan(page, node, conversation());
+    await clickRow(page, span.id);
+    // The conversation's own header, its state badge drawn: the one
+    // element that sat under Close while Close floated over the reading.
+    // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
+    const badge = detail.locator('.transcript-header [data-slot="badge"]');
+    // llmlint: ignore-end[e2e_uses_accessible_selectors]
+    await expect(badge).toBeVisible();
+    // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
+    await expect(detail.locator(MARKED)).toHaveCount(1);
+  }
+  await stopRecording(page);
+  const close = drawer.getByRole("button", { name: "Close detail" });
+  const placed = await drawer.evaluate(
+    (panel, button) => {
+      const at = button.getBoundingClientRect();
+      const border = panel.getBoundingClientRect();
+      const covered: string[] = [];
+      // llmlint: ignore[e2e_uses_accessible_selectors] the criterion is that Close overlaps no other painted element of the panel, whatever its role or none, so every element is measured.
+      for (const element of panel.querySelectorAll("*")) {
+        if (element.contains(button) || button.contains(element)) continue;
+        const style = getComputedStyle(element);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        // What of it is painted: its box, clipped by every scrolling or
+        // clipping container it sits in, so a turn scrolled up out of the
+        // reading is not counted where it no longer shows.
+        const box = element.getBoundingClientRect();
+        let [left, top, right, bottom] = [
+          box.left,
+          box.top,
+          box.right,
+          box.bottom,
+        ];
+        for (
+          let parent = element.parentElement;
+          parent !== null && parent !== panel.parentElement;
+          parent = parent.parentElement
+        ) {
+          const clips = getComputedStyle(parent);
+          if (clips.overflowX === "visible" && clips.overflowY === "visible")
+            continue;
+          const frame = parent.getBoundingClientRect();
+          left = Math.max(left, frame.left);
+          top = Math.max(top, frame.top);
+          right = Math.min(right, frame.right);
+          bottom = Math.min(bottom, frame.bottom);
+        }
+        // A visually hidden copy is a pixel, and paints nothing.
+        if (right - left <= 1 || bottom - top <= 1) continue;
+        if (
+          left < at.right &&
+          at.left < right &&
+          top < at.bottom &&
+          at.top < bottom
+        )
+          covered.push(
+            `${element.tagName.toLowerCase()}.${element.className}: ${element.textContent?.slice(0, 40) ?? ""}`,
+          );
+      }
+      const hit = document.elementFromPoint(
+        at.left + at.width / 2,
+        at.top + at.height / 2,
+      );
+      return {
+        inside:
+          at.left >= border.left &&
+          at.right <= border.right &&
+          at.top >= border.top &&
+          at.bottom <= border.bottom,
+        covered,
+        hit: hit !== null && button.contains(hit),
+      };
+    },
+    await close.elementHandle(),
+  );
+  expect(placed.inside, "Close lies inside the panel's border box").toBe(true);
+  expect(placed.covered, "Close lies over nothing of the panel").toEqual([]);
+  expect(placed.hit, "a tap at Close's centre is Close").toBe(true);
+  await close.click();
+  await expect(drawer).toHaveCount(0);
+}
+
+for (const size of [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "phone", width: 390, height: 844 },
+]) {
+  test.describe(`at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test("each of panels' activity rows opens at its own item", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_ACTIVITY);
+    });
+
+    test("each of panels' turn records opens at its turn's part", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_TURNS);
+    });
+
+    test("panels' worker span and supervisor records open in place, and its drawers close from inside", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_SUPERVISED);
+      await test.step("a worker's conversation closes from a Close inside the panel that lies over nothing of it", () =>
+        closesFromInside(page, "panels", () => facts.sessions.panels));
+      await test.step("a record that is no conversation closes from a Close inside the panel that lies over nothing of it", () =>
+        closesFromInside(page, "panels", undefined));
+    });
+
+    test("each of reviewed's records opens at its own item, and a judge's drawer closes from inside", async ({
+      page,
+    }) => {
+      await openEach(page, "reviewed", REVIEWED);
+      await test.step("a judge's conversation closes from a Close inside the panel that lies over nothing of it", () =>
+        closesFromInside(
+          page,
+          "reviewed",
+          () => `${facts.sessions.reviewed}.judge`,
+        ));
+    });
+
+    test("each of drafted's records opens at its own item", async ({
+      page,
+    }) => {
+      await openEach(page, "drafted", DRAFTED);
+    });
 
     test("a run-level session opens at its first turn's prompt", async ({
       page,
@@ -575,44 +903,6 @@ for (const size of [
         turn: `${facts.sessions.observer}.0`,
         part: "prompt",
       });
-    });
-
-    test("an oneharness-session opens as its record's conversation alone, at its prompt", async ({
-      page,
-    }) => {
-      const event = await served(page, "drafted", {
-        session: facts.sessions.drafted,
-        kind: "oneharness-session",
-      });
-      await openNode(page, "drafted");
-      await clickRow(page, event.record_id ?? event.id, event.seq);
-      const frames = await settledFrames(page);
-      const turn = frames.at(-1)?.mark?.turn ?? "";
-      await expectPlaced(
-        page,
-        frames,
-        { turn, part: "prompt" },
-        { harness: true },
-      );
-      await expect(
-        page.getByRole("region", { name: "Recorded fields" }),
-      ).toHaveCount(0);
-    });
-
-    test("a turn the settled transcript no longer holds is a marked note in its place", async ({
-      page,
-    }) => {
-      const session = facts.sessions.reviewed;
-      const turn = facts.reviewTurns + 1;
-      await opensAt(
-        page,
-        "reviewed",
-        { session, kind: "turn-message", turn, role: "assistant" },
-        (event) => {
-          expect(event.conversation_item?.turn).toBe(turnId(session, turn));
-          return { turn: turnId(session, turn), note: NO_LONGER };
-        },
-      );
     });
 
     test("a turn a failed node never started is a marked note that it is no longer coming", async ({
@@ -735,15 +1025,23 @@ for (const size of [
         release = resolve;
       });
       // llmlint: ignore-block[e2e_not_mocked] the criterion requires the transcript response held back at the network boundary so the drawer can be watched while it loads; nothing is doubled, the real server's own answer is passed through unchanged once released.
-      await page.route("**/api/v2/runs/*/conversations/**", async (route) => {
+      const transcript = readOf(session);
+      await page.route(transcript, async (route) => {
         await held;
         await route.continue();
       });
       // llmlint: ignore-end[e2e_not_mocked]
       await clickRow(page, event.record_id ?? event.id, event.seq);
+      await expect
+        .poll(
+          async () => (await recorded(page)).some((frame) => frame.drawer),
+          { message: "the drawer drew while held", intervals: POLL },
+        )
+        .toBe(true);
+      // Held a while longer once drawn, so a view that drew the transcript
+      // before its read was let through would be sampled doing so.
       await page.waitForTimeout(1_500);
       const waiting = (await recorded(page)).filter((frame) => frame.drawer);
-      expect(waiting.length, "the drawer drew while held").toBeGreaterThan(0);
       expect(
         waiting.filter(
           (frame) =>
@@ -759,7 +1057,7 @@ for (const size of [
         turn: turnId(session, 12),
         part: "prompt",
       });
-      await page.unroute("**/api/v2/runs/*/conversations/**");
+      await page.unroute(transcript);
     });
 
     test("a long session's span is drawn from the read asked when it opened, while its own pages ask for another", async ({
@@ -782,7 +1080,7 @@ for (const size of [
         releaseRest = resolve;
       });
       // llmlint: ignore-block[e2e_not_mocked] the defect is a race between the transcript read and the span's own pages, which no corpus can order on demand: every read is held at the network boundary until the pages have asked for another, then the real server's answers pass through unchanged — the first one alone, so only a view that keeps the read it asked can draw.
-      await page.route("**/api/v2/runs/*/conversations/**", async (route) => {
+      await page.route(readOf(session), async (route) => {
         reads += 1;
         if (reads === 1) await firstReleased;
         else {
@@ -804,3 +1102,42 @@ for (const size of [
     });
   });
 }
+
+/**
+ * A node's event list says it is still being filled until each dispatch's judge
+ * conversation is read: until then a card may still trade the journal's own
+ * ruling for the judge's turns, so a reader — or a journey — taking the list as
+ * it stands would act on rows about to go. A read the server refuses settles it
+ * as surely as one it serves.
+ */
+for (const outcome of ["served", "refused"] as const)
+  test(`the event list is busy until its dispatches' judge conversations are read, then settles once ${outcome}`, async ({
+    page,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = 0;
+    // llmlint: ignore-block[e2e_not_mocked] the criterion is what the list says while its judge read is outstanding, which no corpus can hold open on demand: the read is held at the network boundary and then passed through unchanged, or refused as a server that cannot answer it would.
+    await page.route(
+      (url) => url.pathname.endsWith(".judge"),
+      async (route) => {
+        asked += 1;
+        await held;
+        if (outcome === "served") await route.continue();
+        else await route.abort("failed");
+      },
+    );
+    // llmlint: ignore-end[e2e_not_mocked]
+    await openNode(page, "panels");
+    const chart = page.getByRole("region", { name: "Node timeline" });
+    await expect(chart).toHaveAttribute("aria-busy", "false");
+    await expect
+      .poll(() => asked, { message: "the judge read was asked" })
+      .toBeGreaterThan(0);
+    await expect(list(page)).toHaveAttribute("aria-busy", "true");
+    release();
+    await expect(list(page)).toHaveAttribute("aria-busy", "false");
+    await page.unrouteAll({ behavior: "wait" });
+  });

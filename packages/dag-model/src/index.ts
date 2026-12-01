@@ -15,6 +15,21 @@ import {
 // through the package export. Nested Zod records compose those same tested boundaries; exhaustively
 // repeating every nested optional combination as an e2e would duplicate their focused unit tests.
 
+// One instance per leaf shape, shared by every field that has it. A Zod schema is
+// immutable, so sharing changes nothing a parse does, and building each of these
+// once per field was most of what the app spent evaluating this module before it
+// could ask for its first answer: a classic Zod instance costs ~0.1 ms to build.
+const anyString = z.string();
+const optionalString = anyString.optional();
+const nullableString = anyString.nullable();
+const optionalNullableString = nullableString.optional();
+const nonEmptyString = anyString.min(1);
+const optionalNonEmptyString = nonEmptyString.optional();
+const nullableNonEmptyString = nonEmptyString.nullable();
+const optionalNullableNonEmptyString = nullableNonEmptyString.optional();
+const anyBoolean = z.boolean();
+const optionalBoolean = anyBoolean.optional();
+const anyUnknown = z.unknown();
 const finite = z.number().finite();
 const nonnegative = finite.nonnegative();
 const counter = z.number().int().nonnegative();
@@ -24,9 +39,9 @@ const timestamp = z.iso.datetime({ offset: true });
  * telemetry that both carry it. Null — never an empty string — for a run that has
  * recorded no event yet, which is how a just-launched run reads on disk.
  */
-const lastEvent = z.string().min(1).nullable();
+const lastEvent = nullableNonEmptyString;
 const openObject = <T extends z.ZodRawShape>(shape: T) =>
-  z.object(shape).catchall(z.unknown());
+  z.object(shape).catchall(anyUnknown);
 
 // Const assertions preserve route/query literals for consumers; widening these
 // shared constants to `string` would discard the closed transport vocabulary.
@@ -284,7 +299,7 @@ export const API_V2_FILTER_PROFILES = {
  * `assistant` is the reply alone, `reasoning` `null`. The literal moves because a
  * client written against `29` shows the reply and loses what was said before it.
  */
-export const TELEMETRY_SCHEMA_VERSION = 30;
+export const TELEMETRY_SCHEMA_VERSION = 31;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -381,16 +396,20 @@ export const TELEMETRY_SCHEMA_VERSION = 30;
  * every supervisor `turn-started`, `turn-message` and `turn-completed`, carries
  * its conversation `reference`, and every turn-level row and conversation span
  * gains `conversation_item`, the turn of that conversation it is and which part.
+ *
+ * `19` says how far each judge is in its work: a live node view carries
+ * `judge_activity`, how many bytes of each judge conversation's newest call the
+ * history record holds, so a reader re-reads the judge as it writes.
  */
-export const TIMELINE_SCHEMA_VERSION = 18;
+export const TIMELINE_SCHEMA_VERSION = 19;
 
 export const timingQualitySchema = z.enum(["complete", "partial", "legacy"]);
 export const linkageQualitySchema = z.enum(["native", "labelled", "inferred"]);
 export const timingPresenceSchema = openObject({
-  agent_model_ms: z.boolean(),
-  judge_model_ms: z.boolean(),
-  llmlint_model_ms: z.boolean(),
-  tool_ms: z.boolean(),
+  agent_model_ms: anyBoolean,
+  judge_model_ms: anyBoolean,
+  llmlint_model_ms: anyBoolean,
+  tool_ms: anyBoolean,
 });
 
 /**
@@ -477,8 +496,8 @@ export const usageSchema = openObject({
  * without fetching a transcript for each one.
  */
 export const sessionLinkSchema = openObject({
-  session_id: z.string().min(1),
-  history_id: z.string().min(1).nullable().optional(),
+  session_id: nonEmptyString,
+  history_id: optionalNullableNonEmptyString,
   role: transportRoleSchema,
   agent_role: agentRoleSchema.optional(),
   turn_index: counter.nullable().optional(),
@@ -486,7 +505,7 @@ export const sessionLinkSchema = openObject({
   finished_at: timestamp.nullable().optional(),
 });
 
-const arbitraryRecord = z.record(z.string(), z.unknown());
+const arbitraryRecord = z.record(anyString, z.unknown());
 
 /**
  * How a recorded outcome failed, classified once on the server.
@@ -541,34 +560,34 @@ export const providerFailureCauseSchema = z.enum([
  */
 export const providerFailureSchema = openObject({
   side: conversationSideSchema.optional(),
-  harness: z.string().optional(),
-  variant: z.string().optional(),
-  identity: z.string().optional(),
+  harness: optionalString,
+  variant: optionalString,
+  identity: optionalString,
   cause: providerFailureCauseSchema.optional(),
-  raw_tail: z.string().optional(),
-  reset_time: z.string().optional(),
-  missing_session_id: z.string().optional(),
+  raw_tail: optionalString,
+  reset_time: optionalString,
+  missing_session_id: optionalString,
   wait_seconds: z.number().nonnegative().optional(),
-  failure_kind: z.string().optional(),
+  failure_kind: optionalString,
   structured_error: arbitraryRecord.optional(),
-  judge_unrecorded: z.boolean().optional(),
+  judge_unrecorded: optionalBoolean,
 });
 
 /** The classification, plus whatever a provider refusal recorded beside it. */
 export const failureSchema = providerFailureSchema.extend({
   class: failureClassSchema,
-  detail: z.string().optional(),
+  detail: optionalString,
 });
 
 export const nodeTelemetrySchema = openObject({
-  node: z.string().min(1),
-  status: z.string().min(1),
-  outcome: z.string().min(1).optional(),
-  branch: z.string().min(1).optional(),
-  comparison_remote: z.string().min(1).optional(),
-  comparison_base: z.string().min(1).optional(),
-  checkpoint: z.string().min(1).optional(),
-  commit: z.string().min(1).optional(),
+  node: nonEmptyString,
+  status: nonEmptyString,
+  outcome: optionalNonEmptyString,
+  branch: optionalNonEmptyString,
+  comparison_remote: optionalNonEmptyString,
+  comparison_base: optionalNonEmptyString,
+  checkpoint: optionalNonEmptyString,
+  commit: optionalNonEmptyString,
   retry_lineage: arbitraryRecord.optional(),
   gate_attestation: arbitraryRecord.optional(),
   /** How this node's own outcome failed; omitted for a node that did not fail. */
@@ -576,7 +595,7 @@ export const nodeTelemetrySchema = openObject({
   timing: timingSchema.optional(),
   usage: usageSchema.optional(),
   sessions: z.array(sessionLinkSchema),
-  tool_commands: z.record(z.string(), counter).optional(),
+  tool_commands: z.record(anyString, counter).optional(),
   turns: counter,
   lint: counter,
   timing_quality: timingQualitySchema,
@@ -585,9 +604,9 @@ export const nodeTelemetrySchema = openObject({
 });
 
 export const runTelemetrySchema = openObject({
-  run_id: z.string().min(1),
-  state: z.string().min(1),
-  phase: z.string().min(1),
+  run_id: nonEmptyString,
+  state: nonEmptyString,
+  phase: nonEmptyString,
   last_event: lastEvent,
   last_progress_at: nonnegative.optional(),
   timing: timingSchema,
@@ -599,7 +618,7 @@ export const runTelemetrySchema = openObject({
   timing_quality: timingQualitySchema,
   linkage_quality: linkageQualitySchema,
   timing_presence: timingPresenceSchema,
-  sources: z.array(z.string()),
+  sources: z.array(anyString),
   node_work_ms: openObject({
     agent_model_ms: measuredCount,
     judge_model_ms: measuredCount,
@@ -626,8 +645,8 @@ export const runTelemetrySchema = openObject({
  * per-identity shape is upstream oneharness's and is deliberately not restated here.
  */
 export const providerHealthSchema = openObject({
-  schema_version: z.union([z.string(), z.number()]).optional(),
-  observed_at: z.string().optional(),
+  schema_version: z.union([anyString, z.number()]).optional(),
+  observed_at: optionalString,
   identities: z.array(arbitraryRecord),
 });
 
@@ -645,10 +664,10 @@ export const providerHealthSchema = openObject({
 export const runLaunchSchema = openObject({
   /** The engine’s recorded launch time, absent for older launch records. */
   started_at: timestamp.optional(),
-  launch_id: z.string().min(1),
+  launch_id: nonEmptyString,
   launcher: z.enum(["claude-code", "codex", "unknown"]),
-  session_key: z.string().min(1).optional(),
-  launcher_session_id: z.string().min(1).optional(),
+  session_key: optionalNonEmptyString,
+  launcher_session_id: optionalNonEmptyString,
 });
 
 /**
@@ -662,7 +681,7 @@ export const runLaunchSchema = openObject({
  * `ended-failed`, `ended-unfinished`, `ended-stopped` and `paused` beside the
  * four words here.
  */
-export const runLivenessSchema = z.string().min(1);
+export const runLivenessSchema = nonEmptyString;
 
 /**
  * The liveness words under which nothing is driving the run — the two the
@@ -677,27 +696,27 @@ export const RUN_LIVENESS_NOTHING_DRIVING: readonly string[] = [
 
 export const runSummarySchema = openObject({
   /** Effective engine labels, including label overlays. Absent when empty. */
-  labels: z.record(z.string(), z.string()).optional(),
+  labels: z.record(anyString, anyString).optional(),
   /** Resolved group: explicit group, copy origin, then launched project. */
-  group: z.string().min(1).optional(),
-  run_id: z.string().min(1),
-  state: z.string().min(1),
-  phase: z.string().min(1),
+  group: optionalNonEmptyString,
+  run_id: nonEmptyString,
+  state: nonEmptyString,
+  phase: nonEmptyString,
   last_event: lastEvent,
   last_progress_at: nonnegative.optional(),
   timing_quality: timingQualitySchema,
   linkage_quality: linkageQualitySchema,
   timing: timingSchema,
-  node_counts: z.record(z.string(), counter),
+  node_counts: z.record(anyString, counter),
   launch: runLaunchSchema.optional(),
   /**
    * The qualified onetaskgraph project id the run was launched with — the group
    * `GET /api/v2/projects` lists it under — absent for a run whose summary
    * recorded none, which the server lists under the `(no project)` group.
    */
-  project: z.string().min(1).optional(),
+  project: optionalNonEmptyString,
   /** The plan's name as the run recorded it, absent where none was. */
-  project_name: z.string().min(1).optional(),
+  project_name: optionalNonEmptyString,
   /** How the run is being driven, in the engine's own word. */
   liveness: runLivenessSchema.optional(),
   /** How many surfaces the run has raised that nobody has read. */
@@ -715,8 +734,8 @@ export const runSummarySchema = openObject({
  * running, which is how a third of a host's runs once went missing unnoticed.
  */
 export const unreadableRunRootSchema = openObject({
-  path: z.string().min(1),
-  reason: z.string().min(1),
+  path: nonEmptyString,
+  reason: nonEmptyString,
 });
 export type UnreadableRunRoot = z.infer<typeof unreadableRunRootSchema>;
 
@@ -725,7 +744,7 @@ export const runListSchema = openObject({
   telemetry_schema_version: z.literal(TELEMETRY_SCHEMA_VERSION),
   observed_at: timestamp,
   runs: z.array(runSummarySchema),
-  next_cursor: z.string().min(1).optional(),
+  next_cursor: optionalNonEmptyString,
   /**
    * The run roots the server could not read, absent when it refused none.
    *
@@ -743,7 +762,7 @@ export const runListSchema = openObject({
    * and a caller that asked about a run by name has to be told it is gone rather
    * than handed a shorter list to diff.
    */
-  missing: z.array(z.string().min(1)).optional(),
+  missing: z.array(nonEmptyString).optional(),
   provider_health: providerHealthSchema.optional(),
 });
 
@@ -754,13 +773,13 @@ export const runListSchema = openObject({
 export const nodeKindSchema = z.enum(["agent", "human", "command"]);
 export type NodeKind = z.infer<typeof nodeKindSchema>;
 const planStepSchema = openObject({
-  id: z.string().min(1),
+  id: nonEmptyString,
   kind: nodeKindSchema.optional(),
-  persona: z.string().min(1).optional(),
-  task: z.string().min(1),
-  deps: z.array(z.string().min(1)).optional(),
+  persona: optionalNonEmptyString,
+  task: nonEmptyString,
+  deps: z.array(nonEmptyString).optional(),
   max_turns: counter.positive().optional(),
-  expects_no_diff: z.boolean().optional(),
+  expects_no_diff: optionalBoolean,
 });
 /**
  * Where a preserved workstream is picked back up, as the plan records it for the
@@ -780,12 +799,12 @@ const planStepSchema = openObject({
  * that does still parses, with the field simply untyped rather than refused.
  */
 export const planTaskResumeSchema = openObject({
-  branch: z.string().min(1),
-  base_branch: z.string().min(1),
-  pr_base: z.string().min(1),
-  checkpoint: z.string().min(1),
-  completed_steps: z.array(z.string()).optional(),
-  pr: z.string().nullable().optional(),
+  branch: nonEmptyString,
+  base_branch: nonEmptyString,
+  pr_base: nonEmptyString,
+  checkpoint: nonEmptyString,
+  completed_steps: z.array(anyString).optional(),
+  pr: optionalNullableString,
   mode: z.enum(["pause", "retry", "continue"]).optional(),
   attempts: counter.optional(),
 });
@@ -795,12 +814,12 @@ export const planTaskResumeSchema = openObject({
  * have failed whole-detail validation the same way a replanned run did.
  */
 export const stackBaseSchema = openObject({
-  branch: z.string().min(1),
-  repo: z.string().min(1).optional(),
-  identity: z.string().min(1).optional(),
-  base_branch: z.string().min(1).optional(),
-  pr: z.string().min(1).optional(),
-  pr_base: z.string().min(1).optional(),
+  branch: nonEmptyString,
+  repo: optionalNonEmptyString,
+  identity: optionalNonEmptyString,
+  base_branch: optionalNonEmptyString,
+  pr: optionalNonEmptyString,
+  pr_base: optionalNonEmptyString,
 });
 /**
  * A node's ordered graph overrides, each a `PATH=VALUE` entry in oneagentgraph's
@@ -808,7 +827,7 @@ export const stackBaseSchema = openObject({
  * last entry for a path wins, and it is the engine that reads each entry: this is
  * the list's shape, never a second reading of the grammar.
  */
-export const nodeSetsSchema = z.array(z.string());
+export const nodeSetsSchema = z.array(anyString);
 
 /**
  * One top-level plan node. `task` is optional because one legal node shape has never
@@ -818,21 +837,21 @@ export const nodeSetsSchema = z.array(z.string());
  * contract violation rather than a silently blank node view.
  */
 const planTaskFields = planStepSchema.extend({
-  task: z.string().min(1).optional(),
-  repo: z.string().min(1).optional(),
+  task: optionalNonEmptyString,
+  repo: optionalNonEmptyString,
   steps: z.array(planStepSchema).min(1).optional(),
-  session: z.string().min(1).optional(),
-  project_dir: z.string().min(1).optional(),
-  base_branch: z.string().min(1).optional(),
-  branch: z.string().min(1).optional(),
-  title: z.string().min(1).optional(),
-  verify_cmd: z.string().min(1).optional(),
-  skip_verify: z.boolean().optional(),
-  verify_via_ci: z.boolean().optional(),
+  session: optionalNonEmptyString,
+  project_dir: optionalNonEmptyString,
+  base_branch: optionalNonEmptyString,
+  branch: optionalNonEmptyString,
+  title: optionalNonEmptyString,
+  verify_cmd: optionalNonEmptyString,
+  skip_verify: optionalBoolean,
+  verify_via_ci: optionalBoolean,
   merge_policy: z.enum(["auto", "direct", "none"]).optional(),
   workflow: z.enum(["local", "remote"]).optional(),
   repo_type: z.enum(["single-owner", "team"]).optional(),
-  execution_checkout: z.string().min(1).optional(),
+  execution_checkout: optionalNonEmptyString,
   stack_bases: z.array(stackBaseSchema).optional(),
   resume: planTaskResumeSchema.optional(),
   /**
@@ -845,7 +864,7 @@ const planTaskFields = planStepSchema.extend({
    * A `kind: command` node's argv as the plan states it (schema 29): the program
    * and its arguments, run with no shell. Absent on every other kind.
    */
-  command: z.array(z.string()).min(1).optional(),
+  command: z.array(anyString).min(1).optional(),
   /** How long a command node's command may run, in whole seconds; absent is no deadline. */
   timeout_seconds: counter.positive().optional(),
 });
@@ -859,32 +878,32 @@ export const planTaskSchema = planTaskFields.superRefine((task, context) => {
   }
 });
 const artifactPathsSchema = openObject({
-  gate_log: z.string().optional(),
-  worker_report: z.string().optional(),
-  oneharness_session: z.string().optional(),
+  gate_log: optionalString,
+  worker_report: optionalString,
+  oneharness_session: optionalString,
 });
 const stepResultSchema = openObject({
-  id: z.string().min(1),
-  kind: z.string().min(1),
-  persona: z.string().nullable(),
-  status: z.string().min(1),
+  id: nonEmptyString,
+  kind: nonEmptyString,
+  persona: nullableString,
+  status: nonEmptyString,
   telemetry: arbitraryRecord.optional(),
   artifacts: artifactPathsSchema.optional(),
 });
 const humanActionSchema = openObject({
-  ref: z.string().min(1),
-  task: z.string(),
-  unblocks: z.array(z.string()),
-  unblocks_publication: z.boolean(),
+  ref: nonEmptyString,
+  task: anyString,
+  unblocks: z.array(anyString),
+  unblocks_publication: anyBoolean,
 });
 const resumeSchema = openObject({
-  branch: z.string().min(1),
-  base_branch: z.string().min(1),
-  pr_base: z.string(),
-  checkpoint: z.string().min(1),
-  completed_steps: z.array(z.string()),
-  pr: z.string().nullable(),
-  mode: z.string().optional(),
+  branch: nonEmptyString,
+  base_branch: nonEmptyString,
+  pr_base: anyString,
+  checkpoint: nonEmptyString,
+  completed_steps: z.array(anyString),
+  pr: nullableString,
+  mode: optionalString,
 });
 /**
  * The release that carried one node's landed work.
@@ -901,10 +920,10 @@ const resumeSchema = openObject({
  * of must not have the whole run detail refused over a field it filled correctly.
  */
 export const nodeReleaseSchema = openObject({
-  identity: z.string().min(1),
-  target: z.string().min(1),
-  style: z.string().min(1).optional(),
-  version: z.string().min(1),
+  identity: nonEmptyString,
+  target: nonEmptyString,
+  style: optionalNonEmptyString,
+  version: nonEmptyString,
 });
 /**
  * One release a node holding finished work still awaits (schema 27), as the engine's
@@ -913,8 +932,8 @@ export const nodeReleaseSchema = openObject({
  * reason a {@link nodeReleaseSchema}'s `target` is one.
  */
 export const awaitedReleaseSchema = openObject({
-  producer: z.string().min(1),
-  target: z.string().min(1),
+  producer: nonEmptyString,
+  target: nonEmptyString,
 });
 /**
  * What a command node's command wrote (schema 29): the log its last
@@ -922,39 +941,39 @@ export const awaitedReleaseSchema = openObject({
  * and `truncated` are absent together when the log is gone or lies outside the run.
  */
 export const commandLogSchema = openObject({
-  path: z.string().min(1),
-  content: z.string().optional(),
-  truncated: z.boolean().optional(),
+  path: nonEmptyString,
+  content: optionalString,
+  truncated: optionalBoolean,
 });
 export type CommandLog = z.infer<typeof commandLogSchema>;
 export const graphResultItemSchema = openObject({
-  kind: z.string().optional(),
+  kind: optionalString,
   log: commandLogSchema.optional(),
-  status: z.string().optional(),
-  task: z.string().optional(),
-  unblocks: z.array(z.string()).optional(),
-  blocked_by: z.array(z.string()).optional(),
+  status: optionalString,
+  task: optionalString,
+  unblocks: z.array(anyString).optional(),
+  blocked_by: z.array(anyString).optional(),
   human_actions: z.array(humanActionSchema).optional(),
-  completed: z.boolean().optional(),
+  completed: optionalBoolean,
   exit_code: z.number().int().nullable().optional(),
   verdicts: z.array(z.unknown()).optional(),
   usage: arbitraryRecord.optional(),
   telemetry: arbitraryRecord.optional(),
-  repo: z.string().optional(),
-  branch: z.string().optional(),
-  commit: z.string().optional(),
-  base_branch: z.string().optional(),
-  pr_base: z.string().optional(),
-  synthetic_stack_base: z.string().nullable().optional(),
+  repo: optionalString,
+  branch: optionalString,
+  commit: optionalString,
+  base_branch: optionalString,
+  pr_base: optionalString,
+  synthetic_stack_base: optionalNullableString,
   stack_bases: z.array(arbitraryRecord).optional(),
   repository_type: z.enum(["single-owner", "team"]).nullable().optional(),
   repo_type: z.enum(["single-owner", "team"]).nullable().optional(),
   publication_workflow: z.enum(["local", "remote"]).nullable().optional(),
   workflow: z.enum(["local", "remote"]).nullable().optional(),
   merge_policy: z.enum(["auto", "direct", "none"]).nullable().optional(),
-  outcome: z.string().optional(),
-  ok: z.boolean().optional(),
-  pr: z.string().nullable().optional(),
+  outcome: optionalString,
+  ok: optionalBoolean,
+  pr: optionalNullableString,
   /**
    * Optional *and* nullable, exactly as `pr` beside it is: a payload served before
    * this key existed carries neither, and a node the run recorded no release for is
@@ -967,21 +986,21 @@ export const graphResultItemSchema = openObject({
    * settlement named none.
    */
   awaiting: z.array(awaitedReleaseSchema).min(1).optional(),
-  detail: z.string().optional(),
-  follow_ups: z.string().nullable().optional(),
+  detail: optionalString,
+  follow_ups: optionalNullableString,
   steps: z.array(stepResultSchema).optional(),
-  waiting_steps: z.array(z.string()).optional(),
+  waiting_steps: z.array(anyString).optional(),
   resume: resumeSchema.nullable().optional(),
-  error: z.string().nullable().optional(),
+  error: optionalNullableString,
   retry_lineage: arbitraryRecord.optional(),
-  deferred_cleanup: z.array(z.string()).optional(),
+  deferred_cleanup: z.array(anyString).optional(),
   artifacts: artifactPathsSchema.optional(),
 });
 export const graphPayloadSchema = openObject({
-  ok: z.boolean().optional(),
-  state: z.string().optional(),
-  started_order: z.array(z.string()).optional(),
-  results: z.record(z.string(), graphResultItemSchema).optional(),
+  ok: optionalBoolean,
+  state: optionalString,
+  started_order: z.array(anyString).optional(),
+  results: z.record(anyString, graphResultItemSchema).optional(),
   schema_version: counter.optional(),
 });
 export const nodeStateSchema = z.enum([
@@ -1040,9 +1059,9 @@ export const nodeStatusSchema = z.enum([
  * run would address.
  */
 export const nodeControlSchema = openObject({
-  addressable: z.boolean(),
-  member: z.string().min(1).optional(),
-  reason: z.string().min(1).optional(),
+  addressable: anyBoolean,
+  member: optionalNonEmptyString,
+  reason: optionalNonEmptyString,
 }).superRefine((control, context) => {
   if (control.addressable === (control.reason !== undefined)) {
     context.addIssue({
@@ -1062,9 +1081,9 @@ export const nodeControlSchema = openObject({
  * run carrying one of these is *waiting on a person*, never stalled.
  */
 export const decisionSchema = openObject({
-  id: z.string().min(1),
-  kind: z.string(),
-  unblocks: z.array(z.string().min(1)),
+  id: nonEmptyString,
+  kind: anyString,
+  unblocks: z.array(nonEmptyString),
 });
 
 /**
@@ -1074,10 +1093,10 @@ export const decisionSchema = openObject({
  * interprets, so it is held to being an object and no further.
  */
 export const rejectedEditSchema = openObject({
-  at: z.string().min(1),
-  author: z.string().min(1),
+  at: nonEmptyString,
+  author: nonEmptyString,
   command: arbitraryRecord,
-  reason: z.string(),
+  reason: anyString,
   envelope: counter.optional(),
   index: counter.optional(),
   refusal: arbitraryRecord.optional(),
@@ -1093,35 +1112,35 @@ export type RejectedEdit = z.infer<typeof rejectedEditSchema>;
  * committed live edit applied to it.
  */
 const graphStateFields = openObject({
-  run_id: z.string().min(1),
+  run_id: nonEmptyString,
   plan: openObject({
     tasks: z.array(planTaskSchema),
     schema_version: counter.optional(),
     concurrency: counter.positive().optional(),
-    name: z.string().min(1).optional(),
+    name: optionalNonEmptyString,
     goal: openObject({
-      id: z.string().min(1),
-      text: z.string().min(1),
+      id: nonEmptyString,
+      text: nonEmptyString,
     }).optional(),
   }),
-  node_states: z.record(z.string(), nodeStateSchema),
+  node_states: z.record(anyString, nodeStateSchema),
   /** One entry per plan task, so a client never invents a status for a node. */
-  node_status: z.record(z.string(), nodeStatusSchema),
+  node_status: z.record(anyString, nodeStatusSchema),
   /**
    * The plan node ids gating each `blocked` or `skipped` node, in plan order; every
    * other node is absent. Not `GraphResultItem.blocked_by`, which names human action
    * refs on a settled result.
    */
-  node_gated_by: z.record(z.string(), z.array(z.string().min(1))),
+  node_gated_by: z.record(anyString, z.array(nonEmptyString)),
   /**
    * One entry for every node in flight, and for no other: a node with no turn has
    * nothing to redirect.
    */
-  node_control: z.record(z.string(), nodeControlSchema),
-  node_results: z.record(z.string(), graphResultItemSchema),
+  node_control: z.record(anyString, nodeControlSchema),
+  node_results: z.record(anyString, graphResultItemSchema),
   /** Every decision point currently holding a subtree back; empty when none is. */
   decisions: z.array(decisionSchema),
-  attestations: z.array(z.string()),
+  attestations: z.array(anyString),
   result: graphPayloadSchema.nullable(),
   last_seq: counter,
   /**
@@ -1204,10 +1223,12 @@ export const conversationUsageSchema = openObject({
 export const conversationToolEventSchema = openObject({
   index: counter,
   input: z.unknown().optional(),
-  kind: z.string(),
-  name: z.string().nullable().optional(),
-  output: z.string().nullable().optional(),
-  toolCallId: z.string().min(1).optional(),
+  kind: anyString,
+  name: optionalNullableString,
+  output: optionalNullableString,
+  toolCallId: optionalNonEmptyString,
+  /** A history record's terminal state for the event (schema 31), e.g. `failed`. */
+  status: optionalNonEmptyString,
   output_truncated: z.literal(true).optional(),
   input_truncated: z.literal(true).optional(),
 });
@@ -1218,10 +1239,10 @@ export const conversationToolEventSchema = openObject({
  * producer's vocabulary released on its own schedule.
  */
 export const conversationJudgeDecisionSchema = openObject({
-  judge: z.string(),
-  kind: z.string(),
-  decision: z.string(),
-  reason: z.string(),
+  judge: anyString,
+  kind: anyString,
+  decision: anyString,
+  reason: anyString,
 });
 /**
  * `timestamp` is when the record was *written*, which is when the turn finished.
@@ -1237,62 +1258,92 @@ export const conversationJudgeDecisionSchema = openObject({
 export const conversationAgentEventSchema = openObject({
   index: z.number().int().nonnegative(),
   kind: z.enum(["message", "reasoning"]),
-  text: z.string(),
+  text: anyString,
+});
+/**
+ * Which of the judge's turns a `<session>.judge` turn is (schema 31, plan `a0`):
+ * a supervisor's ruling on one worker turn, the verdict judge's, or the closing
+ * conclusion. The server decides it from the history record and the report.
+ */
+export const judgeTurnKindSchema = z.enum([
+  "supervisor",
+  "verdict",
+  "conclusion",
+]);
+/** A conversation and one of its `turns[].id`, as the two directions name each other. */
+export const conversationTurnRefSchema = openObject({
+  conversation: nonEmptyString,
+  turn: nonEmptyString,
+});
+/** A judge turn's own kind and the worker turn it ruled on, where one is. */
+export const conversationJudgeSchema = openObject({
+  kind: judgeTurnKindSchema,
+  rules_on: conversationTurnRefSchema.optional(),
+});
+/** One judge turn that ruled on the worker turn it is served on. */
+export const conversationJudgedBySchema = openObject({
+  conversation: nonEmptyString,
+  turn: nonEmptyString,
+  kind: judgeTurnKindSchema,
 });
 export const conversationTurnSchema = openObject({
   /** The turn's words in index order; absent on a turn that said nothing. */
   agentEvents: z.array(conversationAgentEventSchema).optional(),
-  assistant: z.string().nullable(),
+  assistant: nullableString,
   durationMs: usageValue.optional(),
-  failureKind: z.string().nullable(),
+  failureKind: nullableString,
   finishedAt: timestamp.nullable().optional(),
-  harness: z.string(),
-  id: z.string(),
+  harness: anyString,
+  id: anyString,
+  /** On a judge conversation's turn: its kind and what it ruled on. */
+  judge: conversationJudgeSchema.optional(),
+  /** On a worker turn: every judge turn that ruled on it; absent where none did. */
+  judged_by: z.array(conversationJudgedBySchema).min(1).optional(),
   /** Each judge's decision on this turn; absent on a turn no judge decided on. */
   judges: z.array(conversationJudgeDecisionSchema).optional(),
-  model: z.string().nullable(),
+  model: nullableString,
   modelMs: usageValue.optional(),
-  reasoning: z.string().nullable(),
+  reasoning: nullableString,
   startedAt: timestamp.nullable().optional(),
-  status: z.string(),
+  status: anyString,
   timestamp,
   toolMs: usageValue.optional(),
   tools: z.array(conversationToolEventSchema),
   unknown: arbitraryRecord,
   usage: conversationUsageSchema,
-  user: z.string(),
+  user: anyString,
 });
 export const conversationSchema = openObject({
-  canContinue: z.boolean(),
-  harnesses: z.array(z.string()),
-  id: z.string().min(1),
-  name: z.string(),
-  project: z.string(),
+  canContinue: anyBoolean,
+  harnesses: z.array(anyString),
+  id: nonEmptyString,
+  name: anyString,
+  project: anyString,
   startedAt: timestamp,
-  state: z.string(),
+  state: anyString,
   turns: z.array(conversationTurnSchema),
 });
 export const dagConversationSchema = openObject({
   conversation: conversationSchema,
   attribution: openObject({
-    runId: z.string().optional(),
-    nodeId: z.string().optional(),
-    stepId: z.string().optional(),
-    launchId: z.string().optional(),
+    runId: optionalString,
+    nodeId: optionalString,
+    stepId: optionalString,
+    launchId: optionalString,
     launcher: z.enum(["claude-code", "codex", "unknown"]).optional(),
     transportRole: transportRoleSchema,
     // Absent for a session the run recorded no declared member for, which is
     // what a session under a persona no graph declared is.
     agentRole: agentRoleSchema.optional(),
-    parentConversationId: z.string().optional(),
-    persona: z.string().optional(),
+    parentConversationId: optionalString,
+    persona: optionalString,
     finishedAt: timestamp.nullable().optional(),
     inferred: z.literal(true).optional(),
     timing: timingSchema.optional(),
   }),
 });
 export const nodeConversationsSchema = openObject({
-  node: z.string().optional(),
+  node: optionalString,
   conversations: z.array(dagConversationSchema),
 });
 
@@ -1314,38 +1365,38 @@ export const runConversationsSchema = z.union([
 ]);
 
 const verificationCheckSchema = openObject({
-  name: z.string(),
-  state: z.string(),
-  status: z.string().optional(),
-  conclusion: z.string().optional(),
+  name: anyString,
+  state: anyString,
+  status: optionalString,
+  conclusion: optionalString,
   started_at: timestamp.optional(),
   completed_at: timestamp.optional(),
-  required: z.boolean(),
-  requirement: z.string().optional(),
-  url: z.string().url().nullable().optional(),
+  required: anyBoolean,
+  requirement: optionalString,
+  url: anyString.url().nullable().optional(),
 });
 const verificationRecordSchema = openObject({
-  ok: z.boolean(),
-  output_tail: z.string(),
-  artifact_id: z.string().min(1).optional(),
+  ok: anyBoolean,
+  output_tail: anyString,
+  artifact_id: optionalNonEmptyString,
 });
 export const nodeDetailSchema = openObject({
   verification: openObject({
-    pre_push_hook: z.boolean().optional(),
-    required_checks: z.array(z.string()).optional(),
-    required_checks_status: z.string().optional(),
-    expected_gate: z.array(z.string()).optional(),
+    pre_push_hook: optionalBoolean,
+    required_checks: z.array(anyString).optional(),
+    required_checks_status: optionalString,
+    expected_gate: z.array(anyString).optional(),
     checks: z.array(verificationCheckSchema).optional(),
     records: z.array(verificationRecordSchema),
   }),
   publication: openObject({
-    pr_url: z.string().url().optional(),
-    branch: z.string().optional(),
-    branch_url: z.string().url().optional(),
-    merged: z.boolean(),
-    base_branch: z.string().optional(),
-    commit: z.string().optional(),
-    commit_url: z.string().url().optional(),
+    pr_url: anyString.url().optional(),
+    branch: optionalString,
+    branch_url: anyString.url().optional(),
+    merged: anyBoolean,
+    base_branch: optionalString,
+    commit: optionalString,
+    commit_url: anyString.url().optional(),
   }).optional(),
 });
 export interface LiveActivity {
@@ -1365,14 +1416,14 @@ export interface LiveActivity {
   events: number;
 }
 export const liveActivitySchema: z.ZodType<LiveActivity> = z.object({
-  event_id: z.string().min(1),
-  node: z.string().min(1),
-  step: z.string().min(1).optional(),
+  event_id: nonEmptyString,
+  node: nonEmptyString,
+  step: optionalNonEmptyString,
   at: z.number().finite(),
-  kind: z.string(),
-  name: z.string(),
-  detail: z.string(),
-  description: z.string(),
+  kind: anyString,
+  name: anyString,
+  detail: anyString,
+  description: anyString,
   events: z.number().int().nonnegative(),
 });
 export const liveActivityListSchema = z.array(liveActivitySchema);
@@ -1402,7 +1453,7 @@ export const runDetailSchema = openObject({
   }),
   graph: graphStateSchema.nullable(),
   conversations: runConversationsSchema,
-  node_details: z.record(z.string(), nodeDetailSchema).optional().default({}),
+  node_details: z.record(anyString, nodeDetailSchema).optional().default({}),
   launch: runLaunchSchema.optional(),
   provider_health: providerHealthSchema.optional(),
 });
@@ -1413,9 +1464,9 @@ export const runDetailSchema = openObject({
  * its control, never a zero, an empty or a default.
  */
 export const progressSchema = z.strictObject({
-  complete: z.boolean(),
-  loading: z.array(z.string()),
-  failed: z.string().optional(),
+  complete: anyBoolean,
+  loading: z.array(anyString),
+  failed: optionalString,
 });
 export type Progress = z.infer<typeof progressSchema>;
 
@@ -1470,10 +1521,10 @@ const liveGraphStateSchema = graphStateFields
       tasks: z.array(planTaskFields),
       schema_version: counter.optional(),
       concurrency: counter.positive().optional(),
-      name: z.string().min(1).optional(),
+      name: optionalNonEmptyString,
       goal: openObject({
-        id: z.string().min(1),
-        text: z.string().min(1),
+        id: nonEmptyString,
+        text: nonEmptyString,
       }).optional(),
     }),
   })
@@ -1535,7 +1586,7 @@ export const supervisoryPhaseSchema = z.enum([
  */
 export const timelineReferenceSchema = openObject({
   kind: timelineReferenceKindSchema,
-  value: z.string().min(1),
+  value: nonEmptyString,
 });
 /**
  * The moment a planner redirected a node, as the two records that describe it agree.
@@ -1553,16 +1604,16 @@ export const timelineReferenceSchema = openObject({
  * read as having had a reason it failed.
  */
 export const redirectionSchema = openObject({
-  delivered: z.boolean(),
+  delivered: anyBoolean,
   delivery: z.enum(["live", "deferred"]).optional(),
   reached: z
     .enum(["queued", "worker", "supervisor", "judged-with", "carried"])
     .optional(),
   turn: z.enum(["interrupted", "turn-end"]).optional(),
-  member: z.string().min(1).optional(),
+  member: optionalNonEmptyString,
   input_bytes: counter.optional(),
-  reason: z.string().min(1).optional(),
-  node_id: z.string().min(1).optional(),
+  reason: optionalNonEmptyString,
+  node_id: optionalNonEmptyString,
 }).superRefine((redirection, context) => {
   if (redirection.delivered && redirection.reason !== undefined) {
     context.addIssue({
@@ -1602,14 +1653,14 @@ export const redirectionSchema = openObject({
  * fewer of them has told a reader less rather than told them something wrong.
  */
 export const releaseAwaitedSchema = openObject({
-  dep: z.string().min(1),
-  identity: z.string().min(1).optional(),
-  target: z.string().min(1).optional(),
-  style: z.string().min(1).optional(),
-  action: z.string().min(1).optional(),
+  dep: nonEmptyString,
+  identity: optionalNonEmptyString,
+  target: optionalNonEmptyString,
+  style: optionalNonEmptyString,
+  action: optionalNonEmptyString,
   since: timestamp.optional(),
   waited_seconds: counter.optional(),
-  last_answer: z.string().min(1).optional(),
+  last_answer: optionalNonEmptyString,
 });
 /**
  * What one surface record said about the surface, on a `planner-surface-queued`
@@ -1625,10 +1676,10 @@ export const releaseAwaitedSchema = openObject({
  * the discipline `redirection` and `release` keep.
  */
 export const timelineSurfaceSchema = openObject({
-  kind: z.string().min(1).optional(),
-  message: z.string().min(1).optional(),
-  source: z.string().min(1).optional(),
-  blocking: z.boolean().optional(),
+  kind: optionalNonEmptyString,
+  message: optionalNonEmptyString,
+  source: optionalNonEmptyString,
+  blocking: optionalBoolean,
 }).superRefine((surface, context) => {
   // A surface that says nothing is not a surface record: the server serves no
   // `surface` at all for a record that carried none of these, so an empty one is
@@ -1651,21 +1702,21 @@ export const timelineSurfaceSchema = openObject({
 // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this package is where this repository keeps every read-API record's parser — `docs/dag-ui.md` holds the app to declaring no schema of its own — and `surface_state` is a field of the timeline event whose schema, `timelineEventSchema`, sits beside it here with the `surface` record it extends; a package for one field of one event would split the timeline record across two packages.
 export const timelineSurfaceStateSchema = openObject({
   id: counter,
-  correlation: z.string().min(1).optional(),
-  node: z.string().min(1).optional(),
-  kind: z.string().min(1).optional(),
-  message: z.string().min(1).optional(),
-  source: z.string().min(1).optional(),
-  blocking: z.boolean().optional(),
+  correlation: optionalNonEmptyString,
+  node: optionalNonEmptyString,
+  kind: optionalNonEmptyString,
+  message: optionalNonEmptyString,
+  source: optionalNonEmptyString,
+  blocking: optionalBoolean,
   queued_at: timestamp.optional(),
   read_at: timestamp.optional(),
   replied_at: timestamp.optional(),
   reply: openObject({
-    author: z.string().min(1).optional(),
-    message: z.string().min(1).optional(),
-    completion: z.boolean().optional(),
-    reason: z.string().min(1).optional(),
-    provenance: z.string().min(1).optional(),
+    author: optionalNonEmptyString,
+    message: optionalNonEmptyString,
+    completion: optionalBoolean,
+    reason: optionalNonEmptyString,
+    provenance: optionalNonEmptyString,
   }).optional(),
 });
 /**
@@ -1678,19 +1729,19 @@ export const timelineSurfaceStateSchema = openObject({
  * own schedule; each field is present exactly where the record carried it.
  */
 export const timelineReviewSchema = openObject({
-  name: z.string().min(1).optional(),
-  required: z.boolean().optional(),
-  requirement: z.string().optional(),
-  url: z.string().nullable().optional(),
-  state: z.string().min(1).optional(),
-  kind: z.string().min(1).optional(),
-  base: z.string().min(1).optional(),
-  awaited: z.array(z.string().min(1)).optional(),
+  name: optionalNonEmptyString,
+  required: optionalBoolean,
+  requirement: optionalString,
+  url: optionalNullableString,
+  state: optionalNonEmptyString,
+  kind: optionalNonEmptyString,
+  base: optionalNonEmptyString,
+  awaited: z.array(nonEmptyString).optional(),
   grace_seconds: z.number().nonnegative().optional(),
-  warned: z.boolean().optional(),
-  head: z.string().min(1).optional(),
-  verdict: z.string().min(1).optional(),
-  skipped: z.array(z.string().min(1)).optional(),
+  warned: optionalBoolean,
+  head: optionalNonEmptyString,
+  verdict: optionalNonEmptyString,
+  skipped: z.array(nonEmptyString).optional(),
 }).superRefine((review, context) => {
   // The server serves no `review` for a record that carried none of these, so an
   // empty one is a payload this client cannot render rather than one it renders
@@ -1714,25 +1765,25 @@ export const timelineReviewSchema = openObject({
  * field defaulted here would be this client inventing what no record said.
  */
 export const timelineReleaseSchema = openObject({
-  identity: z.string().min(1).optional(),
-  target: z.string().min(1).optional(),
-  style: z.string().min(1).optional(),
-  version: z.string().min(1).optional(),
-  landing_commit: z.string().min(1).optional(),
-  actor: z.string().min(1).optional(),
-  superseded: z.boolean().optional(),
-  form: z.string().min(1).optional(),
-  outcome: z.string().min(1).optional(),
+  identity: optionalNonEmptyString,
+  target: optionalNonEmptyString,
+  style: optionalNonEmptyString,
+  version: optionalNonEmptyString,
+  landing_commit: optionalNonEmptyString,
+  actor: optionalNonEmptyString,
+  superseded: optionalBoolean,
+  form: optionalNonEmptyString,
+  outcome: optionalNonEmptyString,
   elapsed_ms: counter.optional(),
-  dep: z.string().min(1).optional(),
-  delivery: z.string().min(1).optional(),
+  dep: optionalNonEmptyString,
+  delivery: optionalNonEmptyString,
   awaiting: z.array(releaseAwaitedSchema).min(1).optional(),
   versions: z
     .array(
       openObject({
-        identity: z.string().min(1),
-        target: z.string().min(1),
-        version: z.string().min(1),
+        identity: nonEmptyString,
+        target: nonEmptyString,
+        version: nonEmptyString,
       }),
     )
     .min(1)
@@ -1752,8 +1803,8 @@ export const timelineReleaseSchema = openObject({
 });
 /** Unfiltered dispatch ownership, shared by a record and the session lane. */
 export const timelineDispatchGroupSchema = openObject({
-  id: z.string().min(1),
-  label: z.string().min(1),
+  id: nonEmptyString,
+  label: nonEmptyString,
   order: counter,
   started_at: timestamp,
 });
@@ -1775,8 +1826,8 @@ export const timelineDispatchGroupSchema = openObject({
  * yet, or no longer holds, as well as one it does.
  */
 export const conversationItemSchema = openObject({
-  conversation: z.string().min(1),
-  turn: z.string().min(1),
+  conversation: nonEmptyString,
+  turn: nonEmptyString,
   part: z.enum(["prompt", "answer", "end"]),
   /**
    * Present, and only ever `true`, where the transcript row at `turn` records a
@@ -1788,32 +1839,32 @@ export const conversationItemSchema = openObject({
 export type ConversationItem = z.infer<typeof conversationItemSchema>;
 
 export const timelineEventSchema = openObject({
-  id: z.string().min(1),
-  stream: z.string().min(1).optional(),
+  id: nonEmptyString,
+  stream: optionalNonEmptyString,
   seq: counter.optional(),
   journal_order: counter.optional(),
-  record_id: z.string().min(1).optional(),
-  persona: z.string().min(1).optional(),
-  dispatch_id: z.string().min(1).optional(),
+  record_id: optionalNonEmptyString,
+  persona: optionalNonEmptyString,
+  dispatch_id: optionalNonEmptyString,
   dispatch_group: timelineDispatchGroupSchema.optional(),
   /**
    * Every fact the record's payload carried (timeline schema 16), under its own
    * wire key and as recorded, less the values that say nothing and a `vcs`
    * session's `token`. The keys are the producer's; a reader humanizes them.
    */
-  fields: z.record(z.string().min(1), z.json()).optional(),
-  kind: z.string().min(1),
+  fields: z.record(nonEmptyString, z.json()).optional(),
+  kind: nonEmptyString,
   at: timestamp,
-  node_id: z.string().min(1).optional(),
-  step_id: z.string().min(1).optional(),
-  status: z.string().min(1).optional(),
+  node_id: optionalNonEmptyString,
+  step_id: optionalNonEmptyString,
+  status: optionalNonEmptyString,
   /**
    * Who submitted an accepted live edit, on an `edit-committed`. The run enforces
    * a per-author op allowlist — a planner may issue every op and a monitor a
    * narrower set — so an observer's self-applied fix and the planner's own
    * decision are two different facts about the same graph.
    */
-  author: z.string().min(1).optional(),
+  author: optionalNonEmptyString,
   redirection: redirectionSchema.optional(),
   /**
    * The release facts a record carried, on the six kinds that carry any and on no
@@ -1836,7 +1887,7 @@ export const timelineEventSchema = openObject({
    */
   surface_id: z.number().int().nonnegative().optional(),
   /** The correlation a surface was sent or taken under, or a reply echoed. */
-  correlation: z.string().min(1).optional(),
+  correlation: optionalNonEmptyString,
   /** What the surface this record belongs to came to, over the whole reading. */
   surface_state: timelineSurfaceStateSchema.optional(),
   /**
@@ -1851,7 +1902,7 @@ export const timelineEventSchema = openObject({
    * resolver's description of the entry the record points at, or its
    * `transcript unavailable: <path>: <why>`. Shown as served, never derived here.
    */
-  description: z.string().optional(),
+  description: optionalString,
   /**
    * The conversation item this row stands for (timeline schema 18): the turn of
    * the conversation its `reference` names, and which part of it.
@@ -1865,9 +1916,9 @@ export const timelineEventSchema = openObject({
    */
   tool: openObject({
     index: counter,
-    tool_call_id: z.string().min(1).optional(),
+    tool_call_id: optionalNonEmptyString,
     /** The id of the conversation turn the event was published inside. */
-    turn: z.string().min(1).optional(),
+    turn: optionalNonEmptyString,
   }).optional(),
 });
 /**
@@ -1891,12 +1942,12 @@ export const timelineIntervalSchema = openObject({
  * field defaulted here would be this client inventing what no record said.
  */
 export const timelineHoldReasonSchema = openObject({
-  kind: z.string().min(1),
-  blocking: z.array(z.string().min(1)).min(1).optional(),
-  ahead: z.array(z.string().min(1)).min(1).optional(),
+  kind: nonEmptyString,
+  blocking: z.array(nonEmptyString).min(1).optional(),
+  ahead: z.array(nonEmptyString).min(1).optional(),
   limit: counter.optional(),
-  reference: z.string().min(1).optional(),
-  awaiting: z.array(z.string().min(1)).min(1).optional(),
+  reference: optionalNonEmptyString,
+  awaiting: z.array(nonEmptyString).min(1).optional(),
 });
 /**
  * One interval of recorded work. `ended_at` is null for work the recorded stream
@@ -1910,9 +1961,9 @@ export const timelineHoldReasonSchema = openObject({
  * the category such a rollup stands for.
  */
 export const timelineSpanSchema = openObject({
-  id: z.string().min(1),
+  id: nonEmptyString,
   kind: timelineSpanKindSchema,
-  label: z.string(),
+  label: anyString,
   started_at: timestamp,
   ended_at: timestamp.nullable(),
   events: z.array(timelineEventSchema),
@@ -1922,26 +1973,26 @@ export const timelineSpanSchema = openObject({
    * spans, each span only its own of them, and Overall lists none.
    */
   events_total: counter.optional(),
-  parent_id: z.string().min(1).optional(),
-  node_id: z.string().min(1).optional(),
-  step_id: z.string().min(1).optional(),
-  status: z.string().min(1).optional(),
+  parent_id: optionalNonEmptyString,
+  node_id: optionalNonEmptyString,
+  step_id: optionalNonEmptyString,
+  status: optionalNonEmptyString,
   count: counter.optional(),
   total_duration_ms: counter.optional(),
   intervals: z.array(timelineIntervalSchema).optional(),
-  harness_scope: z.string().min(1).optional(),
-  dispatch_attempt: z.string().min(1).optional(),
+  harness_scope: optionalNonEmptyString,
+  dispatch_attempt: optionalNonEmptyString,
   agent_role: agentRoleSchema.optional(),
   transport_role: transportRoleSchema.optional(),
-  dispatch_id: z.string().min(1).optional(),
+  dispatch_id: optionalNonEmptyString,
   dispatch_group: timelineDispatchGroupSchema.optional(),
   reference: timelineReferenceSchema.optional(),
   /** A conversation span's first turn's prompt (timeline schema 18). */
   conversation_item: conversationItemSchema.optional(),
   detail: openObject({
-    ok: z.boolean().optional(),
-    output_tail: z.string().optional(),
-    artifact_id: z.string().optional(),
+    ok: optionalBoolean,
+    output_tail: optionalString,
+    artifact_id: optionalString,
   }).optional(),
   phase: supervisoryPhaseSchema.optional(),
   /**
@@ -1973,12 +2024,12 @@ export const timelineSpanSchema = openObject({
  * `transcript unavailable: <path>: <why>`, where none of it could be read.
  */
 export const artifactContentSchema = openObject({
-  id: z.string().min(1),
+  id: nonEmptyString,
   kind: timelineReferenceKindSchema,
-  content: z.string(),
-  truncated: z.boolean(),
+  content: anyString,
+  truncated: anyBoolean,
   turns: z.array(conversationTurnSchema).optional(),
-  unavailable: z.string().optional(),
+  unavailable: optionalString,
 });
 /**
  * The timeline envelope, which carries a version of its own beside the API's.
@@ -1998,15 +2049,21 @@ export const runTimelineSchema = openObject({
   api_version: z.literal(2),
   timeline_schema_version: z.literal(TIMELINE_SCHEMA_VERSION),
   observed_at: timestamp,
-  run_id: z.string().min(1),
+  run_id: nonEmptyString,
   spans: z.array(timelineSpanSchema),
   /** What this payload still holds back; absent from a complete document. */
   progress: progressSchema.optional(),
+  /**
+   * On a node view a subscription keeps live (schema 19): by judge conversation
+   * id, how many bytes its newest call's history record holds. It moves as the
+   * judge writes, while the journal records nothing.
+   */
+  judge_activity: z.record(nonEmptyString, counter).optional(),
 });
 
 /** One row of a page: a span's event, and the span it belongs to. */
 export const timelineEventRowSchema = timelineEventSchema.extend({
-  span_id: z.string().min(1),
+  span_id: nonEmptyString,
 });
 export type TimelineEventRow = z.infer<typeof timelineEventRowSchema>;
 
@@ -2016,9 +2073,9 @@ export type TimelineEventRow = z.infer<typeof timelineEventRowSchema>;
  */
 export const timelineEventsPageSchema = openObject({
   rows: z.array(timelineEventRowSchema),
-  next_cursor: z.string().min(1).nullable(),
+  next_cursor: nullableNonEmptyString,
   total: counter,
-  span: openObject({ id: z.string().min(1) }).optional(),
+  span: openObject({ id: nonEmptyString }).optional(),
   observed_at: timestamp,
 });
 export type TimelineEventsPage = z.infer<typeof timelineEventsPageSchema>;
@@ -2050,21 +2107,21 @@ export const nodeStreamLineSchema = z.discriminatedUnion("kind", [
     rows: z.array(timelineEventRowSchema).max(NODE_STREAM_ROWS_PER_LINE),
   }),
   z.strictObject({ kind: z.literal("end") }),
-  z.strictObject({ kind: z.literal("error"), message: z.string() }),
+  z.strictObject({ kind: z.literal("error"), message: anyString }),
 ]);
 export type NodeStreamLine = z.infer<typeof nodeStreamLineSchema>;
 
 export const apiErrorSchema = openObject({
-  error: openObject({ code: z.string(), message: z.string() }),
+  error: openObject({ code: anyString, message: anyString }),
 });
 
 export const launchProvenanceSchema = openObject({
   schema_version: z.literal(1),
-  launch_id: z.string().min(1),
+  launch_id: nonEmptyString,
   launcher: z.enum(["claude-code", "codex"]),
-  launcher_session_id: z.string().min(1),
+  launcher_session_id: nonEmptyString,
   started_at: timestamp,
-  repository_identity: z.string().min(1),
+  repository_identity: nonEmptyString,
 });
 
 export const sseEventNameSchema = z.enum([
@@ -2110,8 +2167,8 @@ export function isProjectId(value: string): boolean {
  * run's settlement, node counts, liveness, unread surfaces and last write.
  */
 export const projectGroupSchema = openObject({
-  project: z.string().min(1).nullable(),
-  name: z.string().min(1).nullable(),
+  project: nullableNonEmptyString,
+  name: nullableNonEmptyString,
   last_write_at: nonnegative.nullable(),
   runs: z.array(runSummarySchema),
   /**
@@ -2179,11 +2236,11 @@ export const provenanceOf = (stated: unknown): Provenance =>
  */
 export const stoppedSchema = openObject({
   ...verbEnvelope,
-  run_id: z.string().min(1),
-  stopped: z.boolean(),
-  owner: z.string().min(1),
-  forced: z.boolean(),
-  teardown: z.string().min(1),
+  run_id: nonEmptyString,
+  stopped: anyBoolean,
+  owner: nonEmptyString,
+  forced: anyBoolean,
+  teardown: nonEmptyString,
 });
 
 /**
@@ -2240,41 +2297,41 @@ export const branchPreservedSchema = z.enum([
 export const shutdownReportSchema = openObject({
   ...verbEnvelope,
   scope: shutdownScopeSchema,
-  root: z.string(),
+  root: anyString,
   grace_seconds: counter,
-  forced: z.boolean(),
-  complete: z.boolean(),
+  forced: anyBoolean,
+  complete: anyBoolean,
   runs: z.array(
     openObject({
-      run_id: z.string().min(1),
-      owner: z.string().min(1),
-      forced_over_owner: z.boolean(),
+      run_id: nonEmptyString,
+      owner: nonEmptyString,
+      forced_over_owner: anyBoolean,
       dispatches: z.array(
         openObject({
-          node: z.string().min(1),
+          node: nonEmptyString,
           pid: counter,
           interrupt: shutdownInterruptSchema,
-          detail: z.string(),
+          detail: anyString,
           ended: dispatchEndingSchema,
           waited_ms: counter,
         }),
       ),
-      teardown: z.string().min(1),
+      teardown: nonEmptyString,
       branches: z.array(
         openObject({
-          identity: z.string(),
-          branch: z.string(),
+          identity: anyString,
+          branch: anyString,
           result: branchPreservedSchema,
-          remote: z.string().nullable(),
-          commit: z.string().nullable(),
-          detail: z.string(),
+          remote: nullableString,
+          commit: nullableString,
+          detail: anyString,
         }),
       ),
     }),
   ),
-  not_pushed: z.array(openObject({ identity: z.string(), branch: z.string() })),
-  not_pushed_unread: z.string().nullable(),
-  rendered: z.string(),
+  not_pushed: z.array(openObject({ identity: anyString, branch: anyString })),
+  not_pushed_unread: nullableString,
+  rendered: anyString,
 });
 
 /**
@@ -2291,15 +2348,15 @@ export const unwatchedSchema = openObject({
    * it lists this server's session owns, under schema 20. Absent for an
    * unattributed server, which owns no run.
    */
-  session_key: z.string().min(1).optional(),
+  session_key: optionalNonEmptyString,
   reported: z.array(
     openObject({
-      run: z.string().min(1),
-      standing: z.string().min(1),
-      why_not_watched: z.string(),
+      run: nonEmptyString,
+      standing: nonEmptyString,
+      why_not_watched: anyString,
     }),
   ),
-  unresolved: z.array(z.string()),
+  unresolved: z.array(anyString),
 });
 
 /**
@@ -2310,51 +2367,51 @@ export const unwatchedSchema = openObject({
 /** The engine's versioned host reading, projected without renaming its fields. */
 export const hostReadingSchema = openObject({
   schema_version: z.literal(1),
-  host: z.string(),
-  root: z.string(),
-  root_error: z.string().nullable(),
+  host: anyString,
+  root: anyString,
+  root_error: nullableString,
   free_space: z.array(
     openObject({
       roots: z.array(
         openObject({
-          role: z.string(),
-          path: z.string().nullable(),
-          measured_at: z.string().nullable(),
+          role: anyString,
+          path: nullableString,
+          measured_at: nullableString,
         }),
       ),
       free_bytes: counter.nullable(),
       total_bytes: counter.nullable(),
-      error: z.string().nullable(),
+      error: nullableString,
     }),
   ),
   dispatches: z.array(
     openObject({
-      run: z.string(),
-      node: z.string(),
-      launcher: z.string(),
+      run: anyString,
+      node: anyString,
+      launcher: anyString,
       age_ms: nonnegative.nullable(),
       proof: z.enum(["held", "unproven"]),
-      unproven: z.string().nullable(),
+      unproven: nullableString,
     }),
   ),
   gone: z.array(
-    openObject({ run: z.string(), node: z.string(), reason: z.string() }),
+    openObject({ run: anyString, node: anyString, reason: anyString }),
   ),
-  skipped: z.array(openObject({ path: z.string(), reason: z.string() })),
+  skipped: z.array(openObject({ path: anyString, reason: anyString })),
 });
 
 export const renderedRootSchema = openObject({
   ...verbEnvelope,
   reading: hostReadingSchema.optional(),
-  rendered: z.string(),
+  rendered: anyString,
   unreadable: z.array(unreadableRunRootSchema).optional(),
 });
 
 /** A verb rendered over one run — `results`, and `goals` given a run. */
 export const renderedRunSchema = openObject({
   ...verbEnvelope,
-  run_id: z.string().min(1),
-  rendered: z.string(),
+  run_id: nonEmptyString,
+  rendered: anyString,
 });
 
 /**
@@ -2364,15 +2421,15 @@ export const renderedRunSchema = openObject({
  */
 export const runStatusSchema = openObject({
   ...verbEnvelope,
-  run_id: z.string().min(1),
+  run_id: nonEmptyString,
   liveness: runLivenessSchema,
   unread_surfaces: openObject({
     count: counter,
     oldest_seconds: nonnegative.nullable(),
   }),
-  node_status: z.record(z.string(), z.string().min(1)),
-  summary: z.string(),
-  rendered: z.string(),
+  node_status: z.record(anyString, nonEmptyString),
+  summary: anyString,
+  rendered: anyString,
 });
 
 /**
@@ -2382,9 +2439,9 @@ export const runStatusSchema = openObject({
  */
 export const runTranscriptSchema = openObject({
   ...verbEnvelope,
-  run_id: z.string().min(1),
-  node: z.string().min(1).nullable().optional(),
-  rendered: z.string(),
+  run_id: nonEmptyString,
+  node: optionalNullableNonEmptyString,
+  rendered: anyString,
 });
 
 /**
@@ -2394,7 +2451,7 @@ export const runTranscriptSchema = openObject({
  */
 export const runTelemetryDocumentSchema = openObject({
   ...verbEnvelope,
-  run_id: z.string().min(1),
+  run_id: nonEmptyString,
   telemetry: openObject({ schema_version: counter }),
 });
 
@@ -2440,10 +2497,10 @@ export type AgentScope = (typeof AGENT_SCOPES)[number];
  * the whole configured id, and when it began.
  */
 export const agentRunSchema = openObject({
-  history_id: z.string().min(1),
-  harness: z.string().min(1),
-  variant: z.string().min(1).optional(),
-  harness_id: z.string().min(1),
+  history_id: nonEmptyString,
+  harness: nonEmptyString,
+  variant: optionalNonEmptyString,
+  harness_id: nonEmptyString,
   started: timestamp,
 });
 
@@ -2458,18 +2515,18 @@ export const agentRunSchema = openObject({
  * that carries none.
  */
 export const agentSessionSchema = openObject({
-  history_session: z.string().min(1),
-  name: z.string().min(1),
+  history_session: nonEmptyString,
+  name: nonEmptyString,
   // llmlint: ignore-block[secrets_stay_server_side] the store, the project slug, the file and the working directory are the SDK's own fields for the entry, named one by one in `docs/contract.md` and printed by `onepipeline agents RUN` to the same operator: they say where the operator's own transcripts are, and are not a credential. The browser opens nothing by them — a transcript is asked for by the run and the history id alone, and the server resolves the store's path itself.
-  history_dir: z.string().min(1),
-  history_project: z.string().min(1),
-  history_file: z.string().min(1),
-  project: z.string().min(1),
+  history_dir: nonEmptyString,
+  history_project: nonEmptyString,
+  history_file: nonEmptyString,
+  project: nonEmptyString,
   // llmlint: ignore-end[secrets_stay_server_side]
   started: timestamp,
-  labels: z.record(z.string(), z.string()),
+  labels: z.record(anyString, anyString),
   runs: z.array(agentRunSchema),
-  run_id: z.string().min(1).optional(),
+  run_id: optionalNonEmptyString,
 });
 
 const agentsListing = {
@@ -2487,14 +2544,14 @@ const agentsListing = {
  */
 export const runAgentsSchema = openObject({
   ...agentsListing,
-  run_id: z.string().min(1),
-  node: z.string().min(1).optional(),
+  run_id: nonEmptyString,
+  node: optionalNonEmptyString,
 });
 
 /** `GET /api/v2/projects/{project}/agents`: the union over the project's runs. */
 export const projectAgentsSchema = openObject({
   ...agentsListing,
-  project: z.string().min(1),
+  project: nonEmptyString,
 });
 
 /**
@@ -2506,7 +2563,7 @@ export const projectAgentsSchema = openObject({
  * frame this client does not understand, never one it reads past.
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-export const subscriptionIdSchema = z.string().regex(UUID);
+export const subscriptionIdSchema = anyString.regex(UUID);
 /** `<epoch UUID>:<unsigned decimal sequence>`, written one way only. */
 export const eventIdSchema = z
   .string()
@@ -2519,27 +2576,27 @@ export const subscriptionViewSchema = z.union([
   z.strictObject({ type: z.literal("sidebar") }),
   z.strictObject({
     type: z.literal("detail"),
-    run_id: z.string().min(1),
-    filter: z.string().min(1).optional(),
+    run_id: nonEmptyString,
+    filter: optionalNonEmptyString,
   }),
   z.strictObject({
     type: z.literal("timeline"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     scope: z.literal("run"),
-    filter: z.string().min(1).optional(),
+    filter: optionalNonEmptyString,
   }),
   z.strictObject({
     type: z.literal("timeline"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     scope: z.literal("node"),
-    node: z.string().min(1),
-    filter: z.string().min(1).optional(),
+    node: nonEmptyString,
+    filter: optionalNonEmptyString,
   }),
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the subscription protocol is one closed contract, `docs/contract.md`'s, whose views and frames this one union declares for every consumer and `tests/fixtures` pins; the human-item records themselves live in `./human-items.ts`, and the plan names this union as what gains the view.
   z.strictObject({
     type: z.literal("human-items"),
     filter: humanItemFilterSchema.optional(),
-    item: z.string().min(1).optional(),
+    item: optionalNonEmptyString,
   }),
 ]);
 
@@ -2548,11 +2605,11 @@ export const subscriptionViewSchema = z.union([
  * project, kind, state, node counts, last activity and launch time.
  */
 export const sidebarRowSchema = z.strictObject({
-  id: z.string().min(1),
-  name: z.string(),
-  group: z.strictObject({ project: z.string(), name: z.string() }).nullable(),
-  kind: z.string().nullable(),
-  state: z.string().min(1),
+  id: nonEmptyString,
+  name: anyString,
+  group: z.strictObject({ project: anyString, name: anyString }).nullable(),
+  kind: nullableString,
+  state: nonEmptyString,
   nodes: z.strictObject({
     total: counter,
     done: counter,
@@ -2569,21 +2626,21 @@ export const visibleStateSchema = z.union([
   z.strictObject({ type: z.literal("sidebar") }),
   z.strictObject({
     type: z.literal("detail"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     detail: liveRunDetailSchema,
   }),
   z.strictObject({
     type: z.literal("timeline"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     scope: z.literal("run"),
     detail: liveRunDetailSchema,
     timeline: runTimelineSchema,
   }),
   z.strictObject({
     type: z.literal("timeline"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     scope: z.literal("node"),
-    node: z.string().min(1),
+    node: nonEmptyString,
     detail: liveRunDetailSchema,
     timeline: runTimelineSchema,
   }),
@@ -2602,7 +2659,7 @@ export const subscriptionSnapshotSchema = z.strictObject({
 });
 
 /** One step of a patch path: an object key or a non-negative array index. */
-const pathSchema = z.array(z.union([z.string(), counter]));
+const pathSchema = z.array(z.union([anyString, counter]));
 export const patchOpSchema = z.union([
   z.strictObject({ p: pathSchema, v: z.unknown() }),
   z.strictObject({ p: pathSchema, a: z.array(z.unknown()) }),
@@ -2640,27 +2697,27 @@ export const subscriptionFrameSchema = z.union([
   z.strictObject({
     ...frameCommon,
     type: z.literal("run.removed"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
   }),
   z.strictObject({
     ...frameCommon,
     type: z.literal("detail.patch"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     ops: z.array(patchOpSchema),
   }),
   z.strictObject({
     ...frameCommon,
     type: z.literal("timeline.patch"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     scope: z.literal("run"),
     ops: z.array(patchOpSchema),
   }),
   z.strictObject({
     ...frameCommon,
     type: z.literal("timeline.patch"),
-    run_id: z.string().min(1),
+    run_id: nonEmptyString,
     scope: z.literal("node"),
-    node: z.string().min(1),
+    node: nonEmptyString,
     ops: z.array(patchOpSchema),
   }),
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the subscription protocol is one closed contract, `docs/contract.md`'s, whose views and frames this one union declares for every consumer and `tests/fixtures` pins; the human-item records themselves live in `./human-items.ts`, and the plan names this union as what gains the view.
@@ -3107,3 +3164,4 @@ export const parseRunTimeline = (value: unknown): RunTimeline =>
   runTimelineSchema.parse(value);
 // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` — the runs, host, agents and subscription records are exported from this same barrel — and `docs/dag-ui.md` holds the app to declaring no schema or API path of its own; the plan names this package as one this change touches.
 export * from "./human-items.js";
+export * from "./ruling.js";

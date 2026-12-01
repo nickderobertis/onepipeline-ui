@@ -43,16 +43,17 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use axum::response::sse::Event;
-use onepipeline::agents::{AgentScope, Agents};
+use onepipeline::agents::{AgentScope, Agents, NODE_LABEL};
 use onepipeline::human_items::HumanItemFilter;
 use onepipeline::views::{Refreshed, RunPaths, RunSummary, RunView};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::contract::{
-    EventId, HumanItemId, NodeId, RunId, SubscribeOrigin, SubscribeRequest, SubscriptionId,
-    SubscriptionView, ViewScope, API_VERSION, DETAIL_FIRST_LOADING, DISCONNECTED_GRACE,
-    NODE_WINDOW_EVENTS, RETAINED_FRAMES, SPANS_HARNESS_LOADING, TELEMETRY_SCHEMA_VERSION,
+    ConversationId, EventId, HumanItemId, NodeId, RunId, SubscribeOrigin, SubscribeRequest,
+    SubscriptionId, SubscriptionView, ViewScope, API_VERSION, DETAIL_FIRST_LOADING,
+    DISCONNECTED_GRACE, NODE_WINDOW_EVENTS, RETAINED_FRAMES, SPANS_HARNESS_LOADING,
+    TELEMETRY_SCHEMA_VERSION,
 };
 use crate::error::ApiError;
 use crate::filter::EventFilter;
@@ -923,6 +924,10 @@ struct LiveRun {
     activity: ActivityFold,
     agents: Option<Agents>,
     agents_stamp: Option<(u64, SystemTime)>,
+    /// Each member's newest judge call and how much of its history record had
+    /// been written when last looked at: what tells a node view the judge is at
+    /// work while the journal says nothing.
+    judges: Vec<JudgeCall>,
     liveness: onepipeline::views::DriverLiveness,
     /// Whether the last refresh failed, so a failure is reported once per
     /// spell rather than every tick it lasts.
@@ -1137,6 +1142,7 @@ impl LiveRun {
             timelines: Vec::new(),
             history: Vec::new(),
             agents_stamp: file_stamp(&paths.oneharness_sessions()),
+            judges: judge_calls(agents.as_ref(), &[]),
             agents,
             view,
             reading: Reading::Selective,
@@ -1371,6 +1377,7 @@ impl LiveRun {
                     self.hold_node_share(node, &filter);
                     if self.agents.is_none() {
                         self.agents = agents_of(&self.view.paths);
+                        self.judges = judge_calls(self.agents.as_ref(), &self.judges);
                     }
                 }
                 let at =
@@ -1406,6 +1413,9 @@ impl LiveRun {
                                 since.clone(),
                             );
                             wire["progress"] = self.timeline_progress(scope);
+                            if let TimelineScope::Node(node) = scope {
+                                wire[JUDGE_ACTIVITY] = judge_activity(&self.judges, node);
+                            }
                             let took = building.elapsed().as_secs_f64();
                             first_screen::record(|split| split.timeline_s = Some(took));
                             self.timelines.push((
@@ -1514,6 +1524,115 @@ fn object_of<const N: usize>(members: [(&str, Value); N]) -> Value {
         members
             .into_iter()
             .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+    )
+}
+
+/// The node timeline's key for how far each judge conversation at the node has
+/// been written (timeline schema 19, `docs/contract.md`).
+const JUDGE_ACTIVITY: &str = "judge_activity";
+
+/// One member session's newest judge call, as the run's pointer file names it.
+struct JudgeCall {
+    /// The judge conversation the call is served in: `<session>.judge`.
+    conversation: ConversationId,
+    /// The node the call ran at, where its labels name one.
+    node: Option<NodeId>,
+    /// The history record's file: only ever looked at, never opened here.
+    file: PathBuf,
+    stamp: Option<(u64, SystemTime)>,
+}
+
+/// Each member session's newest judge call the pointer file names, keeping the
+/// stamp an earlier reading took of a file still named.
+///
+/// Taken from the reading of the pointer file the run already holds, never a
+/// read of its own: that file is read only once a node's screen asks for it,
+/// and a run only a sidebar shows must cost no more to open or tick than that.
+///
+/// The newest only, because a member's judge calls run one after another: the
+/// call writing its record now is the last one begun, and a finished call's file
+/// no longer moves — so a tick looks at one file per judged member, however many
+/// rulings the run has made.
+fn judge_calls(agents: Option<&Agents>, was: &[JudgeCall]) -> Vec<JudgeCall> {
+    let Some(agents) = agents else {
+        return Vec::new();
+    };
+    let mut newest: BTreeMap<String, (String, JudgeCall)> = BTreeMap::new();
+    for pointed in &agents.sessions {
+        let labels = pointed.labels.as_map();
+        if labels.get("judge").is_none() {
+            continue;
+        }
+        let Some(session) = labels.get("session") else {
+            continue;
+        };
+        let started = pointed.started.to_string();
+        if newest
+            .get(session)
+            .is_some_and(|(held, _)| held.as_str() >= started.as_str())
+        {
+            continue;
+        }
+        let file = PathBuf::from(&pointed.history_file);
+        // A label no route could name is a call no reader could ask for.
+        let Ok(conversation) = ConversationId::try_from(format!("{session}.judge")) else {
+            continue;
+        };
+        let node = match labels.get(NODE_LABEL) {
+            None => None,
+            Some(node) => match NodeId::try_from(node.as_str()) {
+                Ok(node) => Some(node),
+                Err(_) => continue,
+            },
+        };
+        let stamp = was
+            .iter()
+            .find(|call| call.conversation == conversation && call.file == file)
+            .and_then(|call| call.stamp);
+        newest.insert(
+            session.clone(),
+            (
+                started,
+                JudgeCall {
+                    conversation,
+                    node,
+                    file,
+                    stamp,
+                },
+            ),
+        );
+    }
+    newest.into_values().map(|(_, call)| call).collect()
+}
+
+/// Looks at each judge call's file again, and says whether any moved.
+fn restamp(calls: &mut [JudgeCall]) -> bool {
+    let mut moved = false;
+    for call in calls {
+        let stamp = file_stamp(&call.file);
+        if stamp != call.stamp {
+            call.stamp = stamp;
+            moved = true;
+        }
+    }
+    moved
+}
+
+/// How far each judge conversation at `node` has been written, by its id: the
+/// byte length of its newest call's history record. A reader re-reads the
+/// conversation when its entry moves, which is as often as the judge writes.
+fn judge_activity(calls: &[JudgeCall], node: &NodeId) -> Value {
+    Value::Object(
+        calls
+            .iter()
+            .filter(|call| call.node.as_ref() == Some(node))
+            .map(|call| {
+                (
+                    call.conversation.to_string(),
+                    json!(call.stamp.map_or(0, |(bytes, _)| bytes)),
+                )
+            })
             .collect(),
     )
 }
@@ -2424,6 +2543,10 @@ impl Hub {
                 run.agents = agents_of(&paths);
             }
         }
+        if agents_moved {
+            run.judges = judge_calls(run.agents.as_ref(), &run.judges);
+        }
+        let judges_moved = restamp(&mut run.judges);
         let liveness = run.view.liveness();
         let liveness_moved = liveness != run.liveness;
         run.liveness = liveness;
@@ -2460,6 +2583,7 @@ impl Hub {
         run.overdue = overdue;
         let moved = touched.as_ref().is_none_or(Touched::any)
             || agents_moved
+            || judges_moved
             || liveness_moved
             || refold
             || overdue_moved;
@@ -2492,6 +2616,7 @@ impl Hub {
                 telemetry,
                 activity,
                 agents: agent_list,
+                judges,
                 ..
             } = run;
             for (key, detail) in details.iter_mut() {
@@ -2592,6 +2717,16 @@ impl Hub {
                         &[crate::patch::Step::Key("progress".to_owned())],
                         progress,
                     ));
+                }
+                if let TimelineScope::Node(node) = scope {
+                    let activity = judge_activity(judges, node);
+                    if timeline.wire[JUDGE_ACTIVITY] != activity {
+                        timeline.wire[JUDGE_ACTIVITY] = activity.clone();
+                        ops.extend(Op::set(
+                            &[crate::patch::Step::Key(JUDGE_ACTIVITY.to_owned())],
+                            activity,
+                        ));
+                    }
                 }
                 if touched.is_none() {
                     rebuilt_whole.push(format!("timeline:{key}"));

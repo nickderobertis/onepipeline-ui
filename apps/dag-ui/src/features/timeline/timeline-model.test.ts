@@ -163,8 +163,13 @@ describe("one node's slice of the run timeline", () => {
       "llmlint",
       "monitor",
     ]);
+    // The judge's word is the member it ruled on, and its sessions are read in
+    // the judge lane, so every other served word is a member lane in that order.
     const legend = laneVocabulary(timeline).map(({ label }) => label);
-    expect(legend.filter((label) => served.includes(label))).toEqual(served);
+    expect(legend.filter((label) => served.includes(label))).toEqual(
+      served.filter((role) => role !== "judge"),
+    );
+    expect(legend).toContain("Judge");
   });
 
   test("keeps a member named after a structural lane in a lane of its own", () => {
@@ -714,14 +719,16 @@ describe("one node's slice of the run timeline", () => {
     // The member lanes are the payload's own words in the payload's own order —
     // neither the alphabet's nor any this app keeps — between the queue and the
     // structural kinds; the unroled lane is absent because no session needs it.
+    // The judge's sessions, served under the word of the member they ruled on,
+    // are read in the judge lane, and that word draws no member lane of its own.
     expect(projected.lanes.map(({ label }) => label)).toEqual([
       "Queued",
       "worker",
-      "judge",
       "check-in",
       "pr-author",
       "llmlint",
       "monitor",
+      "Judge",
       "Verification",
       "Publication",
       "Lock waits",
@@ -842,9 +849,9 @@ describe("one node's slice of the run timeline", () => {
       { ...worker, start: 0, end: 60_000 },
       { ...judge, start: 0, end: 60_000 },
     ];
-    expect(compactTimelineItems(served).map(({ id }) => id)).toEqual([
-      worker.id,
-    ]);
+    expect(
+      compactTimelineItems(served, projected.lanes).map(({ id }) => id),
+    ).toEqual([worker.id]);
     // And the dominant one still wins when it is the later arrival, without taking
     // the window's end with it.
     expect(

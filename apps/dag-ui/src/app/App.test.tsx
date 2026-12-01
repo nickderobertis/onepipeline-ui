@@ -37,6 +37,7 @@ import {
 import {
   defaultResponder,
   isConversation,
+  isJudgeConversation,
   isRunDetail,
   isRunList,
   isTimeline,
@@ -60,7 +61,22 @@ const railRow = (name: RegExp) =>
  * of them fit the compact line, so a journey that is about opening one item asks
  * the transcript for it rather than depending on that compaction.
  */
+/**
+ * Opens every folded turn group of the node's event list, as a reader opens the
+ * one they want: a dispatch's session rows and older turns are folded at first.
+ */
+const unfoldGroups = async () => {
+  const transcript = await screen.findByRole("region", {
+    name: "Node transcript",
+  });
+  for (const head of within(transcript).queryAllByRole("button", {
+    expanded: false,
+  }))
+    if (head.classList.contains("turn-group-head")) await userEvent.click(head);
+};
+
 const openTranscript = async (name: RegExp) => {
+  await unfoldGroups();
   // Re-queried through the region on every attempt, never held across one: moving
   // between nodes remounts the whole view, and an element captured before that move
   // is a detached node whose click reaches nothing and reports nothing. `waitFor`
@@ -174,15 +190,16 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
       // The member lanes are the run's own words, in the order the payload served
-      // them — this host's shape, served by nothing built in here.
+      // them — this host's shape, served by nothing built in here — and the
+      // judge's sessions in the judge lane after them.
     ).toEqual([
       "Queued",
       "worker",
-      "judge",
       "check-in",
       "pr-author",
       "llmlint",
       "monitor",
+      "Judge",
       "Verification",
       "Publication",
       "Lock waits",
@@ -624,6 +641,9 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
       let release: (response: Response) => void = () => {};
       const { client } = telemetryHarness((url) => {
         if (isTimeline(url)) return Response.json(served);
+        // The event list's own read of each dispatch's judge is not the
+        // transcript this record opens, and is answered at once.
+        if (isJudgeConversation(url)) return defaultResponder(url);
         if (isConversation(url))
           return new Promise<Response>((resolve) => {
             release = resolve;
@@ -798,16 +818,20 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
     const transcript = await screen.findByRole("region", {
       name: "Node transcript",
     });
-    const retry = within(transcript).getByRole("article", {
-      name: /worker \(engineer-dashboard\) · retry 1/,
-    });
-    // The retry is a second dispatch of the node, so it is grouped as its own.
-    expect(retry).toHaveAttribute("data-dispatch-group", "Dispatch 4");
+    await unfoldGroups();
+    // The retry is a second dispatch of the node, so it is a card of its own.
     expect(
-      within(transcript).getByRole("article", {
-        name: "worker (engineer-dashboard)",
+      within(
+        within(transcript).getByRole("region", { name: "Dispatch 4" }),
+      ).getByRole("article", {
+        name: /worker \(engineer-dashboard\) · retry 1/,
       }),
-    ).toHaveAttribute("data-dispatch-group", "Dispatch 1");
+    ).toBeInTheDocument();
+    expect(
+      within(
+        within(transcript).getByRole("region", { name: "Dispatch 1" }),
+      ).getByRole("article", { name: "worker (engineer-dashboard)" }),
+    ).toBeInTheDocument();
   });
 
   test("names what a failed node's attempts did not record", async () => {
@@ -1260,11 +1284,18 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
         node: "dashboard",
       }),
     );
+    // The node's event list reads no transcript until one is opened, and no
+    // judge conversation for a dispatch whose records name no judge: this
+    // fixture's dispatches relay no supervisor turn, judge session or verdict.
+    await screen.findAllByRole("region", { name: /^Dispatch \d+$/ });
+    expect(paths().some((url) => isJudgeConversation(url))).toBe(false);
+    const transcriptReads = () =>
+      paths().filter((url) => isConversation(url) && !isJudgeConversation(url))
+        .length;
+    expect(transcriptReads()).toBe(runLevelConversationReads);
     await openTranscript(/engineer-dashboard/);
     await waitFor(() =>
-      expect(paths().filter((url) => isConversation(url))).toHaveLength(
-        runLevelConversationReads + 1,
-      ),
+      expect(transcriptReads()).toBe(runLevelConversationReads + 1),
     );
   });
 
@@ -1634,8 +1665,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
       "check-in",
       "worker",
       "llmlint",
-      "judge",
       "pr-author",
+      "Judge",
       "Lock waits",
       "Idle",
     ]);

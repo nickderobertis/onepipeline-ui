@@ -29,6 +29,7 @@
         "sharedGlobals",
         "{workspaceRoot}/tests/e2e/main.rs",
         "{workspaceRoot}/tests/e2e/cost.rs",
+        "{workspaceRoot}/tests/e2e/judge_conversation.rs",
         "{workspaceRoot}/tests/support/cost.rs",
         "{workspaceRoot}/tests/support/fixture_run.rs",
         "{workspaceRoot}/tests/support/harness_history.rs",

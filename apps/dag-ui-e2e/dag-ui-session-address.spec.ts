@@ -69,7 +69,13 @@ function turnsOf(page: Page, id: string): Locator {
 function transcriptReads(page: Page): string[] {
   const asked: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/conversations/")) asked.push(request.url());
+    // A dispatch's judge conversation is the event list's own read of its
+    // rulings, not the transcript a drawer opens.
+    if (
+      request.url().includes("/conversations/") &&
+      !request.url().endsWith(".judge")
+    )
+      asked.push(request.url());
   });
   return asked;
 }

@@ -1,0 +1,87 @@
+{
+  "api_version": 2,
+  "telemetry_schema_version": 31,
+  "observed_at": "2026-08-07T12:00:00Z",
+  "conversation": {
+    "canContinue": false,
+    "harnesses": [
+      "oneagentgraph"
+    ],
+    "id": "node-scope-1786925518102-3163741.judge",
+    "name": "review",
+    "project": "run-20260807-a1b2c3",
+    "startedAt": "2026-08-07T12:00:22.000Z",
+    "state": "turn-completed",
+    "turns": [
+      {
+        "assistant": "The contract reads; every route it lists is served.",
+        "durationMs": 2800,
+        "failureKind": null,
+        "finishedAt": null,
+        "harness": "oneagentgraph",
+        "id": "node-scope-1786925518102-3163741.judge.0",
+        "model": null,
+        "reasoning": null,
+        "startedAt": null,
+        "status": "turn-started",
+        "timestamp": "2026-08-07T12:00:22.000Z",
+        "tools": [],
+        "unknown": {
+          "attribution": {
+            "role": "agent",
+            "turn_index": 1,
+            "ran": "codex:default",
+            "candidates": [
+              {
+                "harness": "codex",
+                "harness_id": "codex:default",
+                "status": "ok",
+                "available": true,
+                "ran": true,
+                "exit_code": 0,
+                "duration_ms": 2800,
+                "usage": {
+                  "input_tokens": 400,
+                  "output_tokens": 90,
+                  "cache_read_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "cost_usd": 0.11
+                }
+              }
+            ]
+          }
+        },
+        "usage": {
+          "inputTokens": 400,
+          "outputTokens": 90,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "costUsd": 0.11
+        },
+        "user": "## What\nReview it.",
+        "judged_by": [
+          {
+            "conversation": "node-scope-1786925518102-3163741.judge.judge",
+            "turn": "node-scope-1786925518102-3163741.judge.judge.0",
+            "kind": "supervisor"
+          },
+          {
+            "conversation": "node-scope-1786925518102-3163741.judge.judge",
+            "turn": "node-scope-1786925518102-3163741.judge.judge.2",
+            "kind": "conclusion"
+          }
+        ]
+      }
+    ]
+  },
+  "attribution": {
+    "runId": "run-20260807-a1b2c3",
+    "nodeId": "review",
+    "launchId": "run-20260807-a1b2c3",
+    "launcher": "claude-code",
+    "transportRole": "judge",
+    "agentRole": "judge",
+    "persona": "judge",
+    "finishedAt": "2026-08-07T12:00:25.000Z"
+  }
+}

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ruling": "./src/ruling.ts"
   },
   "dependencies": {
     "zod": "4.1.12"

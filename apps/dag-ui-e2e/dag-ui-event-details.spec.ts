@@ -93,10 +93,26 @@ async function readDetail(
 ): Promise<void> {
   const node =
     "node" in record ? `&node=${record.node}&view=graph` : "&view=overall";
-  await page.goto(
-    `${origin}/?run=${every.run_id}${node}&event=${record.recordId}`,
-  );
+  const address = `?run=${every.run_id}${node}&event=${record.recordId}`;
   const panel = page.getByRole("complementary", { name: "Item detail panel" });
+  if (!page.url().startsWith(origin)) await page.goto(`${origin}/${address}`);
+  else {
+    // The last record's detail is closed as a reader closes it, so the one read
+    // next is the record this address names rather than the one before it.
+    if ((await panel.count()) > 0)
+      await panel.getByRole("button", { name: "Close detail" }).click();
+    await expect(panel).toHaveCount(0);
+    // A page load per record was the whole app started again for every record
+    // of the corpus, in one journey: on a CI runner whose crate tiers ran
+    // beside it, one of those starts ran past an assertion's wait. The page
+    // opened once by an address reads every other the way it reads a link's,
+    // from the browser's history moving to it.
+    // llmlint: ignore[tests_mirror_real_usage] what this journey holds is each record's detail as its address opens it, and the browser's history moving to an address is the `popstate` the app reads every address change from; the journey's first record, and the next journey's, are still opened by a page load of the address.
+    await page.evaluate((next) => {
+      window.history.pushState(null, "", next);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, `/${address}`);
+  }
   if (conversations.has(record.recordId)) {
     await expect(
       panel

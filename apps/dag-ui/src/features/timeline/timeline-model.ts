@@ -127,6 +127,8 @@ const EMPTY: NodeTimeline = { rows: [], total: 0 };
  * carries — in the order the payload serves them — because a table of them kept
  * here would be a second host's vocabulary closed over the first's.
  */
+export const JUDGE_LANE_ID = "judge";
+
 const STRUCTURAL_LANE_LABELS = {
   // First, because it is what happened before anything else on the node, and
   // because `compactTimelineItems` reads lane order as priority: where a queued
@@ -136,6 +138,10 @@ const STRUCTURAL_LANE_LABELS = {
   // A session the run recorded no declared member for, read by the one thing
   // still known about it: that it was a dispatch.
   dispatch: "Dispatch",
+  // The judge that supervised a dispatch: one party of the member it ruled on,
+  // served under that member's word, and read in a lane of its own so a reader
+  // can tell the work from the rulings on it (plan `a0`).
+  [JUDGE_LANE_ID]: "Judge",
   verification: "Verification",
   publication: "Publication",
   "lock-waits": "Lock waits",
@@ -184,30 +190,42 @@ const STRUCTURAL_LANES: readonly TimelineLane[] = Object.entries(
  * graph declarations and this app knows none of them: a run whose observer graph
  * declared `ticker` and `sentinel` reads in those two lanes, in that order, and a
  * run of this host's shape reads in `worker`, `llmlint`, `monitor`, `check-in`
- * and `pr-author` as the run recorded them — and in no `judge` lane, because a
- * judge is served under the word of the member it supervised and lands in that
- * member's lane. Queued comes first for the reason {@link STRUCTURAL_LANE_LABELS}
- * gives; the rest of the structural lanes follow the members, so a member's work
- * reads above the publication of it.
+ * and `pr-author` as the run recorded them. A judge is served under the word of
+ * the member it supervised, so its sessions are read off their transport into the
+ * one `judge` lane rather than that member's ({@link spanLane}), and a member word
+ * only a judge's spans carry draws no lane of its own. Queued comes first for the
+ * reason {@link STRUCTURAL_LANE_LABELS} gives; the rest of the structural lanes
+ * follow the members, so a member's work reads above the rulings on it and the
+ * publication of it.
  */
 export function laneVocabulary(
   timeline: RunTimeline | undefined,
 ): readonly TimelineLane[] {
   const spans = timeline?.spans ?? [];
   const roles: AgentRole[] = [];
+  const lanes = new Set<LaneId>();
   for (const span of spans) {
+    const lane = spanLane(span);
+    if (lane !== null) lanes.add(lane);
     const role = span.agent_role ?? span.harness_scope;
-    if (role !== undefined && !roles.includes(role)) roles.push(role);
+    if (
+      role !== undefined &&
+      lane === roleLaneId(role) &&
+      !roles.includes(role)
+    )
+      roles.push(role);
   }
-  // The unroled lane exists only where the payload has a session for it: every
-  // session of a run whose graphs declared their members has a lane of its own,
-  // and an always-empty row would push the reading below the fold for nothing.
-  const unroled = spans.some((span) => spanLane(span) === "dispatch");
+  // The unroled and judge lanes exist only where the payload has a session for
+  // them: every session of a run whose graphs declared their members has a lane
+  // of its own, and an always-empty row would push the reading below the fold for
+  // nothing.
   const [queued, ...rest] = STRUCTURAL_LANES;
   return [
     ...(queued === undefined ? [] : [queued]),
     ...roles.map((role) => ({ id: roleLaneId(role), label: role })),
-    ...rest.filter(({ id }) => unroled || id !== "dispatch"),
+    ...rest.filter(
+      ({ id }) => (id !== "dispatch" && id !== JUDGE_LANE_ID) || lanes.has(id),
+    ),
   ];
 }
 
@@ -676,6 +694,18 @@ export function eventList(
   return collapseCycles(onlyTypes(joinRows(rows), hidden));
 }
 
+/**
+ * [`eventList`], over rows already joined — a surface's records into its one
+ * row — which joining again would undo: the second pass sees one record of the
+ * surface and keeps no alias for the rest.
+ */
+export function joinedEventList(
+  rows: readonly TimelineRow[],
+  hidden: ReadonlySet<EventType> = new Set(),
+): readonly TimelineRow[] {
+  return collapseCycles(onlyTypes([...rows], hidden));
+}
+
 /** How many rows a list holds, however deeply nested. */
 export function rowCount(rows: readonly TimelineRow[]): number {
   return count(rows);
@@ -757,7 +787,7 @@ function joinSurfaces(rows: readonly TimelineRow[]): TimelineRow[] {
 }
 
 /** One row per surface, and one per refused edit with the surface it raised. */
-function joinRows(rows: readonly TimelineRow[]): TimelineRow[] {
+export function joinRows(rows: readonly TimelineRow[]): TimelineRow[] {
   // Read before the surfaces are joined: joining keeps one record of each, which
   // need not be the one naming the refusal.
   return joinRefusals(joinSurfaces(rows), surfacesRaisedFor(rows));
@@ -918,23 +948,57 @@ export function collapseCycles(rows: readonly TimelineRow[]): TimelineRow[] {
       ? row
       : { ...row, children: collapseCycles(row.children) },
   );
-  const keys = sameKeys(siblings);
+  return repeatRuns(siblings, sameness).map((run) =>
+    run.kind === "one"
+      ? run.item
+      : cycleRow(run.members, run.length, run.count),
+  );
+}
+
+/** One stretch of a list as the repeat rule reads it: an item, or a loop of them. */
+export type RepeatRun<T> =
+  | { readonly kind: "one"; readonly item: T }
+  | {
+      readonly kind: "loop";
+      /** Every item the loop stands for, in order. */
+      readonly members: readonly T[];
+      /** How many items one pass is. */
+      readonly length: number;
+      /** How many times it went round. */
+      readonly count: number;
+    };
+
+/**
+ * The repeat rule over any list: each back-to-back repeat of items that read
+ * the same (`key`) as one loop, the longest saving found first — the rule
+ * {@link collapseCycles} applies to a node's rows, and a dispatch card's turn
+ * groups apply to theirs, so a loop reads as one block wherever it is listed.
+ */
+export function repeatRuns<T>(
+  items: readonly T[],
+  key: (item: T) => string,
+): RepeatRun<T>[] {
+  const keys = sameKeys(items.map(key));
   const recurs = nextOccurrences(keys);
-  const collapsed: TimelineRow[] = [];
+  const runs: RepeatRun<T>[] = [];
   let at = 0;
-  while (at < siblings.length) {
+  while (at < items.length) {
     const best = longestSaving(keys, recurs, at);
     if (best === undefined) {
-      const row = siblings[at];
-      if (row !== undefined) collapsed.push(row);
+      const item = items[at];
+      if (item !== undefined) runs.push({ kind: "one", item });
       at += 1;
       continue;
     }
-    const members = siblings.slice(at, at + best.length * best.count);
-    collapsed.push(cycleRow(members, best.length, best.count));
+    runs.push({
+      kind: "loop",
+      members: items.slice(at, at + best.length * best.count),
+      length: best.length,
+      count: best.count,
+    });
     at += best.length * best.count;
   }
-  return collapsed;
+  return runs;
 }
 
 /**
@@ -999,10 +1063,9 @@ function commonRun(keys: readonly number[], at: number, other: number): number {
 }
 
 /** Each sibling's sameness as a small number: equal rows share one. */
-function sameKeys(rows: readonly TimelineRow[]): number[] {
+function sameKeys(words: readonly string[]): number[] {
   const ids = new Map<string, number>();
-  return rows.map((row) => {
-    const key = sameness(row);
+  return words.map((key) => {
     const known = ids.get(key);
     if (known !== undefined) return known;
     ids.set(key, ids.size);
@@ -1041,7 +1104,7 @@ function sameness(row: TimelineRow): string {
 }
 
 /** The block standing for `members`, a loop of `length` rows gone round `count` times. */
-function cycleRow(
+export function cycleRow(
   members: readonly TimelineRow[],
   length: number,
   count: number,
@@ -1078,7 +1141,7 @@ function cycleRow(
   };
 }
 
-function flattenRows(
+export function flattenRows(
   rows: readonly TimelineRow[],
   includeGroupChildren = true,
 ): TimelineRow[] {
@@ -1101,6 +1164,7 @@ function flattenRows(
 function laneId(row: TimelineRow): LaneId | null {
   // A journal record is a moment, not an interval: it is a marker over every lane.
   if (row.rowKind === "event") return null;
+  if (row.transport === "judge") return JUDGE_LANE_ID;
   if (row.role !== undefined) return roleLaneId(row.role);
   // Widened for the lookup, not narrowed for it: a group row carries the kind of the
   // spans it stands for as a plain string, and a kind the table has no entry for is
@@ -1301,7 +1365,11 @@ function dispatchRole(span: TimelineSpan): AgentRole | undefined {
 /**
  * The lane one served span is plotted in, from its role and the kind vocabulary.
  *
- * A span served with an `agent_role` — a dispatch, or a `scope=run` rollup of
+ * A judge's session is plotted in the `judge` lane whatever member word it is
+ * served under: the word is the member it ruled on, and drawn in that member's
+ * lane the rulings read as more of the work.
+ *
+ * Any other span served with an `agent_role` — a dispatch, or a `scope=run` rollup of
  * dispatches, which carries the pair the dispatches it stands for carry — is
  * plotted in that member's lane, whatever kind of span it is, so the graph-level
  * view reads a lane out of one exactly as the node view reads it out of the other.
@@ -1311,6 +1379,7 @@ function dispatchRole(span: TimelineSpan): AgentRole | undefined {
  * rollup would otherwise share.
  */
 export function spanLane(span: TimelineSpan): LaneId | null {
+  if (span.transport_role === "judge") return JUDGE_LANE_ID;
   if (span.agent_role !== undefined) return roleLaneId(span.agent_role);
   if (span.harness_scope !== undefined) return roleLaneId(span.harness_scope);
   // Widened for the lookup, not narrowed for it: a rollup's label is a plain string,
@@ -1465,6 +1534,9 @@ function eventRow(event: TimelineEvent): TimelineRow {
       kind: event.kind,
       surface: surfaceIdOf(event) !== undefined,
       note: event.redirection !== undefined,
+      ...(typeof event.fields?.kind === "string"
+        ? { activity: event.fields.kind }
+        : {}),
     }),
   };
 }
