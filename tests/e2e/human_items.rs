@@ -3925,10 +3925,23 @@ fn expires(record: &Value, id: &str) -> bool {
 #[test]
 fn a_held_human_items_view_sweeps_a_due_expiry_and_patches_it_out() {
     let world = World::new();
-    let at = instant_from_now(3);
-    let id = raised_expiring(&world, "expiring", &at);
+    // The server and the view are up before the item's clock starts: what may
+    // pass before it comes due is the raise and the poll that shows it, not a
+    // server's start, which on a loaded runner outlasted the whole wait.
     let server = world.serve(Some("manager-of-items"));
     let mut tab = HumanItemsTab::open(&server, json!({ "type": "human-items" }));
+    assert_eq!(tab.state["visible"]["items"], json!([]));
+    let at = instant_from_now(3);
+    let id = raised_expiring(&world, "expiring", &at);
+    while tab.state["visible"]["items"]
+        .as_array()
+        .is_some_and(Vec::is_empty)
+    {
+        assert!(
+            tab.receive(PATIENCE).is_some(),
+            "the stream went quiet before {id} was shown open"
+        );
+    }
     assert_eq!(
         ids(tab.state["visible"]["items"].as_array().expect("items")),
         std::slice::from_ref(&id)
@@ -3969,13 +3982,15 @@ fn a_held_human_items_view_sweeps_a_due_expiry_and_patches_it_out() {
 #[test]
 fn a_held_expired_view_alone_is_swept_and_gains_the_item_that_came_due() {
     let world = World::new();
-    let at = instant_from_now(3);
-    let id = raised_expiring(&world, "into-expired", &at);
+    // Up before the item's clock starts, as above: a server's start under load
+    // outlasted the item's wait, and the view opened on it already expired.
     let server = world.serve(Some("manager-of-items"));
     let mut tab = HumanItemsTab::open(
         &server,
         json!({ "type": "human-items", "filter": { "state": "expired" } }),
     );
+    let at = instant_from_now(3);
+    let id = raised_expiring(&world, "into-expired", &at);
     assert_eq!(tab.state["visible"]["items"], json!([]));
 
     // No route is asked and no CLI runs: a read of either would sweep it itself.
