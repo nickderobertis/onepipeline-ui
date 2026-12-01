@@ -100,7 +100,7 @@ export interface SessionBranch {
   /** The session's opaque key, as the run list's `launch.session_key`. */
   readonly key: string;
   readonly launcher: string;
-  /** Its launcher word, and a short key suffix where another session shares it. */
+  /** Its launcher word, then its key's first characters where another session shares the word. */
   readonly label: string;
   /** The run the sidebar orders first among the session's, whose conversation it opens. */
   readonly newest: SidebarRow;
