@@ -1063,3 +1063,16 @@ every release through 0.123.0 held. This crate moves to it so a run's `labels.pa
 run it was launched for whatever that run's id, which is how the sidebar nests every child run
 under its parent. Its oneharness-core, oneagentgraph, onejudge and onemessagebus requirements are
 the ones 0.123.0 resolved, so the built binary still links one oneharness-core.
+
+0.124.0 is the engine that carries a finished plan's edits, removals and additions onto its drafts
+when the plan is relaunched (onepipeline#1921), rather than needing a new plan. A reworked draft's
+worker continues, compacts or freshly starts its earlier conversation: the engine journals
+`conversation-fresh` (`{node, reason}`) where it starts one fresh, and links oneagentgraph 0.14.0,
+which writes `conversation-continued` for how a continuing member starts its agent side, and onevcs
+0.70.0, which adds `change-closed`. This crate moves to it, with oneagentgraph 0.14.0 and onevcs
+0.70.0 as that release requires, so a host can hold its engine pin equal to the one this read API
+links. It computes nothing from the new kinds: the timeline serves each as a record of its own, the
+browser files both under its sessions by their `conversation` word, and the every-kind corpus
+carries a `conversation-fresh` in the engine's own shape. Its oneharness-core, onejudge and
+onemessagebus requirements are the ones 0.123.1 resolved. The move is announced as a break: it
+carries this crate from onepipeline 0.123 to 0.124, whose re-exported engine types change.

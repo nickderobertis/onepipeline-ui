@@ -83,6 +83,10 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   "guard-started": "verification",
   "guard-evaluated": "verification",
   // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
+  // A reworked draft's worker started in a new conversation rather than the one its
+  // earlier dispatch held: the opening of the node's session, as a member's start is.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns the kind and this package owns the category it reads under; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.124.0.
+  "conversation-fresh": "session",
   "planner-surface-queued": "planning",
   // A surface a bus hook kept off the run's channel: the exchange with the
   // planner, like the queueing it stands in for.
@@ -189,6 +193,10 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   "cron-fired": "recovery",
   "cron-reset": "recovery",
   "oneharness-session": "session",
+  // How a continuing run's member starts its agent side — the earlier conversation
+  // continued, compacted first, or a fresh one: the opening of a member's session.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] `oneagentgraph` owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` matches `oneagentgraph::event::EventKind` with no wildcard, and it failed to compile naming exactly this kind when the engine pin moved to 0.124.0, which links `oneagentgraph` 0.14.0.
+  "conversation-continued": "session",
   // `vcs` — the workspace, the branch, and the change.
   "session-opened": "session",
   "session-closed": "session",

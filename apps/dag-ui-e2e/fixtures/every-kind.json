@@ -1107,6 +1107,15 @@
       "node": "every"
     },
     {
+      "source": "pipeline",
+      "kind": "conversation-fresh",
+      "payload": {
+        "node": "conversation-fresh-node-value",
+        "reason": "conversation-fresh-reason-value"
+      },
+      "node": "every"
+    },
+    {
       "source": "vcs",
       "kind": "session-opened",
       "payload": {
