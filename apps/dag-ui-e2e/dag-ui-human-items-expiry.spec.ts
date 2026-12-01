@@ -166,11 +166,22 @@ async function expiredWords(located: Locator): Promise<number> {
   return ((await located.innerText()).match(/expired/giu) ?? []).length;
 }
 
-/** A stamp as the page's cards print one of today's: its local clock time. */
-function clockOf(at: string): string {
+/**
+ * A stamp as the page prints it: its local clock time when it falls today, and its
+ * date before that on any other day. An expiry set ahead of now falls tomorrow
+ * whenever the suite reaches it close enough to midnight — an hour ahead from 23:00
+ * on — and the page then dates it.
+ */
+function stampOf(at: string): string {
   const parsed = new Date(at);
+  const now = new Date();
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
+  const clock = `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
+  if (parsed.toDateString() === now.toDateString()) return clock;
+  const day = `${parsed.toLocaleString("en-US", { month: "short" })} ${parsed.getDate()}`;
+  return parsed.getFullYear() === now.getFullYear()
+    ? `${day}, ${clock}`
+    : `${day} ${parsed.getFullYear()}, ${clock}`;
 }
 
 /** Expect `card` to be under State Expired, saying so once, with `reason` and `held`. */
@@ -208,7 +219,7 @@ test("an item that expires at a time a few seconds out says when, leaves the ope
     expiry: [{ when: "time", at }],
   });
   const loads = await openPage(page);
-  await expect(card(page, title)).toContainText(`Expires at ${clockOf(at)}`);
+  await expect(card(page, title)).toContainText(`Expires at ${stampOf(at)}`);
 
   // Nothing but the page's own server reads or writes the store from here.
   await expect(card(page, title)).toHaveCount(0, { timeout: HANG });
@@ -220,7 +231,7 @@ test("an item that expires at a time a few seconds out says when, leaves the ope
     page,
     title,
     /^Its expiry time .* was reached/u,
-    `At ${clockOf(at)}`,
+    `At ${stampOf(at)}`,
   );
 
   // Its detail names the engine, not a person, as what retired it, and why.
@@ -240,7 +251,7 @@ test("an item that expires at a time a few seconds out says when, leaves the ope
   await expect(
     metadata.filter({ hasText: /^Its expiry time .* was reached/u }),
   ).toHaveCount(1);
-  await expect(metadata.filter({ hasText: `At ${clockOf(at)}` })).toHaveCount(
+  await expect(metadata.filter({ hasText: `At ${stampOf(at)}` })).toHaveCount(
     1,
   );
   for (const label of ["Expired", "Reason", "Condition that held"])
@@ -462,7 +473,7 @@ test("a check's interval reads in its largest whole unit, one it leaves out read
   );
   const bothCard = card(page, both.title);
   await expect(bothCard).toContainText(
-    `Expires at ${clockOf(at)}, or when its check ${process.execPath} `,
+    `Expires at ${stampOf(at)}, or when its check ${process.execPath} `,
   );
   await expect(bothCard).toContainText("checked every 2 hours");
 
@@ -476,7 +487,7 @@ test("a check's interval reads in its largest whole unit, one it leaves out read
   await expect(conditions.nth(1)).toContainText("Last check not yet", {
     timeout: HANG,
   });
-  await expect(conditions.nth(0)).toContainText(`At ${clockOf(at)}`);
+  await expect(conditions.nth(0)).toContainText(`At ${stampOf(at)}`);
   await expect(conditions.nth(0)).not.toContainText("Last check");
 });
 
