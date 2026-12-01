@@ -58,6 +58,7 @@ import {
 } from "./timeline-model";
 import { useConversation } from "./useConversation";
 import { useHeadingRoom } from "./useHeadingRoom";
+import { isJudgeConversation } from "./useJudgeConversations";
 import { usePinnedHeight } from "./usePinnedHeight";
 import { usePlacedBelowPinned } from "./usePlacedBelowPinned";
 import { useStickyBottom } from "./useStickyBottom";
@@ -158,7 +159,13 @@ export function TimelineItemDetail({
             // its transcript loads.
             <Session
               conversationId={reference?.value ?? ""}
-              fromJudgeRow={openedFromJudgeRow}
+              // A ruling's row whose history is gone is the journal's own
+              // message, and opens the worker's conversation: that one keeps the
+              // chart's default, as every other way into it does.
+              fromJudgeRow={
+                openedFromJudgeRow &&
+                isJudgeConversation(reference?.value ?? "")
+              }
               {...(node === undefined ? {} : { node })}
               {...(onOpenItem === undefined ? {} : { onOpenItem })}
               row={row}
@@ -614,9 +621,9 @@ function Session({
                     ? {}
                     : absence === undefined
                       ? { focus }
-                      : // Expanded as a focus draws it, so the card keeps its
-                        // height when the turn arrives and takes the focus.
-                        { expanded: true })}
+                      : // Drawn as the focus will draw it, so the card keeps
+                        // its height when the turn arrives and takes the focus.
+                        { expanded: !fromJudgeRow })}
                   focusExpands={!fromJudgeRow}
                   onSelectTurn={sync.scrollTo}
                   turns={[...plotted]}

@@ -250,6 +250,7 @@ const CONVERSATION_FOCUS = [
   "**/dag-ui-judge-turns.spec.ts",
   "**/dag-ui-readable-tools.spec.ts",
   "**/dag-ui-chart-inset.spec.ts",
+  "**/dag-ui-ruling-row-chart.spec.ts",
 ];
 
 export default defineConfig({
