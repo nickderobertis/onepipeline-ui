@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.94.1](https://github.com/nickderobertis/onepipeline-ui/compare/v0.94.0...v0.94.1) - 2026-12-01
+
+### Added
+
+- *(dag-ui)* adopt readable tool calls from the conversation package and align every timeline chart ([#911](https://github.com/nickderobertis/onepipeline-ui/pull/911))
+
 ## [0.94.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.93.0...v0.94.0) - 2026-12-01
 
 ### Added
