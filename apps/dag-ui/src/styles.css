@@ -1653,10 +1653,11 @@ pre {
   border-top: 1px solid var(--border);
 }
 
-/* A dozen rows of a graph are read as a stack, so each plot gives back the padding it
-   takes as a card of its own. */
+/* A dozen rows of a graph are read as a stack, so each plot gives back the height it
+   takes as a card of its own — and keeps the card's side padding, so a row's plot
+   spans exactly the run's plot above it and one moment is drawn at one x in all. */
 .graph-row > .timeline {
-  padding: 10px 12px;
+  padding-block: 10px;
 }
 
 /* A row's name and facts start where its card does. */
@@ -1677,7 +1678,9 @@ div:has(> [aria-label="Reset timeline zoom"]) {
 /* The run's own driving sessions are not one of the graph's nodes, and the row that
    holds them says so before its plot is read rather than by its name alone. */
 .graph-row[data-row-kind="run"] {
-  border-left: 2px solid var(--primary);
+  /* Drawn over the row's edge rather than beside it: a border would push its plot
+     2px off the others'. */
+  box-shadow: inset 2px 0 0 var(--primary);
 }
 
 .graph-row-head {
