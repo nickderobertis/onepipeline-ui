@@ -62,6 +62,25 @@ const fixtureSchema = z.object({
     archive: z.string().min(1),
     supervision: z.string().min(1),
   }),
+  /**
+   * The launching sessions the corpus's oneharness history records and the runs
+   * they launched, by their keys in `runs.mjs`: the session ids their launch
+   * records name, when each run was launched, the projects, and the words the
+   * Claude Code session's first prompt and its item answer were.
+   */
+  launched: z.object({
+    runs: z.record(z.string(), z.string().min(1)),
+    started: z.record(z.string(), z.string().min(1)),
+    sessions: z.object({
+      s: z.string().min(1),
+      t: z.string().min(1),
+      u: z.string().min(1),
+      v: z.string().min(1),
+    }),
+    projects: z.record(z.string(), z.string().min(1)),
+    prompt: z.string().min(1),
+    answer: z.string().min(1),
+  }),
   foundation_pr: z.string().min(1),
   /**
    * What the recorded runs' pointer files name: the sessions per run — none for

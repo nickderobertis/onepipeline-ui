@@ -234,8 +234,17 @@ function paths(workspace) {
     approvals: join(workspace, "approvals.ndjson"),
     graph: join(workspace, "node-scope.yaml"),
     state: join(workspace, "state"),
+    history: join(workspace, "user-words-history"),
   };
 }
+
+/**
+ * The oneharness history of the session a manager relays the user's words
+ * from: what the user said in it, recorded through oneharness itself by
+ * `tests/e2e/launching_session.rs` from `user-words.json`. The engine holds an
+ * answer recorded as the user's (`--as user`) to these turns.
+ */
+const USER_WORDS_HISTORY = new URL("./user-words-history", import.meta.url);
 
 /** The environment every process of the world runs in, as a plain object. */
 export function worldEnvironment(workspace, token) {
@@ -251,6 +260,7 @@ export function worldEnvironment(workspace, token) {
     // No step of any run here can reach a model, however its holds resolve.
     ONEPIPELINE_ONEAGENTGRAPH_BIN: "false",
     ONEAGENTGRAPH_STATE_DIR: graphRecordsFor(at.runs),
+    ONEHARNESS_HISTORY_DIR: at.history,
   };
 }
 
@@ -1485,6 +1495,7 @@ export function humanItemsWorld(workspace, name) {
     build: () => {
       for (const dir of [at.runs, at.intents, at.work, at.state])
         mkdirSync(dir, { recursive: true });
+      cpSync(USER_WORDS_HISTORY, at.history, { recursive: true });
       writeFileSync(
         at.seed,
         JSON.stringify(boardSeed(kind.plans, kind.createdPrefix)),

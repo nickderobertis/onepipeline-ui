@@ -14,6 +14,7 @@
 
 import {
   appendFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -700,7 +701,7 @@ function projectOf(runId) {
     case ELSEWHERE_RUN:
       return SUPERVISION_PROJECT;
     default:
-      return undefined;
+      return LAUNCHED_RUNS.find((run) => run.id === runId)?.project;
   }
 }
 
@@ -3357,6 +3358,299 @@ function writeChannelRun(root) {
 }
 
 /** Write every run this fixture serves, oldest first. */
+/**
+ * The launching sessions the corpus's oneharness history records, by the ids
+ * their runs' launch records name: one Claude Code session and two Codex ones,
+ * and one more a run names whose history was never recorded.
+ * `launching-sessions.json` is the one source, shared with the Rust journey that
+ * records `launching-history/` through oneharness itself.
+ */
+const LAUNCHING_SESSIONS = z
+  .object({
+    "claude-code": z.tuple([z.string().min(1)]),
+    codex: z.tuple([z.string().min(1), z.string().min(1)]),
+    unrecorded: z.string().min(1),
+    answers: z
+      .array(
+        z.object({
+          session: z.string().min(1),
+          item: z.string().min(1),
+          text: z.string().min(1),
+        }),
+      )
+      .min(1),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(
+        new URL("./launching-sessions.json", import.meta.url),
+        "utf8",
+      ),
+    ),
+  );
+const SESSION_S = LAUNCHING_SESSIONS["claude-code"][0];
+const [SESSION_T, SESSION_U] = LAUNCHING_SESSIONS.codex;
+const SESSION_V = LAUNCHING_SESSIONS.unrecorded;
+
+/** The store those sessions were recorded into, copied into each workspace. */
+const LAUNCHING_HISTORY = new URL("./launching-history", import.meta.url);
+
+/** Where in a workspace the served API reads oneharness history from. */
+export const launchingHistoryDir = (workspace) =>
+  join(workspace, "launching-history");
+
+/** The projects the session runs were launched against. */
+export const LAUNCH_PROJECTS = {
+  alpha: "local-md:alpha",
+  beta: "local-md:beta",
+  gamma: "local-md:gamma",
+  delta: "local-md:delta",
+};
+
+/**
+ * The root run of session S that runs are launched for, whose title is longer
+ * than the sidebar has room for: its follow-ups runs' `labels.parent` names an
+ * id of over 64 characters, which a label value holds since onepipeline 0.123.1
+ * (`op-label-cap`) and `labels.json` records at schema version 2.
+ */
+const R1_RUN =
+  "dag-ui-session-r1-whose-title-runs-on-past-what-one-sidebar-line-holds-so-the-row-cuts-it-short-and-the-header-keeps-it-whole";
+
+/** The longest label value a `labels.json` at schema version 1 holds. */
+const V1_LABEL_CHARS = 64;
+
+/**
+ * The runs the launching sessions launched, and the runs launched for them: each
+ * with its project, launching session, kind, the run it was launched for, and
+ * its launch and last activity as minutes into the corpus's session hour.
+ *
+ * Launch and activity orders are set apart on purpose: T2 is launched after
+ * every run of S, while R1's last activity is later than any of T's or U's and
+ * U1's later than T's; within S and T the newest-launched run (R2, T2) is not
+ * the most recently active one; C1b is launched after C1 while C1 has the later
+ * activity.
+ */
+const LAUNCHED_RUNS = [
+  {
+    key: "r1",
+    id: R1_RUN,
+    project: LAUNCH_PROJECTS.alpha,
+    session: SESSION_S,
+    launcher: "claude-code",
+    kind: "main",
+    start: 0,
+    active: 300,
+  },
+  {
+    key: "r2",
+    id: "dag-ui-session-r2",
+    project: LAUNCH_PROJECTS.beta,
+    session: SESSION_S,
+    launcher: "claude-code",
+    kind: "planning",
+    start: 10,
+    active: 100,
+  },
+  {
+    key: "c2",
+    id: "dag-ui-session-c2",
+    project: LAUNCH_PROJECTS.gamma,
+    kind: "spikes",
+    parent: "dag-ui-session-r2",
+    start: 20,
+    active: 110,
+  },
+  {
+    key: "c3",
+    id: "dag-ui-session-c3",
+    project: LAUNCH_PROJECTS.gamma,
+    kind: "follow-ups",
+    parent: "dag-ui-session-c2",
+    start: 25,
+    active: 120,
+  },
+  {
+    key: "c1",
+    id: "dag-ui-session-c1",
+    project: LAUNCH_PROJECTS.delta,
+    kind: "follow-ups",
+    parent: R1_RUN,
+    start: 30,
+    active: 200,
+  },
+  {
+    key: "c1b",
+    id: "dag-ui-session-c1b",
+    project: LAUNCH_PROJECTS.delta,
+    kind: "follow-ups",
+    parent: R1_RUN,
+    start: 40,
+    active: 150,
+  },
+  {
+    key: "t1",
+    id: "dag-ui-session-t1",
+    project: LAUNCH_PROJECTS.alpha,
+    session: SESSION_T,
+    launcher: "codex",
+    start: 50,
+    active: 250,
+  },
+  {
+    key: "u1",
+    id: "dag-ui-session-u1",
+    project: LAUNCH_PROJECTS.beta,
+    session: SESSION_U,
+    launcher: "codex",
+    start: 55,
+    active: 280,
+  },
+  {
+    key: "t2",
+    id: "dag-ui-session-t2",
+    project: LAUNCH_PROJECTS.alpha,
+    session: SESSION_T,
+    launcher: "codex",
+    start: 60,
+    active: 240,
+  },
+  {
+    key: "w",
+    id: "dag-ui-session-w",
+    project: LAUNCH_PROJECTS.alpha,
+    session: SESSION_V,
+    launcher: "claude-code",
+    start: 70,
+    active: 90,
+  },
+  {
+    key: "q",
+    id: "dag-ui-session-q",
+    project: LAUNCH_PROJECTS.alpha,
+    start: 80,
+    active: 95,
+  },
+  {
+    key: "q_child",
+    id: "dag-ui-session-q-child",
+    project: LAUNCH_PROJECTS.alpha,
+    kind: "follow-ups",
+    parent: "dag-ui-session-q",
+    start: 85,
+    active: 96,
+  },
+  {
+    key: "o",
+    id: "dag-ui-session-o",
+    project: LAUNCH_PROJECTS.gamma,
+    parent: "dag-ui-session-gone",
+    start: 90,
+    active: 97,
+  },
+];
+
+/** The hour the session runs were launched in: a day before the corpus's now. */
+const SESSION_HOUR = now() - 24 * 60 * 60 * 1000;
+const sessionMinute = (minutes) => stamp(SESSION_HOUR + minutes * 60 * 1000);
+
+/**
+ * The launching sessions' history and the runs they launched: what the sidebar
+ * draws at its top, each session over the projects of its root runs and each
+ * run over the runs launched for it.
+ */
+function writeLaunchedRuns(root, workspace) {
+  cpSync(LAUNCHING_HISTORY, launchingHistoryDir(workspace), {
+    recursive: true,
+  });
+  for (const run of LAUNCHED_RUNS) {
+    const dir = runDir(root, run.id);
+    const plan = {
+      schema_version: 2,
+      goal: { text: `Carry out ${run.key}` },
+      // The plan name a project's group is shown by: its native id.
+      name: run.project.slice(run.project.indexOf(":") + 1),
+      concurrency: 1,
+      tasks: [
+        {
+          id: "work",
+          persona: "worker",
+          task: `## What\nCarry out ${run.key}.\n\n## Acceptance criteria\nIt is carried out`,
+        },
+      ],
+    };
+    writeJson(join(dir, "plan.json"), plan);
+    writeJson(
+      join(dir, "launch.json"),
+      launch(
+        run.id,
+        run.launcher ?? "a-plain-shell",
+        run.session ?? "",
+        sessionMinute(run.start),
+        4260,
+      ),
+    );
+    const journal = new Journal(
+      dir,
+      streamOf(run.id),
+      SESSION_HOUR + run.start * 60 * 1000,
+    );
+    journal.emit("pipeline", "run-started", { run_id: run.id }, { plan });
+    journal
+      .advance((run.active - run.start) * 60)
+      .emit("pipeline", "node-dispatched", {
+        run_id: run.id,
+        node: "work",
+        persona: "worker",
+      });
+    journal.write();
+    const labels = {
+      ...(run.kind === undefined ? {} : { kind: run.kind }),
+      ...(run.parent === undefined ? {} : { parent: run.parent }),
+    };
+    if (Object.keys(labels).length > 0)
+      writeJson(join(dir, "labels.json"), {
+        // Written at the lowest version that holds every value, as the
+        // engine writes it.
+        schema_version: Object.values(labels).some(
+          (value) => [...value].length > V1_LABEL_CHARS,
+        )
+          ? 2
+          : 1,
+        labels,
+        unlabel: [],
+        set_at: "2026-10-22T00:00:00Z",
+        set_by: { launcher: "journey", session: "journey" },
+      });
+  }
+}
+
+/** What a journey needs to know of the launching sessions and their runs. */
+function launchedFacts() {
+  const { prompt } = z
+    .object({ prompt: z.string().min(1) })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          new URL(
+            "../../../tests/fixtures/hook-payloads/claude-code-user-prompt-submit.json",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      ),
+    );
+  return {
+    runs: Object.fromEntries(LAUNCHED_RUNS.map((run) => [run.key, run.id])),
+    started: Object.fromEntries(
+      LAUNCHED_RUNS.map((run) => [run.key, sessionMinute(run.start)]),
+    ),
+    sessions: { s: SESSION_S, t: SESSION_T, u: SESSION_U, v: SESSION_V },
+    projects: LAUNCH_PROJECTS,
+    prompt,
+    answer: LAUNCHING_SESSIONS.answers[0].text,
+  };
+}
+
 export function buildRuns(
   root,
   workspace,
@@ -3387,6 +3681,7 @@ export function buildRuns(
   writeSiblingRun(root);
   writeNamedRun(root);
   writeLiveRun(root, checkOrigin);
+  writeLaunchedRuns(root, workspace);
   // Kinds among the projects, so the navigation's kind dropdown has something to
   // offer and its rows something to show.
   for (const [run, kind] of [
@@ -3460,6 +3755,7 @@ export function facts(workspace) {
       archive: ARCHIVE_PROJECT,
       supervision: SUPERVISION_PROJECT,
     },
+    launched: launchedFacts(),
     named: {
       roles: NAMED_ROLES,
       nodes: NAMED_NODES,
@@ -5314,6 +5610,62 @@ export function buildProjectCentricRuns(root) {
       { forced: false },
     );
   journal.write();
+}
+
+/**
+ * Two runs each labelled as launched for the other, and one labelled as
+ * launched for itself: loops no launcher means.
+ */
+const PARENT_LOOP = {
+  project: "local-md:parent-loop",
+  runs: ["loop-first", "loop-second"],
+  self: "loop-self",
+};
+
+/**
+ * A runs root whose two runs' `labels.parent` name each other, and a third's
+ * names itself, as a relabel gone wrong would leave them: what the sidebar must
+ * still draw, each run once.
+ */
+export function buildParentLoopRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const [first, second] = PARENT_LOOP.runs;
+  for (const [index, [run, parent]] of [
+    [first, second],
+    [second, first],
+    [PARENT_LOOP.self, PARENT_LOOP.self],
+  ].entries()) {
+    writeEventlessRun(root, run, "claude-code", SUPERVISOR_SESSION);
+    const dir = join(root, run);
+    const record = launch(
+      run,
+      "claude-code",
+      SUPERVISOR_SESSION,
+      stamp(HISTORIC + index * 1000),
+      4248,
+    );
+    Object.assign(record, { project: PARENT_LOOP.project });
+    writeJson(join(dir, "launch.json"), record);
+    const journal = new Journal(dir, streamOf(run), HISTORIC + index * 1000);
+    journal.emit("pipeline", "run-started", { run_id: run }, {});
+    journal.write();
+    writeJson(join(dir, "labels.json"), {
+      schema_version: 1,
+      labels: { parent },
+      unlabel: [],
+      set_at: "2026-10-22T00:00:00Z",
+      set_by: { launcher: "journey", session: "journey" },
+    });
+  }
+}
+
+/** What the parent-loop journey reads of its corpus. */
+export function parentLoopFacts() {
+  return {
+    project: "parent-loop",
+    runs: PARENT_LOOP.runs,
+    self: PARENT_LOOP.self,
+  };
 }
 
 export function projectCentricFacts() {

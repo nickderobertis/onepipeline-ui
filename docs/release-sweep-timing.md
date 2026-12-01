@@ -246,6 +246,18 @@ with a warm `target/debug`. Twice that for the hosted runner's four cores still
 leaves the job well inside its 36-minute cap. The next release pull request's
 Linux job validates this.
 
+## The pool-maintenance measurement runs alone again (2026-12-01)
+
+#623 gave the measurement a private target directory and dropped
+`parallelism: false`; #746 then seeded that directory by copying `target/debug`.
+In release #910's sweep (run 46650550802, job 142653245423) that copy ran while
+another task compiled the `e2e` test binary into `target/debug`, met a codegen
+unit rustc had already removed, and the budget reported an error. The copy
+reads a tree no concurrent task may write, so `budgets-host` is
+`parallelism: false` again (`tests/e2e/ci_jobs.rs` holds it). The cost is the
+one the 2026-11-03 entry above measured: Nx starts it once nothing else runs,
+which in the sweep puts it last, adding at most its own duration.
+
 ## The release PR's first attempt restored the previous lock's build (2026-11-12)
 
 Four release-PR `test-linux` attempts were cancelled at the 36-minute cap

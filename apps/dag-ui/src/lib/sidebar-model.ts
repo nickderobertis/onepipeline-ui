@@ -74,6 +74,232 @@ export function sidebarGroups(rows: readonly SidebarRow[]): SidebarGroup[] {
   );
 }
 
+/** One run as the sidebar draws it, with the child runs nested under it. */
+export interface RunBranch {
+  readonly row: SidebarRow;
+  /** The runs launched for it, newest launch first, the shown ones only. */
+  readonly children: readonly RunBranch[];
+}
+
+/** One project row: a project's runs drawn directly under it. */
+export interface ProjectBranch {
+  /** Unique across the whole sidebar: the session it sits under, and its project. */
+  readonly key: string;
+  readonly project: string | null;
+  readonly label: string;
+  /**
+   * The runs drawn directly under it, newest launch first: its root runs, with
+   * a hidden run's shown children in its place. Their count is the row's count.
+   */
+  readonly runs: readonly RunBranch[];
+  readonly updatedAt: string;
+}
+
+/** One launching session: the projects its root runs are in. */
+export interface SessionBranch {
+  /** The session's opaque key, as the run list's `launch.session_key`. */
+  readonly key: string;
+  readonly launcher: string;
+  /** Its launcher word, then its key's first characters where another session shares the word. */
+  readonly label: string;
+  /** The run the sidebar orders first among the session's, whose conversation it opens. */
+  readonly newest: SidebarRow;
+  /** The latest activity any of the session's runs recorded. */
+  readonly updatedAt: string;
+  readonly projects: readonly ProjectBranch[];
+}
+
+/** The whole sidebar: the launching sessions, then the projects of every other run. */
+export interface NavigationTree {
+  readonly sessions: readonly SessionBranch[];
+  readonly groups: readonly ProjectBranch[];
+}
+
+/** Where a run is drawn: the project row over it and the runs it is nested under. */
+export interface RunPlace {
+  readonly session?: string;
+  readonly project: string;
+  readonly ancestors: readonly string[];
+}
+
+/**
+ * How many leading characters of a session key follow a shared launcher word,
+ * to tell two sessions of one launcher apart.
+ */
+export const SESSION_KEY_SHOWN_CHARS = 4;
+
+const latest = (stamps: readonly string[]): string =>
+  stamps.reduce((held, at) => (Date.parse(at) > Date.parse(held) ? at : held));
+
+/** A project's name as the sidebar shows it: its recorded plan name, else its id. */
+function projectLabel(project: string | null, rows: readonly SidebarRow[]) {
+  return project === null
+    ? "Other runs"
+    : (newestRows(rows).find((row) => row.group?.name)?.group?.name ?? project);
+}
+
+/** Project rows in today's order: by latest activity, the runs with none last. */
+function byActivity(branches: ProjectBranch[]): ProjectBranch[] {
+  return branches.sort(
+    (left, right) =>
+      Number(left.project === null) - Number(right.project === null) ||
+      Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+      left.key.localeCompare(right.key),
+  );
+}
+
+/**
+ * The sidebar's tree over `rows`: a run is drawn under the run its `parent`
+ * names, whatever its own project or session, and nowhere else; every other run
+ * is a root, drawn under its launching session's project where its session is
+ * recorded and under today's project group where it is not. A run of a hidden
+ * kind is not drawn, and its shown children are drawn in its place.
+ */
+export function navigationTree(
+  rows: readonly SidebarRow[],
+  hiddenKinds: readonly string[],
+): NavigationTree {
+  const held = new Set(rows.map((row) => row.id));
+  const childrenOf = new Map<string, SidebarRow[]>();
+  const nested = (row: SidebarRow) =>
+    row.parent !== null && held.has(row.parent);
+  for (const row of rows) {
+    if (!nested(row) || row.parent === null) continue;
+    const siblings = childrenOf.get(row.parent);
+    if (siblings === undefined) childrenOf.set(row.parent, [row]);
+    else siblings.push(row);
+  }
+  const shown = (row: SidebarRow) =>
+    !row.kind || !hiddenKinds.includes(row.kind);
+  const seen = new Set<string>();
+  const drawn = (members: readonly SidebarRow[]): RunBranch[] =>
+    newestRows(members).flatMap((row) => {
+      if (seen.has(row.id)) return [];
+      seen.add(row.id);
+      const children = drawn(childrenOf.get(row.id) ?? []);
+      return shown(row) ? [{ row, children }] : children;
+    });
+  // The roots, and any run a loop of parents — its own label naming it among
+  // them — leaves unreachable from one.
+  const reached = new Set<string>();
+  const reach = (id: string) => {
+    if (reached.has(id)) return;
+    reached.add(id);
+    for (const child of childrenOf.get(id) ?? []) reach(child.id);
+  };
+  const roots = rows.filter((row) => !nested(row));
+  for (const row of roots) reach(row.id);
+  for (const row of rows)
+    if (!reached.has(row.id)) {
+      roots.push(row);
+      reach(row.id);
+    }
+
+  const projectsOf = (members: readonly SidebarRow[], scope: string) => {
+    const byProject = new Map<string, SidebarRow[]>();
+    for (const row of members) {
+      const key = row.group?.project ?? NO_PROJECT_KEY;
+      const group = byProject.get(key);
+      if (group === undefined) byProject.set(key, [row]);
+      else group.push(row);
+    }
+    return byActivity(
+      [...byProject].map(([key, group]): ProjectBranch => {
+        const project = group[0]?.group?.project ?? null;
+        return {
+          key: `${scope}|${key}`,
+          project,
+          label: projectLabel(project, group),
+          runs: drawn(group),
+          updatedAt: latest(group.map((row) => row.updated_at)),
+        };
+      }),
+    );
+  };
+
+  const bySession = new Map<string, SidebarRow[]>();
+  for (const row of rows) {
+    if (row.session === null) continue;
+    const members = bySession.get(row.session.key);
+    if (members === undefined) bySession.set(row.session.key, [row]);
+    else members.push(row);
+  }
+  const launchers = [...bySession.values()].map(
+    (members) => members[0]?.session?.launcher,
+  );
+  const sessions = [...bySession]
+    .flatMap(([key, members]): SessionBranch[] => {
+      const newest = newestRows(members)[0];
+      const launcher = newest?.session?.launcher;
+      if (newest === undefined || launcher === undefined) return [];
+      const shared = launchers.filter((word) => word === launcher).length > 1;
+      return [
+        {
+          key,
+          launcher,
+          label: shared
+            ? `${launcher} ${key.slice(0, SESSION_KEY_SHOWN_CHARS)}`
+            : launcher,
+          newest,
+          updatedAt: latest(members.map((row) => row.updated_at)),
+          projects: projectsOf(
+            roots.filter((row) => row.session?.key === key),
+            `session:${key}`,
+          ),
+        },
+      ];
+    })
+    .sort(
+      (left, right) =>
+        Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+        left.key.localeCompare(right.key),
+    );
+  return {
+    sessions,
+    groups: projectsOf(
+      roots.filter((row) => row.session === null),
+      "project",
+    ),
+  };
+}
+
+/** Where `runId` is drawn in `tree`, or `undefined` where it is not drawn. */
+export function placeOf(
+  tree: NavigationTree,
+  runId: string | undefined,
+): RunPlace | undefined {
+  if (runId === undefined) return undefined;
+  const within = (
+    runs: readonly RunBranch[],
+    ancestors: readonly string[],
+  ): readonly string[] | undefined => {
+    for (const run of runs) {
+      if (run.row.id === runId) return ancestors;
+      const found = within(run.children, [...ancestors, run.row.id]);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  const scopes = [
+    ...tree.sessions.map((session) => ({
+      session: session.key,
+      projects: session.projects,
+    })),
+    { session: undefined, projects: tree.groups },
+  ];
+  for (const scope of scopes)
+    for (const project of scope.projects) {
+      const ancestors = within(project.runs, []);
+      if (ancestors !== undefined)
+        return {
+          ...(scope.session === undefined ? {} : { session: scope.session }),
+          project: project.key,
+          ancestors,
+        };
+    }
+  return undefined;
+}
+
 /** A row's node counts in words, as the sidebar shows them: `2 done · 1 running`. */
 export function rowCountSummary(row: SidebarRow): string {
   const { done, failed, running } = row.nodes;

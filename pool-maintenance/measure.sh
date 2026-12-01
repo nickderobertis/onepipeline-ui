@@ -87,10 +87,11 @@ list_entries() {
 # cache leave in `target/debug` — rather than compiling it again: the same units
 # the ordinary build below would write, so that build only fills in what the copy
 # lacks, and the alternative build and the timed pass face exactly the workload
-# they did. A fingerprint is written after its unit's output, so copying the
-# fingerprints first means every unit the copy calls fresh was whole when it was
-# read, even with another build writing to `target/debug` meanwhile; a unit
-# finished after that is simply built here. `incremental` comes too, so the
+# they did. Nothing writes `target/debug` while this copies it: the
+# `budgets-host` target that runs this is `parallelism: false`, so Nx runs no
+# other task beside it (release #910's sweep failed copying a tree another task
+# was compiling into). Fingerprints are still copied first, as a fingerprint
+# follows its unit's output. `incremental` comes too, so the
 # ordinary build's entries there supersede the alternative's as a build here
 # would have. Every copied entry is stamped one
 # instant, so none of them can age past the maintenance window between the

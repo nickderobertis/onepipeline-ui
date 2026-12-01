@@ -136,6 +136,10 @@ pub enum ApiError {
     /// The run has no artifact under that identifier.
     #[error("no recorded artifact {0}")]
     ArtifactNotFound(ArtifactId),
+    /// The run records no launching session, or that session has no recorded
+    /// history in the server's oneharness history directory.
+    #[error("run {0} records no launching session with recorded history")]
+    LaunchingSessionNotRecorded(RunId),
     /// The run's recorded state could not be projected into a payload.
     #[error("projection failed: {0}")]
     ProjectionFailed(String),
@@ -245,6 +249,7 @@ impl ApiError {
             Self::RunNotFound(_) => "run_not_found",
             Self::ConversationNotFound(_) => "conversation_not_found",
             Self::ArtifactNotFound(_) => "artifact_not_found",
+            Self::LaunchingSessionNotRecorded(_) => "launching_session_not_recorded",
             Self::ProjectionFailed(_) => "projection_error",
             Self::Read(_) => "read_error",
         }
@@ -277,6 +282,7 @@ impl ApiError {
             | Self::SpanNotFound(_)
             | Self::ConversationNotFound(_)
             | Self::ArtifactNotFound(_)
+            | Self::LaunchingSessionNotRecorded(_)
             | Self::UnknownFilterProfile(_)
             | Self::HumanItemNotFound(_) => StatusCode::NOT_FOUND,
             Self::HumanItemNotOwner(_) => StatusCode::FORBIDDEN,

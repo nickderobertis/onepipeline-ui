@@ -1,0 +1,26 @@
+{
+  "session_id": "00000000-0000-4000-8000-00000000c1a0",
+  "transcript_path": "/home/operator/.claude/projects/-home-operator-project/00000000-0000-4000-8000-00000000c1a0.jsonl",
+  "cwd": "/home/operator/project",
+  "scratchpad_dir": "/tmp/claude/-home-operator-project/scratchpad",
+  "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "echo before-question",
+    "description": "Print before-question marker"
+  },
+  "tool_response": {
+    "stdout": "before-question",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01K7mFeTKf4WSZAeLWga7LsQ",
+  "duration_ms": 19
+}

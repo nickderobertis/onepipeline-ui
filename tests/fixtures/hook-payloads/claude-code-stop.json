@@ -1,0 +1,16 @@
+{
+  "session_id": "00000000-0000-4000-8000-00000000c1a0",
+  "transcript_path": "/home/operator/.claude/projects/-home-operator-project/00000000-0000-4000-8000-00000000c1a0.jsonl",
+  "cwd": "/home/operator/project",
+  "scratchpad_dir": "/tmp/claude/-home-operator-project/scratchpad",
+  "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Both commands ran: `echo before-question` first, then `echo after-answer` once you had answered.\n\n- **Size:** Large\n- **Shape:** You didn't choose Round or Square. You wrote \"Roughly oval, with one flat edge\".",
+  "background_tasks": [],
+  "session_crons": []
+}

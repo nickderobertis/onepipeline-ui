@@ -268,10 +268,13 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
     }
 
     // The run row above them carries the counts its trimmed sidebar row serves:
-    // done, failed and running, counted on the server over that same derivation.
+    // done, failed and running, counted on the server over that same derivation,
+    // in its tooltip rather than on its one line.
     const row = screen.getByRole("button", { name: new RegExp(LIVE_RUN) });
-    for (const count of ["1 running", "1 done", "1 failed"])
-      expect(row).toHaveTextContent(count);
+    for (const count of ["1 running", "1 done", "1 failed"]) {
+      expect(row).toHaveAttribute("title", expect.stringContaining(count));
+      expect(row).not.toHaveTextContent(count);
+    }
 
     // And the node view each card opens.
     for (const { node, status } of SERVED_STATUSES) {
@@ -358,8 +361,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
     const row = await screen.findByRole("button", {
       name: new RegExp(LIVE_RUN),
     });
-    expect(row).toHaveTextContent("1 running");
-    expect(row).not.toHaveTextContent("absent");
+    expect(row).toHaveAttribute("title", expect.stringContaining("1 running"));
+    expect(row).not.toHaveAttribute("title", expect.stringContaining("absent"));
   });
 
   test("leads a failed node's view with why it failed", async () => {
@@ -1336,6 +1339,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           state: "settled",
           nodes: { total: 8, done: 7, failed: 1, running: 0 },
           updated_at: "2026-07-26T12:30:00.000Z",
+          session: null,
+          parent: null,
         },
       }),
     );
@@ -1602,6 +1607,104 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
     const wall = screen.getByText("Wall time").closest(".metric");
     expect(wall).toHaveTextContent("not measured");
     expect(wall).not.toHaveTextContent("0s");
+  });
+
+  test("opens a launching session's conversation, and a run's Graph view after it", async () => {
+    const SESSION_KEY = "a1b2c3d4e5f6";
+    const launchingTurns = runDetail(LIVE_RUN).conversations[0];
+    if (launchingTurns === undefined) throw new Error("no recorded transcript");
+    // A server whose oneharness history holds the session the live run was
+    // launched from: its sidebar row names it, and the route serves its turns.
+    const { client, fetch } = telemetryHarness((url) => {
+      if (url.pathname === "/api/v2/projects")
+        return Response.json({
+          ...projectList,
+          projects: projectList.projects.map((group) => ({
+            ...group,
+            runs: group.runs.map((run) =>
+              run.run_id === LIVE_RUN
+                ? {
+                    ...run,
+                    session: { key: SESSION_KEY, launcher: "claude-code" },
+                  }
+                : run,
+            ),
+          })),
+        });
+      if (
+        url.pathname.endsWith(
+          `/runs/${LIVE_RUN}/conversations/launching-session`,
+        )
+      )
+        return Response.json({
+          ...launchingTurns,
+          conversation: {
+            ...launchingTurns.conversation,
+            id: "launching-session",
+          },
+        });
+      return defaultResponder(url);
+    });
+    render(<App client={client} />);
+    await screen.findByText("dashboard");
+    const navigation = screen.getByRole("navigation", { name: "Projects" });
+    const session = await within(navigation).findByRole("button", {
+      name: "claude-code",
+    });
+    expect(session).toHaveAttribute(
+      "title",
+      expect.stringContaining(SESSION_KEY),
+    );
+    await userEvent.click(session);
+
+    // The conversation view a dispatch's conversation opens in, named by the
+    // address and read on the session's newest run.
+    await waitFor(() =>
+      expect(window.location.search).toContain(`session=${SESSION_KEY}`),
+    );
+    expect(window.location.search).not.toContain("run=");
+    const detail = await screen.findByRole("region", {
+      name: "Timeline item detail",
+    });
+    const firstUser = launchingTurns.conversation.turns[0]?.user ?? "";
+    expect(
+      await within(detail).findByText(firstUser.slice(0, 40), {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      fetch.mock.calls.some(([input]) =>
+        String(input).endsWith(
+          `/api/v2/runs/${LIVE_RUN}/conversations/launching-session`,
+        ),
+      ),
+    ).toBe(true);
+    expect(session).toHaveAttribute("aria-current", "page");
+
+    // Then a run under the session, and its Graph view.
+    const project = within(
+      within(navigation).getByRole("group", { name: "Session claude-code" }),
+    ).getAllByRole("group")[0];
+    if (project === undefined) throw new Error("the session draws no project");
+    // Open already: the live run was the page before the session was.
+    expect(
+      within(project).getByRole("button", { name: /^Collapse / }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(
+      within(project).getByRole("button", { name: new RegExp(LIVE_RUN) }),
+    );
+    await waitFor(() =>
+      expect(window.location.search).toContain(`run=${LIVE_RUN}`),
+    );
+    expect(window.location.search).not.toContain("session=");
+    await userEvent.click(await screen.findByRole("tab", { name: "Graph" }));
+    await waitFor(() => expect(window.location.search).toContain("view=graph"));
+    expect(
+      await screen.findByRole("list", { name: "DAG nodes" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Timeline item detail" }),
+    ).toBeNull();
   });
 
   test("opens the graph line into one row per node beside the run's own", async () => {
@@ -1879,7 +1982,9 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           state: "settled",
           nodes: { total: 1, done: 1, failed: 0, running: 0 },
           updated_at: "2026-07-26T12:30:00.000Z",
-          session: "not a sidebar field",
+          session: null,
+          parent: null,
+          liveness: "not a sidebar field",
         },
       }),
     );
@@ -1898,6 +2003,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           state: "settled",
           nodes: { total: 8, done: 8, failed: 0, running: 0 },
           updated_at: "2026-07-26T12:31:00.000Z",
+          session: null,
+          parent: null,
         },
       }),
     );

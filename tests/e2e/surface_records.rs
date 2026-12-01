@@ -126,18 +126,54 @@ pub(crate) fn take_next(root: &Path, run: &str) -> u64 {
     next.surface.expect("a surface was waiting").id
 }
 
-/// Answer the question under `correlation` through the engine's own reply, in
-/// the user's words.
+/// The session a manager relays the user's words from, and where its history
+/// is recorded, beside the runs root.
+const USER_SESSION: &str = "user-words-session";
+
+/// Answer the question under `correlation` in the user's words, as a manager
+/// relays them: `onepipeline reply --as user`, which holds every text the
+/// envelope carries to the acting session's recorded user turns — so the person
+/// says them in that session first, recorded as oneharness records a turn.
 pub(crate) fn answer(root: &Path, run: &str, correlation: &str, envelope: &Value) {
-    let correlation: onemessagebus::Correlation =
-        correlation.parse().expect("the question's correlation");
-    onepipeline::verbs::reply_as(
-        &RunPaths::under(root, run),
-        Some(&correlation),
-        &envelope.to_string(),
-        onepipeline::provenance::Provenance::User,
-    )
-    .expect("the engine takes the answer");
+    let history = root
+        .parent()
+        .expect("the runs root is in a workspace")
+        .join("user-words-history");
+    for field in ["message", "reason", "note"] {
+        if let Some(text) = envelope[field].as_str() {
+            oneharness_core::io::history::record_user_turn(
+                &history,
+                "claude-code",
+                USER_SESSION,
+                text,
+                oneharness_core::domain::history::HistoryLabels::default(),
+            )
+            .expect("the user's words are recorded");
+        }
+    }
+    let files = tempfile::tempdir().expect("the reply's envelope file");
+    let path = files.path().join("reply.json");
+    fs::write(&path, envelope.to_string()).expect("the envelope");
+    let history = history.to_str().expect("a UTF-8 path").to_owned();
+    let output = sibling::run_with_env(
+        root,
+        Some(USER_SESSION),
+        &[
+            "reply",
+            run,
+            path.to_str().expect("a UTF-8 path"),
+            "--correlation",
+            correlation,
+            "--as",
+            "user",
+        ],
+        &[("ONEHARNESS_HISTORY_DIR", history.as_str())],
+    );
+    assert!(
+        output.status.success(),
+        "the engine takes the answer: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 /// The driver's three surfaces on `node` — a quiet worker, a failed check and

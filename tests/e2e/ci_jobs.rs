@@ -675,7 +675,13 @@ fn the_broader_tier_sweeps_every_project_with_the_budgets() {
     );
     assert!(run.ran().is_empty(), "--plan ran tasks: {:?}", run.ran());
 
-    // The measurement owns its build tree, so Nx may run it beside other builds.
+    // The measurement seeds its private build tree by copying `target/debug`,
+    // which every crate tier, lint and build of this sweep writes. Nx starts a
+    // task whose `parallelism` is false only once no other task is running, and
+    // starts nothing beside it, so no task of the job is writing that tree while
+    // the measurement reads it. Release #910's sweep failed when one was: its
+    // copy met a codegen unit the concurrent build had just removed (job
+    // 142653245423).
     let graph = Command::new("bash")
         .args([
             "scripts/nx.sh",
@@ -697,8 +703,8 @@ fn the_broader_tier_sweeps_every_project_with_the_budgets() {
         serde_json::from_slice(&graph.stdout).expect("Nx prints its task graph as JSON");
     assert_eq!(
         graph["tasks"]["tasks"]["pool-maintenance:budgets-host"]["parallelism"],
-        serde_json::Value::Bool(true),
-        "Nx serialized the isolated pool-maintenance measurement: {}",
+        serde_json::Value::Bool(false),
+        "Nx may run the pool-maintenance measurement beside a build writing the tree it seeds from: {}",
         graph["tasks"]["tasks"]["pool-maintenance:budgets-host"]
     );
 }

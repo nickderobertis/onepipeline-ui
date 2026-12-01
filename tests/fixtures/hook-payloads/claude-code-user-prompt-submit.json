@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-4000-8000-00000000c1a0",
+  "transcript_path": "/home/operator/.claude/projects/-home-operator-project/00000000-0000-4000-8000-00000000c1a0.jsonl",
+  "cwd": "/home/operator/project",
+  "scratchpad_dir": "/tmp/claude/-home-operator-project/scratchpad",
+  "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+  "permission_mode": "auto",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Second capture, first line: run `echo before-question` with Bash.\nSecond line: then ask me with AskUserQuestion \"Which size?\" (Small or Large) and \"Which shape?\" (Round or Square) in one call, and after I answer run `echo after-answer` with Bash."
+}
