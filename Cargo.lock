@@ -1779,9 +1779,9 @@ dependencies = [
 
 [[package]]
 name = "onepipeline"
-version = "0.123.0"
+version = "0.123.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3af7e51e1e4db961cd46c06927325947d28faf4bbd481f550ddbbc8dd512eba"
+checksum = "6cfe07992fdcab16189d0d7384480e310703f0b1e4ee9f685d41989f2fda0c34"
 dependencies = [
  "async-trait",
  "clap",

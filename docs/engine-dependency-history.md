@@ -1055,3 +1055,11 @@ oneagentgraph 0.13.3 and onejudge 0.24.1 as that release requires, so the read A
 session that launched a run through the oneharness-core the engine links, and so a host can hold
 its engine pin equal to the one this read API links. The move is announced as a break: it carries
 this crate from onepipeline 0.122 to 0.123, whose re-exported engine types change.
+
+0.123.1 is the engine whose label values may be as long as any run id it mints (255 characters,
+`op-label-cap`), recorded in a `labels.json` at schema version 2 — and a `launch.json` and
+`summary.json` at the version that says so — only where a value is longer than the 64 characters
+every release through 0.123.0 held. This crate moves to it so a run's `labels.parent` can name the
+run it was launched for whatever that run's id, which is how the sidebar nests every child run
+under its parent. Its oneharness-core, oneagentgraph, onejudge and onemessagebus requirements are
+the ones 0.123.0 resolved, so the built binary still links one oneharness-core.
