@@ -735,6 +735,21 @@ const DRAFTED: readonly Opening[] = [
 ];
 
 /**
+ * Wait until `target` is drawn, then hold that it is visible.
+ *
+ * Counted first because of what a miss costs the page. Each attempt of
+ * `toBeVisible` whose locator matches nothing has Playwright build the whole
+ * document's accessibility tree, in the page, for its failure message; over
+ * panels' event list that held the main thread about 0.45 s an attempt on an idle
+ * host and several times that on a loaded runner, while the transcript the wait is
+ * for sat answered and undrawn. A count takes no such snapshot.
+ */
+async function drawn(target: Locator): Promise<void> {
+  await expect(target).toHaveCount(1);
+  await expect(target).toBeVisible();
+}
+
+/**
  * Open `node`'s record — `conversation`'s span, or the node's dispatch where it
  * names none — from the list on screen, and hold that the drawer's Close lies
  * inside it and over nothing of it, and closes it.
@@ -757,7 +772,7 @@ async function closesFromInside(
     if (dispatched === undefined)
       throw new Error(`the corpus dispatches no ${node}`);
     await clickRow(page, dispatched.record_id ?? dispatched.id);
-    await expect(detail.getByRole("heading", { level: 2 })).toBeVisible();
+    await drawn(detail.getByRole("heading", { level: 2 }));
   } else {
     const span = await servedSpan(page, node, conversation());
     await clickRow(page, span.id);
@@ -766,7 +781,7 @@ async function closesFromInside(
     // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
     const badge = detail.locator('.transcript-header [data-slot="badge"]');
     // llmlint: ignore-end[e2e_uses_accessible_selectors]
-    await expect(badge).toBeVisible();
+    await drawn(badge);
     // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
     await expect(detail.locator(MARKED)).toHaveCount(1);
   }
