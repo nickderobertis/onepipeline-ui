@@ -22,6 +22,13 @@ import {
   unfoldTurns,
 } from "./observatory-locators";
 import { DESKTOP, PHONE, VIEWPORTS, type Viewport } from "./viewports";
+test.beforeEach(async ({ page }) => {
+  const rate = Number(process.env.PROBE_CPU_THROTTLE ?? "0");
+  if (rate > 1) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  }
+});
 
 /**
  * Getting around the DAG Observatory: what scrolls, what stays put, and what an

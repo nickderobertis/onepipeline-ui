@@ -22,6 +22,13 @@ import {
   openRepeatedLoops,
   revealRow,
 } from "./observatory-locators";
+test.beforeEach(async ({ page }) => {
+  const rate = Number(process.env.PROBE_CPU_THROTTLE ?? "0");
+  if (rate > 1) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  }
+});
 
 /**
  * Every event and span that belongs to a conversation opens straight into that
