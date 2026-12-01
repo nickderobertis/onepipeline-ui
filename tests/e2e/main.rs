@@ -76,6 +76,7 @@ mod nx_worker_startup;
 mod packaging;
 mod release_probe;
 mod release_status;
+mod request_trace;
 mod semver_check;
 mod server;
 mod surface_records;
