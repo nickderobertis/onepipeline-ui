@@ -174,7 +174,7 @@ onejudge = "0.24.1"
 # `onepipeline::Error` while the type behind it changed identity, so
 # `scripts/semver-check.sh` refuses a release that moved this line while the
 # commits release-plz versions from announce no break. At `=0.123.1` this crate's
-# surface follows onepipeline 0.123's: `error::ApiError::from_engine` takes that
+# surface follows onepipeline 0.123.1's: `error::ApiError::from_engine` takes that
 # release's `onepipeline::Error`, which 0.122's is not. Since 0.117
 # `human_items::HumanItemList.items` holds its `HumanItemView`, which gains the
 # `checks` field and whose item gains `expiry` and the `expired` state. 0.110 is the release
