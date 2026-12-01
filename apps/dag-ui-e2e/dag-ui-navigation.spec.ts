@@ -837,6 +837,44 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   await expectThePageItselfDoesNotScroll(page);
 });
 
+test("follows a read segment the plot moves with nothing scrolling", async ({
+  page,
+}) => {
+  // A zoom reframes every bar around the pointer, and rows laid out as their reads
+  // land push the plots below them down: either moves a segment under its open
+  // reading without a scroll or a resize. The zoom is the one a reader causes on
+  // purpose, so it is the one driven here — at the top of the view, where the wheel
+  // that zooms has nothing to scroll.
+  await open(page, DESKTOP, `/?run=${runs().live}&view=overall`);
+  const segment = page
+    .getByRole("region", { name: "Graph timeline" })
+    .getByRole("button", { name: /^Run-level · monitor/ });
+  const at = await segment.boundingBox();
+  if (at === null) throw new Error("the segment is not laid out");
+  // Over the segment's far end, so the zoom draws its start leftwards while the
+  // segment stays under the pointer and the reading stays this segment's.
+  await page.mouse.move(at.x + at.width * 0.75, at.y + at.height / 2);
+  const reading = page.getByTestId("timeline-popover");
+  await expect(reading).toContainText("Lane: monitor");
+  const before = await reading.boundingBox();
+  expect(Math.round(before?.x ?? 0)).toBe(Math.round(at.x));
+
+  await page.mouse.wheel(0, -100);
+  await expect
+    .poll(async () => (await segment.boundingBox())?.x)
+    .not.toBe(at.x);
+  const zoomed = await segment.boundingBox();
+  // Nothing scrolled: the segment moved along its own row and no further.
+  expect(zoomed?.y).toBe(at.y);
+  await expect(reading).toContainText("Lane: monitor");
+  await expect
+    .poll(async () => Math.round((await reading.boundingBox())?.x ?? 0), {
+      message: "the reading follows the segment the zoom moved",
+    })
+    .toBe(Math.round(zoomed?.x ?? 0));
+  await expect(reading).toBeInViewport({ ratio: 1 });
+});
+
 test("expands the run's graph timeline into its rows and collapses it back to the line it was", async ({
   page,
 }) => {
