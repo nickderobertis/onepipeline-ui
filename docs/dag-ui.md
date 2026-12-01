@@ -133,7 +133,8 @@ are resolved by the engine.
 **A session's conversation.** Choosing a session row opens its conversation in the
 view a dispatch's conversation opens in — the same panel and transcript card
 (`ConversationDetail` in `features/timeline/TimelineItemDetail.tsx`) — read from
-`GET /api/v2/runs/{run}/conversations/launching-session` on the session's newest run,
+`GET /api/v2/runs/{run}/conversations/{id}` with the reserved id `launching-session`, on the
+session's newest run,
 and the address names it as `?session=<key>`. Its turns are the session's own, the
 person's words byte for byte; the shared conversation component shows no per-turn time
 and no action item's identity, and this view adds none. Choosing a run leaves it. An
