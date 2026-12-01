@@ -25,7 +25,9 @@ import {
   type Page,
   test,
 } from "@playwright/test";
+import { z } from "zod";
 import { fixture } from "./fixture-facts";
+import { startFixtureServer } from "./fixture-server";
 import { expandProjects } from "./observatory-locators";
 
 const launched = () => fixture().launched;
@@ -474,4 +476,74 @@ test("the long-titled run's header carries what any run's does, and no session c
   expect(long).toStrictEqual(plain);
   expect(long.join("\n")).not.toMatch(/session/i);
   await expect(runHeading(page, run("u1"))).toHaveAttribute("title", run("u1"));
+});
+
+test("an address naming a session the sidebar does not list lands where an address naming nothing does", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().includes("/conversations/launching-session"))
+      asked.push(sent.url());
+  });
+  // A well-formed key no listed session has: W's session, whose history was
+  // never recorded, is the one a stale or hand-made link would name.
+  await page.goto("/?session=0123456789ab&view=graph");
+  await expect(page).toHaveURL(/[?&]run=/);
+  expect(new URL(page.url()).searchParams.get("session")).toBeNull();
+  await expect(page.getByRole("region", { name: "Run header" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Timeline item detail" }),
+  ).toHaveCount(0);
+  // The page on screen is a run's: no session row is the current page.
+  await expect(sessionButton(page, "claude-code")).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(navigation(page).locator('[aria-current="page"]')).toHaveCount(
+    1,
+  );
+  expect(asked).toStrictEqual([]);
+});
+
+const loopFactsSchema = z.object({
+  project: z.string().min(1),
+  runs: z.tuple([z.string().min(1), z.string().min(1)]),
+});
+
+test("runs whose parent labels name each other are each drawn once, one under the other", async ({
+  page,
+}) => {
+  const server = await startFixtureServer("parent-loop", [
+    "--parent-loop-corpus",
+  ]);
+  try {
+    const { project, runs: loop } = loopFactsSchema.parse(server.facts);
+    await page.goto(`${server.origin}/?page=host`);
+    const group = projectIn(navigation(page), project);
+    // One root drawn under the project, the other nested under it.
+    await expect(projectOpen(group, project, 1)).toBeVisible();
+    await expandProjects(page);
+    for (const id of loop) await expect(runRow(group, id)).toHaveCount(1);
+    for (const id of loop)
+      await expect(runRow(runsOf(group, project), id)).toHaveCount(1);
+    // Which of the two the loop is opened at is the sidebar's to say; that it
+    // is opened at exactly one, with the other under it, is what is held.
+    const [first, second] = loop;
+    const firstIsRoot = (await childrenOf(group, first).count()) > 0;
+    const rootId = firstIsRoot ? first : second;
+    const childId = firstIsRoot ? second : first;
+    await expect(runRow(childrenOf(group, rootId), childId)).toHaveCount(1);
+    await expect(runRow(childrenOf(group, rootId), rootId)).toHaveCount(0);
+    await expect(childrenOf(group, childId)).toHaveCount(0);
+
+    // And each opens its own page.
+    for (const id of loop) {
+      await runRow(group, id).click();
+      await expect(page).toHaveURL(new RegExp(`[?&]run=${id}(&|$)`));
+      await expect(runHeading(page, id)).toBeVisible();
+    }
+  } finally {
+    await server.stop();
+  }
 });

@@ -5600,6 +5600,52 @@ export function buildProjectCentricRuns(root) {
   journal.write();
 }
 
+/** Two runs each labelled as launched for the other: a loop no launcher means. */
+const PARENT_LOOP = {
+  project: "local-md:parent-loop",
+  runs: ["loop-first", "loop-second"],
+};
+
+/**
+ * A runs root whose two runs' `labels.parent` name each other, as a relabel
+ * gone wrong would leave them: what the sidebar must still draw, each run once.
+ */
+export function buildParentLoopRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const [first, second] = PARENT_LOOP.runs;
+  for (const [index, [run, parent]] of [
+    [first, second],
+    [second, first],
+  ].entries()) {
+    writeEventlessRun(root, run, "claude-code", SUPERVISOR_SESSION);
+    const dir = join(root, run);
+    const record = launch(
+      run,
+      "claude-code",
+      SUPERVISOR_SESSION,
+      stamp(HISTORIC + index * 1000),
+      4248,
+    );
+    Object.assign(record, { project: PARENT_LOOP.project });
+    writeJson(join(dir, "launch.json"), record);
+    const journal = new Journal(dir, streamOf(run), HISTORIC + index * 1000);
+    journal.emit("pipeline", "run-started", { run_id: run }, {});
+    journal.write();
+    writeJson(join(dir, "labels.json"), {
+      schema_version: 1,
+      labels: { parent },
+      unlabel: [],
+      set_at: "2026-10-22T00:00:00Z",
+      set_by: { launcher: "journey", session: "journey" },
+    });
+  }
+}
+
+/** What the parent-loop journey reads of its corpus. */
+export function parentLoopFacts() {
+  return { project: "parent-loop", runs: PARENT_LOOP.runs };
+}
+
 export function projectCentricFacts() {
   return {
     project: "local-md:project-centric",

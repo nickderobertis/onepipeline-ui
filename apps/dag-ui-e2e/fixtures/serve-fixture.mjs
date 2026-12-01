@@ -99,6 +99,7 @@ import {
   buildEventListRuns,
   buildHeldTurnRuns,
   buildLargeRunViews,
+  buildParentLoopRuns,
   buildPreservedRuns,
   buildProjectCentricRuns,
   buildReadabilityRuns,
@@ -119,6 +120,7 @@ import {
   largeRunViewsFacts,
   launchingHistoryDir,
   overridesDir,
+  parentLoopFacts,
   preservedFacts,
   projectCentricFacts,
   readabilityFacts,
@@ -519,6 +521,7 @@ function parseArgs(argv) {
     "--unresolved-workspaces",
     "--preserved-corpus",
     "--project-centric-corpus",
+    "--parent-loop-corpus",
     "--live-updates-corpus",
     "--transcripts-corpus",
     "--review-corpus",
@@ -860,7 +863,10 @@ if (args.stall) {
         // conversations from: this workspace's copy, never the operator's.
         environment: { ONEHARNESS_HISTORY_DIR: launchingHistoryDir(workspace) },
       };
-      if (args["project-centric-corpus"]) {
+      if (args["parent-loop-corpus"]) {
+        // Two runs whose parent labels name each other.
+        corpus = { build: buildParentLoopRuns, facts: parentLoopFacts };
+      } else if (args["project-centric-corpus"]) {
         corpus = {
           build: (root) => {
             buildProjectCentricRuns(root);
