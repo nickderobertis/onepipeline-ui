@@ -5,13 +5,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { FIXTURE_WORKSPACE } from "./playwright.config";
-test.beforeEach(async ({ page }) => {
-  const rate = Number(process.env.PROBE_CPU_THROTTLE ?? "0");
-  if (rate > 1) {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
-  }
-});
 
 /**
  * Expiry on Action items: what an open item will expire on, an item the engine
