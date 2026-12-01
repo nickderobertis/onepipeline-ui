@@ -9,19 +9,32 @@ import {
 } from "@oneharness/ui";
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
-import { type ReactNode, type Ref, useRef } from "react";
+import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
 import { stateDotClass } from "../../lib/StateBadge";
-import { rowCountSummary } from "../../lib/sidebar-model";
-import { useProjectNavigation } from "./useProjectNavigation";
+import {
+  type ProjectBranch,
+  type RunBranch,
+  rowCountSummary,
+  type SessionBranch,
+} from "../../lib/sidebar-model";
+import {
+  type ProjectNavigation,
+  useProjectNavigation,
+} from "./useProjectNavigation";
 import { ROW_KEY_ATTRIBUTE, useRowMotion } from "./useRowMotion";
 
-/** One project list, with kinds discovered from the engine's effective labels. */
+/**
+ * The sidebar: one list of the launching sessions and the projects of every
+ * other run, with kinds discovered from the engine's effective labels.
+ */
 export function RunNavigation({
   rows,
   failed = false,
   selectedRunId,
   onSelect,
   onOpenProject,
+  onOpenSession,
+  sessionCurrent,
   onHost,
   hostCurrent = false,
   onActionItems,
@@ -40,6 +53,10 @@ export function RunNavigation({
   readonly onSelect: (runId: string) => void;
   /** A project row's choice of its newest shown run, which leaves its runs in reach. */
   readonly onOpenProject?: (runId: string) => void;
+  /** Open a launching session's conversation, by its session key. */
+  readonly onOpenSession?: (sessionKey: string) => void;
+  /** The session whose conversation is the page on screen. */
+  readonly sessionCurrent?: string;
   readonly onHost: () => void;
   /** Whether the Host page is the one on screen. */
   readonly hostCurrent?: boolean;
@@ -54,14 +71,15 @@ export function RunNavigation({
   readonly drawerOpen?: boolean;
   readonly drawerRef?: Ref<HTMLElement>;
 }) {
-  const { kinds, groups } = useProjectNavigation(
+  const navigation = useProjectNavigation(
     rows,
     hiddenKinds,
     selectedRunId,
     onOpenProject ?? onSelect,
   );
+  const { kinds } = navigation;
   const list = useRef<HTMLDivElement>(null);
-  useRowMotion(list, groups);
+  useRowMotion(list, navigation.tree);
   return (
     <nav
       aria-label="Projects"
@@ -138,108 +156,242 @@ export function RunNavigation({
               {failed ? "Projects did not load" : "Loading projects…"}
             </p>
           ) : (
+            // One list: the launching sessions, then the projects of every other
+            // run, with nothing between them; a session's extra level of nesting
+            // is what sets it apart.
             <div className="nav-rows" ref={list}>
-              {groups.map((group) => (
-                <fieldset
-                  key={group.key}
-                  aria-label={`Project ${group.label}`}
-                  className="project-group"
-                >
-                  <div
-                    className="project-row"
-                    {...{ [ROW_KEY_ATTRIBUTE]: `project:${group.key}` }}
+              {navigation.tree.sessions.map((session) => {
+                const open = navigation.sessionOpen(session.key);
+                const current = sessionCurrent === session.key;
+                return (
+                  <fieldset
+                    aria-label={`Session ${session.label}`}
+                    className="project-group"
+                    key={session.key}
                   >
-                    <button
-                      aria-expanded={group.expanded}
-                      aria-label={`${group.expanded ? "Collapse" : "Expand"} ${group.label}`}
-                      className="project-toggle"
-                      onClick={group.toggle}
-                      type="button"
+                    <div
+                      className="project-row session-row"
+                      {...{ [ROW_KEY_ATTRIBUTE]: `session:${session.key}` }}
                     >
-                      <ChevronRight
-                        aria-hidden="true"
-                        data-open={group.expanded}
-                        size={12}
+                      <Chevron
+                        label={`session ${session.label}`}
+                        onToggle={() => navigation.toggleSession(session.key)}
+                        open={open}
                       />
-                    </button>
-                    <button
-                      className="project-open"
-                      onClick={group.open}
-                      type="button"
-                    >
-                      <span className="project-name">{group.label}</span>
-                      <span className="project-count">
-                        {group.runs.length}
-                        <span className="sr-only"> shown runs</span>
-                      </span>
-                    </button>
-                  </div>
-                  {group.expanded && group.runs.length === 0 && (
-                    <p className="run-list-status" role="status">
-                      No runs of the shown kinds.
-                    </p>
-                  )}
-                  {group.expanded && group.runs.length > 0 && (
-                    <ul
-                      aria-label={`Runs of ${group.label}`}
-                      className="run-list"
-                    >
-                      {group.runs.map((run) => {
-                        const selected = selectedRunId === run.id;
-                        const reading = [run.state, rowCountSummary(run)]
-                          .filter(Boolean)
-                          .join(" · ");
-                        return (
-                          <li key={run.id}>
-                            <button
-                              aria-current={selected ? "page" : undefined}
-                              className="run-link"
-                              data-active={selected}
-                              onClick={() => onSelect(run.id)}
-                              title={reading}
-                              type="button"
-                              {...{ [ROW_KEY_ATTRIBUTE]: `run:${run.id}` }}
-                            >
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span
-                                    role="img"
-                                    aria-label={run.state}
-                                    className={cn(
-                                      "run-dot",
-                                      stateDotClass(run.state),
-                                    )}
-                                  />
-                                </TooltipTrigger>
-                                <TooltipContent>{run.state}</TooltipContent>
-                              </Tooltip>
-                              <span className="run-link-name">{run.name}</span>
-                              {run.kind && (
-                                <span
-                                  aria-label={run.kind}
-                                  className="run-link-tag"
-                                  role="note"
-                                >
-                                  {run.kind}
-                                </span>
-                              )}
-                              {selected && (
-                                <span className="run-link-counts">
-                                  {reading}
-                                </span>
-                              )}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </fieldset>
+                      <button
+                        aria-current={current ? "page" : undefined}
+                        className="project-open session-open"
+                        data-active={current}
+                        onClick={() => onOpenSession?.(session.key)}
+                        title={sessionTitle(session)}
+                        type="button"
+                      >
+                        <span className="project-name">{session.label}</span>
+                      </button>
+                    </div>
+                    {open &&
+                      session.projects.map((project) => (
+                        <ProjectGroup
+                          depth={1}
+                          key={project.key}
+                          navigation={navigation}
+                          onSelect={onSelect}
+                          project={project}
+                          selectedRunId={selectedRunId}
+                        />
+                      ))}
+                  </fieldset>
+                );
+              })}
+              {navigation.tree.groups.map((project) => (
+                <ProjectGroup
+                  depth={0}
+                  key={project.key}
+                  navigation={navigation}
+                  onSelect={onSelect}
+                  project={project}
+                  selectedRunId={selectedRunId}
+                />
               ))}
             </div>
           )}
         </div>
       </ScrollArea>
     </nav>
+  );
+}
+
+/** A session row's tooltip: its key, and when the run it opens through was launched. */
+function sessionTitle(session: SessionBranch): string {
+  const { newest } = session;
+  return `${session.launcher} session ${session.key} · newest run ${newest.name} launched ${newest.started_at ?? newest.updated_at}`;
+}
+
+/** The control that opens or closes the rows under one row, and nothing else. */
+function Chevron({
+  label,
+  open,
+  onToggle,
+}: {
+  readonly label: string;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}) {
+  return (
+    <button
+      aria-expanded={open}
+      aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+      className="project-toggle"
+      onClick={onToggle}
+      type="button"
+    >
+      <ChevronRight aria-hidden="true" data-open={open} size={12} />
+    </button>
+  );
+}
+
+/**
+ * One project row — its name and how many runs are drawn directly under it —
+ * and, while it is open, those runs. Choosing the row opens its first run; its
+ * chevron only opens or closes it.
+ */
+function ProjectGroup({
+  project,
+  depth,
+  navigation,
+  selectedRunId,
+  onSelect,
+}: {
+  readonly project: ProjectBranch;
+  readonly depth: number;
+  readonly navigation: ProjectNavigation;
+  readonly selectedRunId?: string;
+  readonly onSelect: (runId: string) => void;
+}) {
+  const expanded = navigation.projectOpen(project.key);
+  return (
+    <fieldset
+      aria-label={`Project ${project.label}`}
+      className="project-group"
+      style={{ "--nav-depth": depth } as CSSProperties}
+    >
+      <div
+        className="project-row"
+        {...{ [ROW_KEY_ATTRIBUTE]: `project:${project.key}` }}
+      >
+        <Chevron
+          label={project.label}
+          onToggle={() => navigation.toggleProject(project.key)}
+          open={expanded}
+        />
+        <button
+          className="project-open"
+          onClick={() => navigation.openProject(project.key)}
+          title={project.label}
+          type="button"
+        >
+          <span className="project-name">{project.label}</span>
+          <span className="project-count">
+            {project.runs.length}
+            <span className="sr-only"> shown runs</span>
+          </span>
+        </button>
+      </div>
+      {expanded && project.runs.length === 0 && (
+        <p className="run-list-status" role="status">
+          No runs of the shown kinds.
+        </p>
+      )}
+      {expanded && project.runs.length > 0 && (
+        <ul aria-label={`Runs of ${project.label}`} className="run-list">
+          {project.runs.map((run) => (
+            <RunRow
+              depth={depth + 1}
+              key={run.row.id}
+              navigation={navigation}
+              onSelect={onSelect}
+              run={run}
+              selectedRunId={selectedRunId}
+            />
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * One run on one line — its state dot, a chevron where runs were launched for
+ * it, and its name, cut short rather than wrapped — and, while it is open, its
+ * child runs under it. What else a reader may want of it is its tooltip.
+ */
+function RunRow({
+  run,
+  depth,
+  navigation,
+  selectedRunId,
+  onSelect,
+}: {
+  readonly run: RunBranch;
+  readonly depth: number;
+  readonly navigation: ProjectNavigation;
+  readonly selectedRunId?: string;
+  readonly onSelect: (runId: string) => void;
+}) {
+  const { row, children } = run;
+  const selected = selectedRunId === row.id;
+  const open = children.length > 0 && navigation.runOpen(row.id);
+  const reading = [row.kind, row.state, rowCountSummary(row)]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <li style={{ "--nav-depth": depth } as CSSProperties}>
+      <div className="run-row">
+        {children.length > 0 ? (
+          <Chevron
+            label={row.name}
+            onToggle={() => navigation.toggleRun(row.id)}
+            open={open}
+          />
+        ) : (
+          <span aria-hidden="true" className="run-row-gap" />
+        )}
+        <button
+          aria-current={selected ? "page" : undefined}
+          className="run-link"
+          data-active={selected}
+          onClick={() => onSelect(row.id)}
+          title={reading}
+          type="button"
+          {...{ [ROW_KEY_ATTRIBUTE]: `run:${row.id}` }}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                role="img"
+                aria-label={row.state}
+                className={cn("run-dot", stateDotClass(row.state))}
+              />
+            </TooltipTrigger>
+            <TooltipContent>{row.state}</TooltipContent>
+          </Tooltip>
+          <span className="run-link-name">{row.name}</span>
+        </button>
+      </div>
+      {open && (
+        <ul aria-label={`Child runs of ${row.name}`} className="run-list">
+          {children.map((child) => (
+            <RunRow
+              depth={depth + 1}
+              key={child.row.id}
+              navigation={navigation}
+              onSelect={onSelect}
+              run={child}
+              selectedRunId={selectedRunId}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }

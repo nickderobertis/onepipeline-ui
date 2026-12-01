@@ -179,6 +179,32 @@ export function TimelineItemDetail({
   );
 }
 
+/**
+ * One conversation opened whole rather than from a timeline item — a launching
+ * session's — in the view a dispatch's conversation opens in: the same panel,
+ * the same transcript card, read the same way.
+ */
+export function ConversationDetail({
+  client,
+  runId,
+  conversationId,
+}: {
+  readonly client: TelemetryClient;
+  readonly runId: string;
+  readonly conversationId: string;
+}) {
+  const transcript = useConversation(client, runId, conversationId);
+  return (
+    <section aria-label="Timeline item detail" className="timeline-detail">
+      <ScrollArea className="h-full">
+        <div className="p-[22px] max-sm:p-3">
+          <Session conversationId={conversationId} transcript={transcript} />
+        </div>
+      </ScrollArea>
+    </section>
+  );
+}
+
 type Transcript = ReturnType<typeof useConversation>;
 type Turn = DagConversation["conversation"]["turns"][number];
 
@@ -475,14 +501,16 @@ function Session({
 }: {
   readonly conversationId: string;
   readonly node?: NodeView;
-  readonly row: TimelineRow;
+  /** The timeline item it was opened from; absent for a conversation opened whole. */
+  readonly row?: TimelineRow;
   readonly transcript: Transcript;
 }) {
   const [visible, setVisible] = useState(PAGE_SIZE);
   const served = transcript.conversation;
   const availableTurns = served?.conversation.turns ?? [];
-  const opened = row.rowKind === "event" ? turnOf(row.event) : undefined;
-  const absence = absenceOf(row, transcript, node);
+  const opened = row?.rowKind === "event" ? turnOf(row.event) : undefined;
+  const absence =
+    row === undefined ? undefined : absenceOf(row, transcript, node);
   const turns: readonly Turn[] =
     opened === undefined
       ? availableTurns
@@ -496,12 +524,14 @@ function Session({
     plotted.map((turn) => ({ id: turn.id, time: Date.parse(turn.timestamp) })),
   );
   const pinned = usePinnedHeight("--conversation-focus-offset");
-  const focus = focusOf(row, plotted);
+  const focus = row === undefined ? undefined : focusOf(row, plotted);
   // The turn whose place the note stands in, when the transcript lacks it.
   const missing = absence === undefined ? undefined : (opened ?? focus?.turnId);
   const author =
     served === undefined
-      ? dispatchRoleLabel(row.role, row.transport)
+      ? row === undefined
+        ? ""
+        : dispatchRoleLabel(row.role, row.transport)
       : roleLabel(
           served.attribution.agentRole,
           served.attribution.transportRole,
@@ -518,7 +548,7 @@ function Session({
                 operator reading a judge transcript has to be able to see which
                 dispatch it supervised without leaving the panel. */}
             <p className="eyebrow">
-              {row.dispatch === undefined ? "" : `${row.dispatch.label} · `}
+              {row?.dispatch === undefined ? "" : `${row.dispatch.label} · `}
               {author}
               {persona ? ` · ${persona}` : ""}
             </p>
@@ -558,7 +588,7 @@ function Session({
               {/* What the record itself holds, so nothing is lost while its
                   conversation cannot be read — inside this state, never as a
                   second view beside it. */}
-              {row.rowKind === "event" &&
+              {row?.rowKind === "event" &&
                 Object.keys(row.event.fields ?? {}).length > 0 && (
                   <FieldList value={row.event.fields ?? {}} />
                 )}

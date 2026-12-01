@@ -38,6 +38,11 @@ export interface UrlSelection {
    */
   readonly projectKey?: string;
   readonly runId?: string;
+  /**
+   * The launching session whose conversation is open, by its session key: the
+   * sidebar's session row, read through the newest run it launched.
+   */
+  readonly sessionKey?: string;
   readonly nodeId?: string;
   /**
    * The timeline item opened in the node view, by its recorded id.
@@ -60,6 +65,7 @@ export interface UrlSelection {
   readonly selectList: (list: ListMode) => void;
   readonly selectProject: (projectKey?: string) => void;
   readonly selectRun: (runId: string) => void;
+  readonly selectSession: (sessionKey: string) => void;
   readonly selectNode: (nodeId?: string) => void;
   readonly selectItem: (itemId?: string) => void;
   readonly showOverall: () => void;
@@ -136,6 +142,7 @@ export function useUrlSelection(): UrlSelection {
       ? namedProject
       : undefined;
   const runId = identifier(params, "run");
+  const sessionKey = identifier(params, "session");
   const nodeId = identifier(params, "node");
   const itemId = identifier(params, "event");
   const named = params.get("view");
@@ -183,6 +190,7 @@ export function useUrlSelection(): UrlSelection {
     selectHost: () =>
       update((next) => {
         next.set("page", "host");
+        next.delete("session");
       }),
     selectKinds: (kinds) =>
       update((next) => {
@@ -191,6 +199,7 @@ export function useUrlSelection(): UrlSelection {
       }, true),
     projectKey,
     runId,
+    sessionKey,
     nodeId,
     itemId,
     view,
@@ -212,6 +221,7 @@ export function useUrlSelection(): UrlSelection {
         else next.set("project", key);
         next.delete("list");
         next.delete("run");
+        next.delete("session");
         next.delete("node");
         next.delete("event");
         next.delete("tab");
@@ -224,6 +234,19 @@ export function useUrlSelection(): UrlSelection {
       update((next) => {
         next.set("run", id);
         next.delete("page");
+        next.delete("session");
+        next.delete("node");
+        next.delete("event");
+        next.delete("tab");
+      }),
+    // A session's conversation is a page of its own, as the Host page is: no run
+    // is open beneath it, and choosing one leaves it.
+    selectSession: (key) =>
+      update((next) => {
+        next.set("session", key);
+        next.delete("page");
+        next.delete("project");
+        next.delete("run");
         next.delete("node");
         next.delete("event");
         next.delete("tab");
