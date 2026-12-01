@@ -271,59 +271,84 @@ fn an_unreadable_history_directory_is_a_read_failure_naming_it() {
     );
 }
 
-/// The browser tier's shared corpus records its launching sessions in a store
-/// committed beside it, because a `.mjs` fixture cannot link the library that
-/// writes one. This holds that store to what `record_payload` and
-/// `record_user_turn` record for the sessions its manifest names, read back
-/// through oneharness itself; `UPDATE_CONTRACT_FIXTURES=1` records it afresh.
+/// The browser tier's corpora record their sessions in stores committed beside
+/// them, because a `.mjs` fixture cannot link the library that writes one: the
+/// shared corpus's launching sessions, and the session the action-item worlds
+/// relay the user's words from. This holds each store to what `record_payload`
+/// and `record_user_turn` record for the sessions its manifest names, read back
+/// through oneharness itself; `UPDATE_CONTRACT_FIXTURES=1` records them afresh.
 #[test]
 fn the_browser_corpus_history_is_what_oneharness_records() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("apps/dag-ui-e2e/fixtures");
-    let manifest: Value = serde_json::from_str(
-        &fs::read_to_string(fixtures.join("launching-sessions.json")).expect("the manifest"),
-    )
-    .expect("the manifest is JSON");
-    let committed = fixtures.join("launching-history");
+    for (manifest, store) in [
+        ("launching-sessions.json", "launching-history"),
+        ("user-words.json", "user-words-history"),
+    ] {
+        let manifest: Value = serde_json::from_str(
+            &fs::read_to_string(fixtures.join(manifest)).expect("the manifest"),
+        )
+        .expect("the manifest is JSON");
+        held_to_what_oneharness_records(&manifest, &fixtures.join(store));
+    }
+}
+
+/// Record what `manifest` names into a fresh store — each Claude Code and Codex
+/// session through its hook payloads, then each item answer and each plain user
+/// turn — and hold the store committed at `committed` to it.
+fn held_to_what_oneharness_records(manifest: &Value, committed: &Path) {
     let scratch = tempfile::tempdir().expect("a scratch store");
     let fresh = scratch.path().join("history");
     let names = |harness: &str| -> Vec<String> {
         manifest[harness]
             .as_array()
-            .expect("a list of sessions")
-            .iter()
-            .map(|session| session.as_str().expect("a session id").to_owned())
-            .collect()
+            .map(|sessions| {
+                sessions
+                    .iter()
+                    .map(|session| session.as_str().expect("a session id").to_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
     };
+    let harness_of = |session: &str| {
+        if names("codex").iter().any(|codex| codex == session) {
+            "codex"
+        } else {
+            "claude-code"
+        }
+    };
+    let entries = |field: &str| manifest[field].as_array().cloned().unwrap_or_default();
     for session in names("claude-code") {
         record_claude_session(&fresh, &session);
     }
     for session in names("codex") {
         crate::launching_sessions::record_codex_session(&fresh, &session);
     }
-    for answer in manifest["answers"].as_array().expect("answers") {
+    for answer in entries("answers") {
         let session = answer["session"].as_str().expect("a session");
-        let harness = if names("codex").iter().any(|codex| codex == session) {
-            "codex"
-        } else {
-            "claude-code"
-        };
         record_item_answer(
             &fresh,
-            harness,
+            harness_of(session),
             session,
             answer["item"].as_str().expect("an item"),
             answer["text"].as_str().expect("its text"),
         );
     }
-    if std::env::var_os("UPDATE_CONTRACT_FIXTURES").is_some() {
-        let _ = fs::remove_dir_all(&committed);
-        copy_tree(&fresh, &committed);
+    for turn in entries("turns") {
+        let session = turn["session"].as_str().expect("a session");
+        history::record_user_turn(
+            &fresh,
+            harness_of(session),
+            session,
+            turn["text"].as_str().expect("its text"),
+            oneharness_core::domain::history::HistoryLabels::default(),
+        )
+        .expect("record the turn");
     }
-    let sessions: Vec<String> = names("claude-code")
-        .into_iter()
-        .chain(names("codex"))
-        .collect();
-    for session in &sessions {
+    if std::env::var_os("UPDATE_CONTRACT_FIXTURES").is_some() {
+        let _ = fs::remove_dir_all(committed);
+        copy_tree(&fresh, committed);
+    }
+    for session in names("claude-code").iter().chain(&names("codex")) {
         let read = |dir: &Path| {
             let file = session_file(dir, session);
             let turns: Vec<Value> = history::read_user_turns(dir, session)
@@ -349,7 +374,7 @@ fn the_browser_corpus_history_is_what_oneharness_records() {
             )
         };
         assert_eq!(
-            read(&committed),
+            read(committed),
             read(&fresh),
             "{} is not what oneharness records for {session}; re-run with \
              UPDATE_CONTRACT_FIXTURES=1",
