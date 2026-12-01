@@ -67,6 +67,7 @@
       "{workspaceRoot}/tests/fixtures/human-items/**",
       "{workspaceRoot}/tests/fixtures/human-item*.json",
       "{workspaceRoot}/tests/e2e/live.rs",
+      "{workspaceRoot}/tests/e2e/request_trace.rs",
       "{workspaceRoot}/tests/e2e/server.rs",
       "{workspaceRoot}/tests/e2e/surface_records.rs",
       "{workspaceRoot}/tests/e2e/transcripts.rs",
