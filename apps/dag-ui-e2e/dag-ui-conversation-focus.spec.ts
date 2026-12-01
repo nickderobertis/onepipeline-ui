@@ -535,6 +535,10 @@ const PANELS_ACTIVITY: readonly Opening[] = [
         (event) => ({ turn: event.tool?.turn ?? "", part: "answer" }),
       ),
   ],
+];
+
+/** The reasoning items of panels' worker turns. */
+const PANELS_REASONING: readonly Opening[] = [
   [
     "a reasoning item past index 80 in a turn of fifty calls opens at it, open",
     (page) =>
@@ -607,6 +611,10 @@ const PANELS_TURNS: readonly Opening[] = [
         ),
     ],
   ),
+];
+
+/** Panels' long prompt, and the supervisor's message a prompt became. */
+const PANELS_PROMPTS: readonly Opening[] = [
   [
     "a prompt of several screens fills the view from the card's edge",
     (page) =>
@@ -863,10 +871,20 @@ for (const size of [
   test.describe(`at ${size.width}x${size.height}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test("each of panels' activity rows opens at its own item", async ({
+    // Panels' openings are six journeys rather than three: each opening draws a
+    // drawer over a node page of thousands of rows and samples it for two
+    // seconds, and five of them with their page load ran past a journey's limit
+    // on a loaded runner. Each journey loads the page once for the few it opens.
+    test("each of panels' tool call and message rows opens at its own item", async ({
       page,
     }) => {
       await openEach(page, "panels", PANELS_ACTIVITY);
+    });
+
+    test("each of panels' reasoning rows opens at its own item", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_REASONING);
     });
 
     test("each of panels' turn records opens at its turn's part", async ({
@@ -875,10 +893,21 @@ for (const size of [
       await openEach(page, "panels", PANELS_TURNS);
     });
 
-    test("panels' worker span and supervisor records open in place, and its drawers close from inside", async ({
+    test("panels' long prompt and supervisor's message open at their turn's prompt", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_PROMPTS);
+    });
+
+    test("panels' worker span and supervisor records open in place", async ({
       page,
     }) => {
       await openEach(page, "panels", PANELS_SUPERVISED);
+    });
+
+    test("panels' drawers close from inside", async ({ page }) => {
+      await nodeTimeline(page, "panels");
+      await openNode(page, "panels");
       await test.step("a worker's conversation closes from a Close inside the panel that lies over nothing of it", () =>
         closesFromInside(page, "panels", () => facts.sessions.panels));
       await test.step("a record that is no conversation closes from a Close inside the panel that lies over nothing of it", () =>
