@@ -4797,3 +4797,149 @@ fn a_kept_run_share_pages_a_harness_session_that_appears_after_it_was_read() {
     assert_eq!(after["rows"], json!([]));
     assert_eq!(after["total"], 0);
 }
+
+/// The oneharness history directory a [`Live`] server reads, from the runs root
+/// its build is handed: the workspace's own ([`serving::HISTORY_DIR`]).
+fn history_beside(root: &Path) -> PathBuf {
+    root.parent()
+        .expect("the runs root is in a workspace")
+        .join(serving::HISTORY_DIR)
+}
+
+/// The labels a launcher gives a run after launching it, through the overlay
+/// `onepipeline label` writes.
+fn label(root: &Path, run: &str, labels: &Value) {
+    fs::write(
+        root.join(run).join("labels.json"),
+        json!({
+            "schema_version": 1,
+            "labels": labels,
+            "unlabel": [],
+            "set_at": "2026-10-22T00:00:00Z",
+            "set_by": { "launcher": "journey", "session": "journey" },
+        })
+        .to_string(),
+    )
+    .expect("write the overlay");
+}
+
+/// Runs whose launch records name a session with recorded history, none, and
+/// one with no history; `CHILD_RUN` was launched for `fixture_run::RUN_ID`.
+const LAUNCHER_SESSION: &str = "11111111-2222-4333-8444-555555555555";
+const UNRECORDED_SESSION: &str = "66666666-2222-4333-8444-555555555555";
+const UNRECORDED_RUN: &str = "run-20260807-0a0b0c";
+const CHILD_RUN: &str = "run-20260807-0d0e0f";
+
+fn launched_from_sessions(root: &Path) {
+    let recorded = fixture_run::RUN_ID;
+    fixture_run::write(root, recorded);
+    fixture_run::launched_by(root, recorded, "claude-code", LAUNCHER_SESSION);
+    crate::launching_sessions::record_claude_session(&history_beside(root), LAUNCHER_SESSION);
+    fixture_run::write(root, fixture_run::OTHER_RUN_ID);
+    fixture_run::launched_by(root, fixture_run::OTHER_RUN_ID, "claude-code", "");
+    fixture_run::write(root, UNRECORDED_RUN);
+    fixture_run::launched_by(root, UNRECORDED_RUN, "codex", UNRECORDED_SESSION);
+    fixture_run::write(root, CHILD_RUN);
+    fixture_run::launched_by(root, CHILD_RUN, "claude-code", LAUNCHER_SESSION);
+    label(
+        root,
+        CHILD_RUN,
+        &json!({ "kind": "spikes", "parent": recorded }),
+    );
+}
+
+fn sidebar_row<'a>(rows: &'a Value, run: &str) -> &'a Value {
+    rows.as_array()
+        .expect("sidebar rows")
+        .iter()
+        .find(|row| row["id"] == run)
+        .unwrap_or_else(|| panic!("no row for {run}: {rows}"))
+}
+
+/// The `session_key` the run list's `launch` serves for `run`.
+fn listed_session_key(live: &Live, run: &str) -> Value {
+    let listed = fresh(live.address(), &format!("/api/v2/runs?select={run}"));
+    let key = listed["runs"][0]["launch"]["session_key"].clone();
+    assert!(
+        key.is_string(),
+        "{run} is listed with a session key: {listed}"
+    );
+    key
+}
+
+#[test]
+fn a_sidebar_row_names_its_recorded_launching_session_and_its_parent() {
+    let live = Live::start(launched_from_sessions);
+    let tab = Tab::open(&live, &json!({ "type": "sidebar" }));
+    let rows = &tab.state["sidebar"];
+
+    let recorded = sidebar_row(rows, fixture_run::RUN_ID);
+    assert_eq!(
+        recorded["session"],
+        json!({
+            "key": listed_session_key(&live, fixture_run::RUN_ID),
+            "launcher": "claude-code",
+        }),
+        "{recorded}"
+    );
+    assert_eq!(recorded["parent"], Value::Null, "{recorded}");
+    // No launcher session, and a launcher session with no history file in the
+    // server's history directory, are both drawn as runs with no session.
+    for run in [fixture_run::OTHER_RUN_ID, UNRECORDED_RUN] {
+        let row = sidebar_row(rows, run);
+        assert_eq!(row["session"], Value::Null, "{row}");
+        assert_eq!(row["parent"], Value::Null, "{row}");
+    }
+    let child = sidebar_row(rows, CHILD_RUN);
+    assert_eq!(child["parent"], fixture_run::RUN_ID, "{child}");
+    assert_eq!(
+        child["session"]["key"], recorded["session"]["key"],
+        "{child}"
+    );
+    // The two fields follow every field schema 30 served, in the contract's order.
+    let names: Vec<&str> = recorded
+        .as_object()
+        .expect("a row")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(names[names.len() - 2..], ["session", "parent"], "{names:?}");
+}
+
+#[test]
+fn a_pushed_sidebar_row_carries_its_launching_session_and_its_parent() {
+    let live = Live::start(launched_from_sessions);
+    let mut tab = Tab::open(&live, &json!({ "type": "sidebar" }));
+    let root = live.serving.runs_root();
+    label(&root, fixture_run::RUN_ID, &json!({ "kind": "planning" }));
+    label(
+        &root,
+        UNRECORDED_RUN,
+        &json!({ "parent": fixture_run::RUN_ID }),
+    );
+
+    let pushed = |tab: &Tab, run: &str| {
+        tab.frames
+            .iter()
+            .rev()
+            .find(|frame| frame["type"] == "run.changed" && frame["row"]["id"] == run)
+            .map(|frame| frame["row"].clone())
+    };
+    tab.until_listed("both rows pushed", |tab| {
+        pushed(tab, fixture_run::RUN_ID).is_some_and(|row| row["kind"] == "planning")
+            && pushed(tab, UNRECORDED_RUN).is_some_and(|row| !row["parent"].is_null())
+    });
+    let recorded = pushed(&tab, fixture_run::RUN_ID).expect("pushed");
+    assert_eq!(
+        recorded["session"],
+        json!({
+            "key": listed_session_key(&live, fixture_run::RUN_ID),
+            "launcher": "claude-code",
+        }),
+        "{recorded}"
+    );
+    assert_eq!(recorded["parent"], Value::Null, "{recorded}");
+    let unrecorded = pushed(&tab, UNRECORDED_RUN).expect("pushed");
+    assert_eq!(unrecorded["session"], Value::Null, "{unrecorded}");
+    assert_eq!(unrecorded["parent"], fixture_run::RUN_ID, "{unrecorded}");
+}

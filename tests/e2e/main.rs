@@ -54,6 +54,7 @@ mod ensure_node_without_execve;
 mod ensure_sibling;
 mod human_items;
 mod judged_tier;
+mod launching_session;
 mod linked_report;
 mod live;
 // llmlint: ignore-block[e2e_not_mocked] the real `docker run` is a manylinux
@@ -92,6 +93,8 @@ mod harness_history;
 mod http;
 #[path = "../support/journal_schema.rs"]
 mod journal_schema;
+#[path = "../support/launching_sessions.rs"]
+mod launching_sessions;
 #[path = "../support/live_journal.rs"]
 mod live_journal;
 #[path = "../support/release_declaration.rs"]

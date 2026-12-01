@@ -336,6 +336,8 @@ export function sidebarRowOf(run: {
   node_counts?: Record<string, number>;
   last_progress_at?: number | null;
   launch?: { started_at?: string } | null;
+  /** The launching session a run's history records, which no listing row carries. */
+  session?: SidebarRow["session"];
 }): SidebarRow {
   const counts = run.node_counts ?? {};
   const count = (word: string) => counts[word] ?? 0;
@@ -358,6 +360,8 @@ export function sidebarRowOf(run: {
     ...(run.launch?.started_at === undefined
       ? {}
       : { started_at: run.launch.started_at }),
+    session: run.session ?? null,
+    parent: run.labels?.parent ?? null,
   };
 }
 

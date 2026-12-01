@@ -1,0 +1,272 @@
+//! The session that launched a run, served as a conversation:
+//! `GET /api/v2/runs/{run}/conversations/launching-session`.
+//!
+//! The person's own harness session is recorded by oneharness's hooks as a
+//! regular history session, so these journeys record one the way a hook does —
+//! each native payload through the released `oneharness_core`'s
+//! `record_payload`, and an action item's answer through `record_user_turn` —
+//! into the history directory the compiled server resolves
+//! (`ONEHARNESS_HISTORY_DIR`), and read it back off a real port.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
+
+use oneharness_core::domain::history::HistoryShowEntry;
+use oneharness_core::io::history;
+use serde_json::Value;
+
+use crate::fixture_run;
+use crate::http;
+use crate::launching_sessions::{
+    record_claude_session, record_item_answer, session_file, CLAUDE_ANSWERS, CLAUDE_PROMPT,
+    CLAUDE_TOOL_COMMAND,
+};
+use crate::serving::{Serving, HISTORY_DIR_ENV};
+
+/// The launching session the run's launch record names.
+const SESSION: &str = "11111111-2222-4333-8444-555555555555";
+
+/// The action item whose answer was recorded into that session.
+const ITEM: &str = "a7c3e9";
+
+/// The person's free-text answer to that item: two lines, byte for byte.
+const ANSWER: &str = "Ship the smaller one first,\nthen the rest.";
+
+const ROUTE: &str = "/conversations/launching-session";
+
+/// Longer than the second oneharness stamps a record to.
+const STAMP_APART: Duration = Duration::from_millis(1_100);
+
+fn launching(serving: &Serving, run: &str) -> http::Response {
+    http::get(serving.address, &format!("/api/v2/runs/{run}{ROUTE}"))
+}
+
+/// A run launched by [`SESSION`], under a fresh runs root.
+fn launched(root: &Path, run: &str, session: &str) {
+    fixture_run::write(root, run);
+    fixture_run::launched_by(root, run, "claude-code", session);
+}
+
+/// The golden's member names at one level of the conversation document.
+fn names(value: &Value) -> BTreeSet<String> {
+    value
+        .as_object()
+        .map(|members| members.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// The document is the conversation route's: the members its golden pins, at
+/// every level, and no member of a turn the route never serves.
+fn assert_conversation_document(document: &Value) {
+    let golden: Value = serde_json::from_str(
+        &fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/run-conversation.json"),
+        )
+        .expect("the conversation golden"),
+    )
+    .expect("the golden is JSON");
+    assert_eq!(
+        names(&document["conversation"]),
+        names(&golden["conversation"])
+    );
+    let attribution = names(&golden["attribution"]);
+    for required in [
+        "runId",
+        "launchId",
+        "launcher",
+        "transportRole",
+        "finishedAt",
+    ] {
+        assert!(
+            attribution.contains(required),
+            "the golden carries {required}"
+        );
+        assert!(
+            document["attribution"].get(required).is_some(),
+            "attribution lacks {required}: {document}"
+        );
+    }
+    let served_turn = names(&golden["conversation"]["turns"][0]);
+    for turn in document["conversation"]["turns"].as_array().expect("turns") {
+        let keys = names(turn);
+        let extra: Vec<_> = keys
+            .difference(&served_turn)
+            .filter(|key| *key != "agentEvents")
+            .collect();
+        assert!(extra.is_empty(), "a turn carries {extra:?}: {turn}");
+        for required in [
+            "assistant",
+            "failureKind",
+            "harness",
+            "id",
+            "model",
+            "reasoning",
+            "status",
+            "timestamp",
+            "tools",
+            "unknown",
+            "usage",
+            "user",
+        ] {
+            assert!(keys.contains(required), "a turn lacks {required}: {turn}");
+        }
+        assert!(
+            onepipeline_ui::payload::millis_of(turn["timestamp"].as_str().expect("a stamp"))
+                .is_some(),
+            "{turn}"
+        );
+    }
+}
+
+#[test]
+fn the_launching_session_is_served_turn_by_turn_as_it_was_recorded() {
+    let run = fixture_run::RUN_ID;
+    let serving = Serving::start(|root| launched(root, run, SESSION));
+    let dir = serving.history_dir();
+    // The item is answered a second after the session's own turns, so its
+    // turn's stamp is one no other turn shares.
+    record_claude_session(&dir, SESSION);
+    std::thread::sleep(STAMP_APART);
+    record_item_answer(&dir, "claude-code", SESSION, ITEM, ANSWER);
+
+    let response = launching(&serving, run);
+    assert_eq!(response.status, 200, "{}", response.body);
+    let body = response.json();
+    assert_eq!(body["telemetry_schema_version"], 31, "{body}");
+    assert_conversation_document(&body);
+    let conversation = &body["conversation"];
+    assert_eq!(conversation["id"], "launching-session");
+    assert_eq!(conversation["project"], run);
+    assert_eq!(body["attribution"]["runId"], run);
+    assert_eq!(body["attribution"]["launcher"], "claude-code");
+
+    // One turn per turn of the session, in the order it had them, each the
+    // words that began it byte for byte: the two-line prompt, each answer to
+    // the question, and the item's answer as a turn of its own.
+    let turns = conversation["turns"].as_array().expect("turns");
+    let users: Vec<&str> = turns
+        .iter()
+        .map(|turn| turn["user"].as_str().expect("a prompt"))
+        .collect();
+    assert_eq!(
+        users,
+        [CLAUDE_PROMPT, CLAUDE_ANSWERS[0], CLAUDE_ANSWERS[1], ANSWER],
+        "{conversation}"
+    );
+
+    // Each turn is the session's own, stamped when its record was written.
+    let recorded: HashMap<String, String> =
+        history::read_session_display(&session_file(&dir, SESSION))
+            .expect("the session reads")
+            .into_iter()
+            .filter_map(|entry| match entry {
+                HistoryShowEntry::Record(record) => {
+                    Some((record.history_id.to_string(), record.timestamp))
+                }
+                HistoryShowEntry::Incomplete(_) => None,
+            })
+            .collect();
+    assert_eq!(
+        recorded.len(),
+        turns.len(),
+        "every turn closed: {recorded:?}"
+    );
+    for turn in turns {
+        let id = turn["id"].as_str().expect("an id");
+        assert_eq!(
+            turn["timestamp"].as_str(),
+            recorded.get(id).map(String::as_str),
+            "turn {id} is stamped when it was recorded: {turn}"
+        );
+    }
+    // The item's answer was recorded a second after the rest, so neither one
+    // stamp for every turn nor the instant of the read passes for these.
+    let stamps: Vec<&str> = turns
+        .iter()
+        .map(|turn| turn["timestamp"].as_str().expect("a stamp"))
+        .collect();
+    assert!(
+        stamps.windows(2).all(|pair| pair[0] <= pair[1]) && stamps[0] < stamps[3],
+        "{stamps:?}"
+    );
+
+    // The Bash call is in the activity of the turn that made it, as the route
+    // serves a turn's tool events.
+    let first_tools = turns[0]["tools"].as_array().expect("tools");
+    assert!(
+        first_tools
+            .iter()
+            .any(|tool| tool["name"] == "Bash" && tool["input"]["command"] == CLAUDE_TOOL_COMMAND),
+        "the first turn's activity holds its Bash call: {first_tools:?}"
+    );
+    assert!(
+        turns[3]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .all(|tool| tool["name"] != "Bash"),
+        "the item's answer made no call: {}",
+        turns[3]
+    );
+}
+
+#[test]
+fn a_run_with_no_recorded_launching_session_is_refused_as_not_recorded() {
+    let unattributed = fixture_run::RUN_ID;
+    let unrecorded = fixture_run::OTHER_RUN_ID;
+    let serving = Serving::start(|root| {
+        launched(root, unattributed, "");
+        launched(root, unrecorded, SESSION);
+    });
+    // Another session's history is there; this run's session has none.
+    record_claude_session(
+        &serving.history_dir(),
+        "99999999-2222-4333-8444-555555555555",
+    );
+
+    for run in [unattributed, unrecorded] {
+        let response = launching(&serving, run);
+        assert_eq!(response.status, 404, "{run}: {}", response.body);
+        assert_eq!(
+            response.json()["error"]["code"],
+            "launching_session_not_recorded",
+            "{run}: {}",
+            response.body
+        );
+    }
+}
+
+#[test]
+fn an_unknown_run_is_answered_as_every_run_route_answers_one() {
+    let serving = Serving::start(|root| launched(root, fixture_run::RUN_ID, SESSION));
+    let missing = "run-20990101-000000";
+    let launching = launching(&serving, missing);
+    let detail = http::get(serving.address, &format!("/api/v2/runs/{missing}"));
+    assert_eq!(launching.status, 404, "{}", launching.body);
+    assert_eq!(launching.status, detail.status);
+    assert_eq!(launching.json()["error"], detail.json()["error"]);
+}
+
+#[test]
+fn an_unreadable_history_directory_is_a_read_failure_naming_it() {
+    let (workspace, root) = fixture_run::workspace();
+    launched(&root, fixture_run::RUN_ID, SESSION);
+    // A history directory that is a file: there, and not a directory anything
+    // can list.
+    let unreadable = workspace.path().join("history-is-a-file");
+    fs::write(&unreadable, b"not a directory").expect("write the file");
+    let named = unreadable.to_str().expect("utf-8").to_owned();
+    let serving = Serving::start_in(workspace, &[(HISTORY_DIR_ENV, named.as_str())]);
+
+    let response = launching(&serving, fixture_run::RUN_ID);
+    assert_eq!(response.status, 500, "{}", response.body);
+    let error = &response.json()["error"];
+    assert_eq!(error["code"], "read_error", "{error}");
+    let message = error["message"].as_str().expect("a message");
+    assert!(
+        message.contains("history directory") && message.contains(&named),
+        "the failure names the history directory: {message}"
+    );
+}

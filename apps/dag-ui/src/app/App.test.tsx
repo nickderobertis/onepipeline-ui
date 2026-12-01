@@ -1305,6 +1305,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           state: "settled",
           nodes: { total: 8, done: 7, failed: 1, running: 0 },
           updated_at: "2026-07-26T12:30:00.000Z",
+          session: null,
+          parent: null,
         },
       }),
     );
@@ -1848,7 +1850,9 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           state: "settled",
           nodes: { total: 1, done: 1, failed: 0, running: 0 },
           updated_at: "2026-07-26T12:30:00.000Z",
-          session: "not a sidebar field",
+          session: null,
+          parent: null,
+          liveness: "not a sidebar field",
         },
       }),
     );
@@ -1867,6 +1871,8 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           state: "settled",
           nodes: { total: 8, done: 8, failed: 0, running: 0 },
           updated_at: "2026-07-26T12:31:00.000Z",
+          session: null,
+          parent: null,
         },
       }),
     );

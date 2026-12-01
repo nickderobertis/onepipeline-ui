@@ -66,6 +66,13 @@ impl Stop {
     }
 }
 
+/// The variable oneharness's history verbs, and so this server, resolve the
+/// history directory from.
+pub const HISTORY_DIR_ENV: &str = "ONEHARNESS_HISTORY_DIR";
+
+/// Where in its workspace a server here reads oneharness history from.
+pub const HISTORY_DIR: &str = "history";
+
 /// A serving process, stopped when it goes out of scope.
 pub struct Serving {
     child: Child,
@@ -401,6 +408,10 @@ impl Serving {
             // where nothing is configured; a journey that wants a user layer
             // names one.
             .env("XDG_CONFIG_HOME", workspace.path().join("config"))
+            // Nor the operator's oneharness history, which the server reads the
+            // session that launched a run from: this workspace's own, empty
+            // until a journey records a session there ([`HISTORY_DIR`]).
+            .env(HISTORY_DIR_ENV, workspace.path().join(HISTORY_DIR))
             // Nor the operator's harnesses: a run's status carries the engine's
             // provider block, which probes every harness it finds on `PATH` —
             // the operator's own subscriptions, for up to a minute each, which
@@ -558,6 +569,13 @@ impl Serving {
     /// runs this server is reading.
     pub fn runs_root(&self) -> std::path::PathBuf {
         self.workspace.path().join(fixture_run::RUNS_DIR)
+    }
+
+    /// The oneharness history directory it reads, unless a journey named
+    /// another through [`HISTORY_DIR_ENV`]. Not created until something is
+    /// recorded there.
+    pub fn history_dir(&self) -> std::path::PathBuf {
+        self.workspace.path().join(HISTORY_DIR)
     }
 
     /// Take `run` out of the root in one rename, beside the root, and return

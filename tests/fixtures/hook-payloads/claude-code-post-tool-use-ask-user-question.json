@@ -1,0 +1,93 @@
+{
+  "session_id": "00000000-0000-4000-8000-00000000c1a0",
+  "transcript_path": "/home/operator/.claude/projects/-home-operator-project/00000000-0000-4000-8000-00000000c1a0.jsonl",
+  "cwd": "/home/operator/project",
+  "scratchpad_dir": "/tmp/claude/-home-operator-project/scratchpad",
+  "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Which size?",
+        "header": "Size",
+        "options": [
+          {
+            "label": "Small",
+            "description": "Small"
+          },
+          {
+            "label": "Large",
+            "description": "Large"
+          }
+        ],
+        "multiSelect": false
+      },
+      {
+        "question": "Which shape?",
+        "header": "Shape",
+        "options": [
+          {
+            "label": "Round",
+            "description": "Round"
+          },
+          {
+            "label": "Square",
+            "description": "Square"
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "Which size?": "Large",
+      "Which shape?": "Roughly oval, with one flat edge"
+    },
+    "annotations": {}
+  },
+  "tool_response": {
+    "questions": [
+      {
+        "question": "Which size?",
+        "header": "Size",
+        "options": [
+          {
+            "label": "Small",
+            "description": "Small"
+          },
+          {
+            "label": "Large",
+            "description": "Large"
+          }
+        ],
+        "multiSelect": false
+      },
+      {
+        "question": "Which shape?",
+        "header": "Shape",
+        "options": [
+          {
+            "label": "Round",
+            "description": "Round"
+          },
+          {
+            "label": "Square",
+            "description": "Square"
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "Which size?": "Large",
+      "Which shape?": "Roughly oval, with one flat edge"
+    },
+    "annotations": {}
+  },
+  "tool_use_id": "toolu_01Rxkj7t2HEwjQpCp2t8hAHm",
+  "duration_ms": 2
+}

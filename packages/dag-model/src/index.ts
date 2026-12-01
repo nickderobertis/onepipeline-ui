@@ -283,8 +283,10 @@ export const API_V2_FILTER_PROFILES = {
  * `message` and `reasoning` events at the index its tools are numbered on, and
  * `assistant` is the reply alone, `reasoning` `null`. The literal moves because a
  * client written against `29` shows the reply and loses what was said before it.
+ * `31` is the session that launched a run: a sidebar row carries `session` and
+ * `parent`, and the conversation route serves `launching-session`.
  */
-export const TELEMETRY_SCHEMA_VERSION = 30;
+export const TELEMETRY_SCHEMA_VERSION = 31;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -2561,6 +2563,19 @@ export const sidebarRowSchema = z.strictObject({
   }),
   updated_at: timestamp,
   started_at: timestamp.optional(),
+  /**
+   * The session that launched the run (schema 31), where its history is
+   * recorded: the run list's `launch.session_key` and launcher word. `null`
+   * for a run whose launcher recorded no session or no history.
+   */
+  session: z
+    .strictObject({
+      key: z.string().min(1),
+      launcher: z.enum(["claude-code", "codex", "unknown"]),
+    })
+    .nullable(),
+  /** The run id the run's `labels.parent` names (schema 31), else `null`. */
+  parent: z.string().min(1).nullable(),
 });
 /** The fields a sidebar row carries, in the order the contract lists them. */
 export const SIDEBAR_ROW_FIELDS = Object.keys(sidebarRowSchema.shape);

@@ -116,6 +116,7 @@ impl<'a> Run<'a> {
     }
 }
 
+pub(crate) mod launching;
 pub(crate) mod live;
 pub(crate) mod transcript;
 
@@ -1235,7 +1236,10 @@ pub fn run_row(
 /// `name` is the run's id, which is what the sidebar names a run by; the group's
 /// `name` is the plan name the run recorded, and its id where it recorded none.
 /// `started_at` is omitted for a launch that recorded no time, and `kind` is
-/// `null` for a run with no `kind` label.
+/// `null` for a run with no `kind` label. `session` is `{key, launcher}` for a
+/// run whose launching session's history the server's oneharness history
+/// directory holds, else `null`; `parent` is the run id the effective
+/// `labels.parent` names, else `null`.
 #[must_use]
 pub fn sidebar_row(run: &RunId, summary: &RunSummary, paths: &RunPaths) -> Value {
     let counts = summary_node_counts(summary, paths);
@@ -1287,6 +1291,17 @@ pub fn sidebar_row(run: &RunId, summary: &RunSummary, paths: &RunPaths) -> Value
     if let Some(started) = started {
         row.insert("started_at".into(), json!(started));
     }
+    // Schema 31: the session that launched the run, where its history is
+    // recorded, and the run it was launched for, as the launcher labelled it.
+    row.insert("session".into(), launching::row_session(summary));
+    row.insert(
+        "parent".into(),
+        summary
+            .labels
+            .get("parent")
+            .and_then(|parent| RunId::try_from(parent.as_str()).ok())
+            .map_or(Value::Null, |parent| json!(parent)),
+    );
     Value::Object(row)
 }
 
@@ -5555,35 +5570,32 @@ fn closing_record(
         })
 }
 
-/// The oneharness invocation one `oneharness_session` artifact names, read whole
-/// through the engine's resolver and served as the one conversation turn it was:
-/// the prompt it was given, every event it recorded, and what it closed with.
+/// One oneharness invocation served as the conversation turn it was, and what it
+/// was read from: its prompt, every event it recorded, and what it closed with.
+struct HarnessTurn {
+    /// The turn, in the shape a conversation's `turns` hold.
+    turn: Value,
+    /// The invocation as the engine's resolver read it.
+    read: transcript::Session,
+    /// The prompt it was given.
+    prompt: String,
+    /// What it closed with, where it has closed.
+    said: Option<String>,
+}
+
+/// The invocation `location` names, read whole through the engine's resolver
+/// and served as one conversation turn under `id`.
 ///
-/// `turns` is that turn, structured and whole. `content` is the invocation's own
-/// closing record — its harness, model, status, timings and usage — as JSON,
-/// whole and never tailed, with its prompt and reply the resolver's and its
-/// events left to `turns`. A pointer at a file or an entry the store no longer holds is
-/// served, not refused: its turn says `transcript unavailable: <path>: <why>` in
-/// the prompt's place, which is the resolver's own line, so a reader is told what
-/// is gone rather than shown nothing. `None` only for a pointer this API will not
-/// follow — one that climbs, carries a separator or resolves out of its store.
-fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value> {
-    let location = &located.0;
+/// `record` is the invocation's closing record, which carries its facts — the
+/// harness, model, status, timings and usage — and `None` for one still in
+/// flight, whose turn is stamped `at` and reads as `running` until it closes.
+fn harness_turn(
+    location: &oneagentgraph::event::Transcript,
+    record: Option<&HistoryRecord>,
+    id: &str,
+    at: &str,
+) -> HarnessTurn {
     let read = transcript::session(location);
-    let record = closing_record(
-        Some(&location.history_dir),
-        &location.history_project,
-        &location.history_session,
-        id,
-    );
-    let unavailable = match (&read.instruction, &read.closed) {
-        (transcript::Read::Unavailable(_), None | Some(transcript::Read::Unavailable(_)))
-            if read.events.is_empty() =>
-        {
-            Some(read.instruction.description())
-        }
-        _ => None,
-    };
     let words = Words::recorded(&read);
     let mut tools = Vec::new();
     for (index, event) in &read.events {
@@ -5615,7 +5627,6 @@ fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value>
     let said = read.closed.as_ref().map(transcript::Read::words);
     let fact = |name: &str| {
         record
-            .as_ref()
             .and_then(|record| serde_json::to_value(record).ok())
             .and_then(|record| record.get(name).cloned())
             .unwrap_or(Value::Null)
@@ -5626,20 +5637,20 @@ fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value>
         "durationMs": fact("duration_ms"),
         "failureKind": fact("failure_kind"),
         "finishedAt": fact("finished_at"),
-        "harness": record.as_ref().map_or("oneharness", |record| record.harness_id.as_str()),
-        "id": id.as_str(),
+        "harness": record.map_or("oneharness", |record| record.harness_id.as_str()),
+        "id": id,
         "model": fact("model"),
         "reasoning": Value::Null,
         "startedAt": fact("started_at"),
-        "status": match &record {
+        "status": match record {
             Some(_) => fact("status"),
             None if read.closed.is_none() => json!("running"),
             None => json!("unknown"),
         },
-        "timestamp": record.as_ref().map_or(at, |record| record.timestamp.as_str()),
+        "timestamp": record.map_or(at, |record| record.timestamp.as_str()),
         "tools": tools,
         "unknown": {},
-        "usage": record.as_ref().map_or_else(|| json!({}), |record| json!({
+        "usage": record.map_or_else(|| json!({}), |record| json!({
             "inputTokens": record.usage.input_tokens,
             "outputTokens": record.usage.output_tokens,
             "cacheReadTokens": record.usage.cache_read_tokens,
@@ -5651,6 +5662,48 @@ fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value>
     if let Some(events) = agent_events {
         turn["agentEvents"] = events;
     }
+    HarnessTurn {
+        turn,
+        read,
+        prompt,
+        said,
+    }
+}
+
+/// The oneharness invocation one `oneharness_session` artifact names, read whole
+/// through the engine's resolver and served as the one conversation turn it was:
+/// the prompt it was given, every event it recorded, and what it closed with.
+///
+/// `turns` is that turn, structured and whole. `content` is the invocation's own
+/// closing record — its harness, model, status, timings and usage — as JSON,
+/// whole and never tailed, with its prompt and reply the resolver's and its
+/// events left to `turns`. A pointer at a file or an entry the store no longer holds is
+/// served, not refused: its turn says `transcript unavailable: <path>: <why>` in
+/// the prompt's place, which is the resolver's own line, so a reader is told what
+/// is gone rather than shown nothing. `None` only for a pointer this API will not
+/// follow — one that climbs, carries a separator or resolves out of its store.
+fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value> {
+    let location = &located.0;
+    let record = closing_record(
+        Some(&location.history_dir),
+        &location.history_project,
+        &location.history_session,
+        id,
+    );
+    let HarnessTurn {
+        turn,
+        read,
+        prompt,
+        said,
+    } = harness_turn(location, record.as_ref(), id.as_str(), at);
+    let unavailable = match (&read.instruction, &read.closed) {
+        (transcript::Read::Unavailable(_), None | Some(transcript::Read::Unavailable(_)))
+            if read.events.is_empty() =>
+        {
+            Some(read.instruction.description())
+        }
+        _ => None,
+    };
     // The invocation's own record of itself, whole: its facts as oneharness
     // closed it, and its prompt and reply as the resolver reads them — its
     // events are the turn's, structured, rather than a second copy here.

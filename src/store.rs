@@ -57,7 +57,7 @@ use crate::contract::{
     ArtifactId, ConversationId, Envelope, EventFrame, EventsQuery, Health, HealthStatus, NodeId,
     ProjectId, Release, RunId, RunQuery, RunSelection, RunsPage, RunsQuery, ShutdownRequest,
     SseEvent, StopRequest, TimelineQuery, TimelineScope, TranscriptQuery, API_VERSION,
-    TELEMETRY_SCHEMA_VERSION,
+    LAUNCHING_SESSION_CONVERSATION, TELEMETRY_SCHEMA_VERSION,
 };
 use crate::error::ApiError;
 use crate::filter::{EventFilter, FilterSpec, LaunchProfiles};
@@ -615,6 +615,20 @@ impl RunStore {
         }
     }
 
+    /// The session that launched `run`, as the conversation route serves it.
+    ///
+    /// Read off the run's bounded summary, which records the launcher session,
+    /// and the oneharness history that session recorded — never the journal.
+    /// A run that is not under the root is refused as every run route refuses
+    /// one, before anything is read.
+    fn launching_session(&self, run: &RunId) -> Result<Value, ApiError> {
+        let paths = self.present(run)?;
+        let summary = RunSummary::of(&paths).map_err(|_| ApiError::RunNotFound(run.clone()))?;
+        payload::launching::conversation(run, &summary)
+            .map_err(|unreadable| ApiError::Read(unreadable.0))?
+            .ok_or_else(|| ApiError::LaunchingSessionNotRecorded(run.clone()))
+    }
+
     /// The paths of a run a verb is about, once the run is known to be there.
     ///
     /// Every verb route answers `404 run_not_found` for a run that is not under
@@ -802,6 +816,9 @@ impl RunApi for RunStore {
         run: &RunId,
         conversation: &ConversationId,
     ) -> Result<Envelope<Value>, ApiError> {
+        if conversation.as_str() == LAUNCHING_SESSION_CONVERSATION {
+            return self.launching_session(run).map(Self::envelope);
+        }
         let view = self.view(run)?;
         payload::conversation(&view, &self.declared(&view), conversation)
             .map(Self::envelope)

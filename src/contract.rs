@@ -213,7 +213,20 @@ pub const API_VERSION: u32 = 2;
 /// turn closed with alone and `reasoning` is `null`. A settled member's words are
 /// read from the oneharness history file the journal names for the turn. A client
 /// written against 29 shows a turn's reply and loses everything it said before.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 30;
+///
+/// **Schema 31 is the session that launched a run.** Every sidebar row carries
+/// `session`, `{key, launcher}` for a run whose launching session's history the
+/// server's oneharness history directory holds and `null` otherwise, and
+/// `parent`, the run id the run's effective `labels.parent` names or `null`.
+/// The conversation route serves the reserved id
+/// [`LAUNCHING_SESSION_CONVERSATION`]. Every field 30 served is served unchanged;
+/// a client written against 30 refuses a row carrying fields it does not know.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 31;
+
+/// The conversation id the conversation route reserves for the session that
+/// launched the run: the person's own harness session, read from the oneharness
+/// history the server's process resolves.
+pub const LAUNCHING_SESSION_CONVERSATION: &str = "launching-session";
 
 /// The timeline payload's own schema version, carried beside the API's.
 ///
