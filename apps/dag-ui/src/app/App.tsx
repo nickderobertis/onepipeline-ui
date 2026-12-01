@@ -148,17 +148,21 @@ export function App({
   const detail = telemetry.detail;
   const nodes = useMemo(() => (detail ? nodeViews(detail) : []), [detail]);
   const control = useRunControl(client, selectedRunId);
-  const liveness = control.status.value?.liveness;
+  // Read off the streamed detail alone: its `run.state` is the driver's liveness
+  // word wherever the run has not ended, and the stream patches it as the driver
+  // parks, resumes or dies, under the main area's Updates setting like the rest
+  // of the detail. The control's status is read only on open, Refresh or a stop,
+  // so letting it override that word froze the badge at whatever it said then —
+  // and before the first detail there is no badge for it to stand in for.
   const state = useMemo(
     () =>
       detail === undefined
         ? undefined
         : runState({
             state: detail.run.state,
-            ...(liveness === undefined ? {} : { liveness }),
             statuses: detail.graph?.node_status ?? {},
           }),
-    [detail, liveness],
+    [detail],
   );
   // Held here rather than under the run's view: a shutdown is minutes long, and
   // what it is doing stays on screen whichever run or list the reader moves to.

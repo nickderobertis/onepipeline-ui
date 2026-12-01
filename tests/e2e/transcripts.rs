@@ -948,3 +948,105 @@ fn a_stored_conversation_is_served_whole_where_a_log_is_served_as_its_end() {
     let tail = log["content"].as_str().expect("the log's end");
     assert!(tail.ends_with("the last thing said\n") && !tail.contains("the first thing said"));
 }
+
+/// A live turn's tool calls each carry the result that answered it, by the join
+/// `tests/fixtures/turn-activity-tools.json` states — the call's identity where
+/// both carry one, else the last call unanswered before the result — which the
+/// DAG view's event list folds by too (`dispatch-list.test.ts` reads the same
+/// file).
+#[test]
+fn a_live_turns_calls_are_joined_to_their_results_as_the_shared_fixture_says() {
+    let fixture: Value = serde_json::from_str(
+        &fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/turn-activity-tools.json"),
+        )
+        .expect("the shared fixture"),
+    )
+    .expect("the shared fixture is JSON");
+    let records = fixture["records"].as_array().expect("records").clone();
+    let serving = Serving::start(|root| {
+        let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
+        let labels = json!({
+            "run_id": fixture_run::RUN_ID,
+            "node": fixture_run::SHIP_NODE_ID,
+            "member": "worker",
+            "persona": "worker",
+            "session": REFERENCED,
+        });
+        fixture_run::append_relayed(
+            &dir,
+            "agentgraph",
+            "turn-started",
+            labels.clone(),
+            json!({"turn": 1, "role": "assistant", "text": "Look around."}),
+        );
+        for record in &records {
+            fixture_run::append_relayed(
+                &dir,
+                "agentgraph",
+                "turn-activity",
+                labels.clone(),
+                record.clone(),
+            );
+        }
+    });
+    let turn = get(
+        &serving,
+        &format!(
+            "/api/v2/runs/{}/conversations/{REFERENCED}",
+            fixture_run::RUN_ID
+        ),
+    )["conversation"]["turns"][0]
+        .clone();
+    let tools = turn["tools"].as_array().expect("tools").clone();
+    let output_of = |index: u64| {
+        records
+            .iter()
+            .find(|record| record["index"] == index)
+            .and_then(|record| record["output"].as_str())
+            .map(str::to_owned)
+    };
+    for pair in fixture["pairs"].as_array().expect("pairs") {
+        let call = pair["call"].as_u64().expect("call");
+        let served = tools
+            .iter()
+            .find(|tool| tool["index"] == call)
+            .unwrap_or_else(|| panic!("call {call} is served: {tools:?}"));
+        assert_eq!(
+            served["output"].as_str().map(str::to_owned),
+            output_of(pair["result"].as_u64().expect("result")),
+            "call {call}: {served}"
+        );
+    }
+    for call in fixture["unanswered"].as_array().expect("unanswered") {
+        let served = tools
+            .iter()
+            .find(|tool| &tool["index"] == call)
+            .expect("served");
+        assert_eq!(served["output"], json!(null), "{served}");
+    }
+    // Each result folded onto its call, and only one answering no call served
+    // as an entry of its own, holding what it returned.
+    let unmatched: Vec<&Value> = tools
+        .iter()
+        .filter(|tool| tool["kind"] == "tool_result")
+        .map(|tool| &tool["index"])
+        .collect();
+    let expected: Vec<&Value> = fixture["unmatched"]
+        .as_array()
+        .expect("unmatched")
+        .iter()
+        .collect();
+    assert_eq!(unmatched, expected, "{tools:?}");
+    for index in expected {
+        let served = tools
+            .iter()
+            .find(|tool| &tool["index"] == index)
+            .expect("served");
+        assert_eq!(
+            served["output"].as_str().map(str::to_owned),
+            output_of(index.as_u64().expect("an index")),
+            "{served}"
+        );
+    }
+}

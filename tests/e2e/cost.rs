@@ -1201,3 +1201,190 @@ fn stopping_the_server_leaves_no_process_it_started_alive() {
         );
     }
 }
+
+/// Serving one member's judge conversation reads that member's judge history
+/// and no other member's: a run of twenty settled, judged members, each judge
+/// call's record a file of its own, and the route builds the conversation it
+/// was asked for rather than every conversation the run holds to pick one.
+#[test]
+fn a_judge_conversation_opens_only_its_own_members_history() {
+    use crate::judge_conversation::{self, Call, Member, Naming};
+
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let members: Vec<Member> = (0..20)
+        .map(|n| Member {
+            stream: format!("node-scope-17960000000{n:02}-60{n:02}"),
+            worker_turns: 2,
+            calls: vec![
+                Call::supervisor(1, r#"{"completion":false,"message":"Go on."}"#),
+                Call::supervisor(2, r#"{"completion":true,"reason":"Done."}"#),
+                Call::codex_verdict(r#"{"value":true,"reason":"Met."}"#),
+            ],
+        })
+        .collect();
+    let mut written = Vec::new();
+    let serving = Traced::start(|root| {
+        let dir = judge_conversation::run_dir(root);
+        for member in &members {
+            written.push(judge_conversation::settle(
+                &dir,
+                &store,
+                member,
+                Naming::Report,
+            ));
+        }
+    });
+    let asked = 7;
+    let marker = serving.mark("marker-judge-conversation");
+    let served =
+        judge_conversation::conversation(serving.address, &members[asked].judge_conversation());
+    assert_eq!(
+        served["turns"].as_array().map(Vec::len),
+        Some(4),
+        "{served}"
+    );
+    let cost = serving.finish().since(&marker);
+    for (n, calls) in written.iter().enumerate() {
+        for (_, recorded) in calls {
+            let path = &recorded.as_ref().expect("written").path;
+            let opens = cost.under(path).opens;
+            if n == asked {
+                assert!(
+                    opens > 0,
+                    "the asked member's judge history was never read: {path:?}"
+                );
+            } else {
+                assert_eq!(opens, 0, "member {n}'s judge history was opened: {path:?}");
+            }
+        }
+    }
+}
+
+/// Opening a run for a view that shows none of its nodes reads none of the
+/// run's oneharness pointer file, however many judge calls it names: the pointer
+/// is read once a node's screen asks for its session rows or its judge's
+/// activity, and a store whose runs come and go reopens every one of them. A
+/// pointer that moves while the run is shown is read once, for the agent count
+/// the detail serves, and not again for the judges no node screen shows.
+#[test]
+fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
+    use crate::judge_conversation::{self, Call, Member};
+
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let member = Member {
+        stream: "node-scope-1796100000000-6100".to_owned(),
+        worker_turns: 1,
+        calls: vec![
+            Call::supervisor(1, r#"{"completion":true,"reason":"Done."}"#),
+            Call::codex_verdict(r#"{"value":true,"reason":"Met."}"#),
+        ],
+    };
+    let mut pointer = None;
+    let serving = Traced::start(|root| {
+        let dir = judge_conversation::run_dir(root);
+        let file = dir.join("oneharness-sessions.jsonl");
+        judge_conversation::write_call(&store, &member, &member.calls[0], Some(&file));
+        pointer = Some(file);
+    });
+    let pointer = pointer.expect("the pointer file was written");
+    let journal = serving.run_dir(fixture_run::RUN_ID).join("events.jsonl");
+    let opening = serving.mark("marker-detail-opens");
+    let answer = http::post(
+        serving.address,
+        "/api/v2/subscriptions",
+        &json!({ "view": { "type": "detail", "run_id": fixture_run::RUN_ID } }).to_string(),
+    );
+    assert_eq!(answer.status, 201, "{}", answer.body);
+    // The judge begins another call while the run is shown: the pointer moves.
+    let moved = serving.mark("marker-pointer-moves");
+    judge_conversation::write_call(&store, &member, &member.calls[1], Some(&pointer));
+    wait_for_ticks(&serving, &moved, 5);
+    let cost = serving.finish();
+
+    let opened = cost.between(&opening, &moved);
+    assert!(
+        opened.under(&journal).opens > 0,
+        "the detail never opened the run"
+    );
+    assert_eq!(
+        opened.under(&pointer).opens,
+        0,
+        "opening a run no node screen shows read its pointer file"
+    );
+    let ticked = cost.since(&moved).under(&pointer);
+    assert!(
+        ticked.lookups > 0,
+        "the poller never looked at the pointer file"
+    );
+    assert!(
+        ticked.opens <= 1,
+        "a moved pointer was opened {} times for a run no node screen shows",
+        ticked.opens
+    );
+}
+
+/// A run's whole detail, which serves every member's judge conversation, reads
+/// the run's pointer file for them once however many members' judges are still
+/// at work:
+/// it is where each running judge call is named, and reading it per member made
+/// the detail of a run of thousands of sessions quadratic, past any client's
+/// deadline.
+#[test]
+fn a_run_detail_reads_its_pointer_file_once_for_every_running_judge() {
+    use crate::judge_conversation::{self, Call, Member};
+
+    let host = tempfile::tempdir().expect("the host's directories");
+    let store = host.path().join("history");
+    let members: Vec<Member> = (0..20)
+        .map(|n| Member {
+            stream: format!("node-scope-17962000000{n:02}-62{n:02}"),
+            worker_turns: 1,
+            calls: vec![Call::supervisor(
+                1,
+                r#"{"completion":true,"reason":"Done."}"#,
+            )],
+        })
+        .collect();
+    let mut pointer = None;
+    let serving = Traced::start(|root| {
+        let dir = judge_conversation::run_dir(root);
+        let file = dir.join("oneharness-sessions.jsonl");
+        for member in &members {
+            judge_conversation::relay_worker(&dir, member);
+            judge_conversation::write_call(&store, member, &member.calls[0], Some(&file));
+        }
+        pointer = Some(file);
+    });
+    let pointer = pointer.expect("the pointer file was written");
+    let marker = serving.mark("marker-detail-with-judges");
+    let answer = http::get(
+        serving.address,
+        &format!("/api/v2/runs/{}", fixture_run::RUN_ID),
+    );
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let detail = answer.json();
+    let judges: Vec<&serde_json::Value> = detail["conversations"]
+        .as_array()
+        .expect("the detail serves its conversations")
+        .iter()
+        .filter(|document| {
+            document["conversation"]["id"]
+                .as_str()
+                .is_some_and(|id| id.ends_with(".judge"))
+        })
+        .collect();
+    assert_eq!(
+        judges.len(),
+        members.len(),
+        "every running judge is served beside its worker"
+    );
+    // Once for the agent count the detail serves, once for every judge in it.
+    let cost = serving.finish().since(&marker);
+    assert_eq!(
+        cost.under(&pointer).opens,
+        2,
+        "the pointer file was opened per running judge rather than once for all"
+    );
+}

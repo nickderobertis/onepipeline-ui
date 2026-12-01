@@ -22,10 +22,12 @@
  *                      | --review-loop-corpus | --command-steps-corpus
  *                      | --refusals-corpus | --event-list-corpus
  *                      | --conversation-focus-corpus
+ *                      | --judge-turns-corpus
  *                      | --transcripts-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
- *                      | --readability-corpus | --human-items-world NAME]
+ *                      | --readability-corpus | --human-items-world NAME
+ *                      | --run-state-corpus --live-driver-pid PID]
  *                                                  build the fixture and serve it,
  *                                                  the browser view beside it with --ui;
  *                                                  the shutdown journeys' own runs
@@ -54,11 +56,16 @@
  *                                                  --human-items-world, a host
  *                                                  whose items and runs the
  *                                                  engine itself raised
- *                                                  (`human-items-world.mjs`)
+ *                                                  (`human-items-world.mjs`);
+ *                                                  the run-state badge's with
+ *                                                  --run-state-corpus, a run on
+ *                                                  this host driven by PID
  *   serve-fixture.mjs --workspace DIR --settle-dashboard | --remove-run ID
  *                     | --remove-page-runs | --grow-worker-session N
  *                     | --record-activity NAME --activity-detail TEXT
  *                     | --record-words KIND --words-text TEXT
+ *                     | --judge-turns-step dispatch|judge:N|rule
+ *                     | --record-driver-write
  *                     | --churn-live N --churn-interval MS
  *   serve-fixture.mjs --stall --port N [--refuse-port N]
  */
@@ -98,6 +105,7 @@ import {
   buildConversationFocusRuns,
   buildEventListRuns,
   buildHeldTurnRuns,
+  buildJudgeTurnsRuns,
   buildLargeRunViews,
   buildParentLoopRuns,
   buildPreservedRuns,
@@ -105,6 +113,7 @@ import {
   buildReadabilityRuns,
   buildRefusalsRuns,
   buildReviewLoopRuns,
+  buildRunStateRuns,
   buildRuns,
   buildShutdownRuns,
   buildTranscriptRuns,
@@ -117,6 +126,8 @@ import {
   growTranscript,
   heldTurnEnvironment,
   heldTurnFacts,
+  judgeTurnsFacts,
+  judgeTurnsStep,
   largeRunViewsFacts,
   launchingHistoryDir,
   overridesDir,
@@ -125,11 +136,13 @@ import {
   projectCentricFacts,
   readabilityFacts,
   recordActivity,
+  recordDriverWrite,
   recordWords,
   refusalsFacts,
   removePageRuns,
   removeRun,
   reviewLoopFacts,
+  runStateFacts,
   SUPERVISOR_SESSION,
   settleDashboard,
   shutdownFacts,
@@ -148,6 +161,19 @@ import { thisHost } from "./this-host.mjs";
 const WORKSPACE_PREFIX = "dag-ui-e2e-";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/**
+ * Where a server over `workspace` traces its requests: one file per fixture
+ * workspace under the e2e project's `test-results/request-traces/`.
+ */
+function requestTraceFor(workspace) {
+  const directory = join(
+    REPO_ROOT,
+    "apps/dag-ui-e2e/test-results/request-traces",
+  );
+  mkdirSync(directory, { recursive: true });
+  return join(directory, `${basename(workspace)}.jsonl`);
+}
 
 /**
  * Report a failure and stop, under the same exit-code contract the crate serves:
@@ -463,6 +489,11 @@ async function serve(workspace, port, ui, corpus) {
         // operator's own oneharness history, behind a lock every turn on the
         // host shares.
         ONEPIPELINE_PROJECT_DIR: overridesDir(workspace),
+        // Every request this server answers, with how long its read waited for
+        // a worker and how long it took: kept under `test-results/`, which a
+        // failed test-linux uploads, so a read a journey waited on can be told
+        // apart as queued in the server or slow in itself.
+        ONEPIPELINE_UI_REQUEST_TRACE: requestTraceFor(workspace),
         XDG_STATE_HOME: join(workspace, "state"),
         // Confine any library cache writes to this fixture's workspace.
         XDG_CACHE_HOME: join(workspace, "cache"),
@@ -529,11 +560,14 @@ function parseArgs(argv) {
     "--command-steps-corpus",
     "--refusals-corpus",
     "--conversation-focus-corpus",
+    "--judge-turns-corpus",
     "--event-list-corpus",
     "--held-turn-corpus",
     "--large-run-views-corpus",
     "--node-timeline-corpus",
     "--readability-corpus",
+    "--run-state-corpus",
+    "--record-driver-write",
   ]);
   const valued = new Set([
     "--workspace",
@@ -549,7 +583,9 @@ function parseArgs(argv) {
     "--refuse-port",
     "--origin-port",
     "--live-dispatch-pid",
+    "--live-driver-pid",
     "--human-items-world",
+    "--judge-turns-step",
   ]);
   const out = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -592,6 +628,8 @@ const ACTIONS = [
   "churn-live",
   "record-activity",
   "record-words",
+  "record-driver-write",
+  "judge-turns-step",
 ];
 const asked = ACTIONS.filter((action) => args[action] !== undefined);
 if (args.ui && asked.length > 0) {
@@ -685,6 +723,16 @@ if (args["live-dispatch-pid"] !== undefined && !args["shutdown-corpus"]) {
   die(
     "--live-dispatch-pid names a dispatch of the shutdown corpus",
     "pass it beside --shutdown-corpus",
+  );
+}
+if (
+  (args["run-state-corpus"] === true) !==
+    (args["live-driver-pid"] !== undefined) ||
+  (args["run-state-corpus"] && asked.length > 0)
+) {
+  die(
+    "--run-state-corpus serves a run driven by --live-driver-pid, and each needs the other",
+    "pass --run-state-corpus with --live-driver-pid, --workspace, --port and --ui alone",
   );
 }
 if (asked.length > 1) {
@@ -833,6 +881,10 @@ if (args.stall) {
         "--activity-detail needs --record-activity",
         "pass --record-activity the name of the tool the summary came from",
       );
+    } else if (args["judge-turns-step"] !== undefined) {
+      // One step of the judge-turns corpus's live dispatch: its opening, its
+      // supervisor's history record growing, or its ruling.
+      judgeTurnsStep(runsRoot, args["judge-turns-step"]);
     } else if (args["record-words"] !== undefined) {
       // Both halves or neither, as a tool summary is: a word's kind and what was
       // said, and the half that arrived alone is a mistyped command.
@@ -843,6 +895,8 @@ if (args.stall) {
         );
       }
       recordWords(runsRoot, args["record-words"], args["words-text"]);
+    } else if (args["record-driver-write"]) {
+      recordDriverWrite(runsRoot);
     } else if (args["words-text"] !== undefined) {
       die(
         "--words-text needs --record-words",
@@ -921,6 +975,8 @@ if (args.stall) {
         };
       } else if (args["refusals-corpus"]) {
         corpus = { build: buildRefusalsRuns, facts: refusalsFacts };
+      } else if (args["judge-turns-corpus"]) {
+        corpus = { build: buildJudgeTurnsRuns, facts: judgeTurnsFacts };
       } else if (args["event-list-corpus"]) {
         corpus = { build: buildEventListRuns, facts: eventListFacts };
       } else if (args["large-run-views-corpus"]) {
@@ -954,6 +1010,18 @@ if (args.stall) {
         // launched and items raised by the provisioned CLI, served over the
         // journal they wrote. Built once; a later start serves the same world.
         corpus = humanItemsWorld(workspace, args["human-items-world"]);
+      } else if (args["run-state-corpus"]) {
+        const driver = Number(args["live-driver-pid"]);
+        if (!Number.isInteger(driver) || driver < 1) {
+          die(
+            `'${args["live-driver-pid"]}' is not a pid`,
+            "pass --live-driver-pid the pid of a process this caller started",
+          );
+        }
+        corpus = {
+          build: (runsRoot) => buildRunStateRuns(runsRoot, driver),
+          facts: runStateFacts,
+        };
       } else if (args["shutdown-corpus"]) {
         const pid = args["live-dispatch-pid"];
         const livePid = pid === undefined ? undefined : Number(pid);

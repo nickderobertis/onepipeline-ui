@@ -1,6 +1,6 @@
 {
   "api_version": 2,
-  "telemetry_schema_version": 31,
+  "telemetry_schema_version": 32,
   "observed_at": "2026-08-07T12:00:00Z",
   "conversation": {
     "canContinue": false,
@@ -93,7 +93,14 @@
           "cacheWriteTokens": 356,
           "costUsd": 29.71
         },
-        "user": "## What\nLand the wire contract."
+        "user": "## What\nLand the wire contract.",
+        "judged_by": [
+          {
+            "conversation": "node-scope-1786925518098-3163646.worker.judge",
+            "turn": "node-scope-1786925518098-3163646.worker.judge.0",
+            "kind": "supervisor"
+          }
+        ]
       },
       {
         "assistant": "The gate ran green over the finished tree.",
@@ -171,6 +178,13 @@
             "decision": "done",
             "reason": "llmlint found nothing to raise over the diff"
           }
+        ],
+        "judged_by": [
+          {
+            "conversation": "node-scope-1786925518098-3163646.worker.judge",
+            "turn": "node-scope-1786925518098-3163646.worker.judge.1",
+            "kind": "supervisor"
+          }
         ]
       },
       {
@@ -236,7 +250,14 @@
           "cacheWriteTokens": 356,
           "costUsd": 3.07
         },
-        "user": "One more: say what the contract now serves."
+        "user": "One more: say what the contract now serves.",
+        "judged_by": [
+          {
+            "conversation": "node-scope-1786925518098-3163646.worker.judge",
+            "turn": "node-scope-1786925518098-3163646.worker.judge.2",
+            "kind": "conclusion"
+          }
+        ]
       }
     ]
   },

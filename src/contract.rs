@@ -214,14 +214,23 @@ pub const API_VERSION: u32 = 2;
 /// read from the oneharness history file the journal names for the turn. A client
 /// written against 29 shows a turn's reply and loses everything it said before.
 ///
-/// **Schema 31 is the session that launched a run.** Every sidebar row carries
+/// **Schema 31 is the judge's turns, transcribed and tied to the work they ruled
+/// on** (plan `a0`). A judge conversation's turns are read from the oneharness
+/// history record each call wrote and carry `judge`, `{kind, rules_on?}`; a
+/// worker turn carries `judged_by`, absent where no judge turn names it; a tool
+/// entry read from a history record carries its `status` and `toolCallId`; and
+/// a dispatch still running serves its supervisor turns as a judge conversation.
+/// `docs/contract.md` states the rule that ties the two. A client written
+/// against 30 shows an empty judge turn and cannot reach a ruling from its turn.
+///
+/// **Schema 32 is the session that launched a run.** Every sidebar row carries
 /// `session`, `{key, launcher}` for a run whose launching session's history the
 /// server's oneharness history directory holds and `null` otherwise, and
 /// `parent`, the run id the run's effective `labels.parent` names or `null`.
 /// The conversation route serves the reserved id
-/// [`LAUNCHING_SESSION_CONVERSATION`]. Every field 30 served is served unchanged;
-/// a client written against 30 refuses a row carrying fields it does not know.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 31;
+/// [`LAUNCHING_SESSION_CONVERSATION`]. Every field 31 served is served unchanged;
+/// a client written against 31 refuses a row carrying fields it does not know.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 32;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness
@@ -397,7 +406,7 @@ pub const LAUNCHING_SESSION_CONVERSATION: &str = "launching-session";
 /// whether the transcript holds that turn yet, with `gap: true` where the row at
 /// that position records a different turn. Additive: every field 17 served is
 /// served unchanged.
-pub const TIMELINE_SCHEMA_VERSION: u32 = 18;
+pub const TIMELINE_SCHEMA_VERSION: u32 = 19;
 
 /// The largest run-list page any request can ask for.
 ///

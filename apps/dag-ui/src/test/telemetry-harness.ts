@@ -186,6 +186,10 @@ export function nodeStreamBody(timeline: {
 export const isConversation = (url: URL): boolean =>
   url.pathname.includes("/conversations/");
 
+/** True for a dispatch's judge conversation, which a node's event list reads. */
+export const isJudgeConversation = (url: URL): boolean =>
+  isConversation(url) && url.pathname.endsWith(".judge");
+
 /**
  * The recorded run whose payloads stand in for the run a `/api/v2/runs/...` path
  * names. Two runs are recorded, and any other identifier — including one the app

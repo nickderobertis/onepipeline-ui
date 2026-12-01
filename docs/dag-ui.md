@@ -89,7 +89,7 @@ the API, or route those paths to it.
 
 **The sidebar is one list: the launching sessions, then the projects.** It starts
 with one row per **launching session** — the person's own harness session a run was
-launched from, which a sidebar row names in `session` (schema 31) only where the
+launched from, which a sidebar row names in `session` (schema 32) only where the
 server's oneharness history holds that session's file, so no session without recorded
 history is ever drawn. Sessions are ordered by their runs' latest activity, newest
 first; a session's row reads its launcher word alone, with the first four characters

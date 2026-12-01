@@ -32,9 +32,10 @@ import type {
   TimelineRelease,
   TimelineSurface,
 } from "@onepipeline-ui/dag-model";
+import { readRuling } from "@onepipeline-ui/dag-model/ruling";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { ExternalLink, ListTree, TriangleAlert } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { changeRequestId } from "../../lib/change-request";
 import { argvOf, commandLine } from "../../lib/command-line";
 import { HarnessConversation } from "../../lib/HarnessConversation";
@@ -43,6 +44,7 @@ import { StoredArtifact, servableArtifact } from "../../lib/StoredArtifact";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import { useRead } from "../../lib/useRead";
+import { conversationItemId, workerTurnNumber } from "./dispatch-list";
 import { ItemHeading } from "./item-reading";
 import { ReleaseRecord } from "./release";
 import { ConversationPlotHover } from "./TimelinePopover";
@@ -81,6 +83,7 @@ export function TimelineItemDetail({
   client,
   runId,
   node,
+  onOpenItem,
   row,
 }: {
   readonly client: TelemetryClient;
@@ -92,6 +95,12 @@ export function TimelineItemDetail({
    */
   readonly node?: NodeView;
   readonly row?: TimelineRow;
+  /**
+   * Opens another item in this drawer by its address: what a turn's links to the
+   * judge turns that ruled on it, and to the worker turn a judge turn ruled on,
+   * go through. Absent where nothing can be opened from here.
+   */
+  readonly onOpenItem?: (id: string) => void;
 }) {
   const reference = row === undefined ? undefined : referenceOf(row);
   const conversationId =
@@ -141,6 +150,7 @@ export function TimelineItemDetail({
             <Session
               conversationId={reference?.value ?? ""}
               {...(node === undefined ? {} : { node })}
+              {...(onOpenItem === undefined ? {} : { onOpenItem })}
               row={row}
               transcript={transcript}
             />
@@ -496,11 +506,13 @@ function RecorderCut({ turn }: { readonly turn: Turn }) {
 function Session({
   conversationId,
   node,
+  onOpenItem,
   row,
   transcript,
 }: {
   readonly conversationId: string;
   readonly node?: NodeView;
+  readonly onOpenItem?: (id: string) => void;
   /** The timeline item it was opened from; absent for a conversation opened whole. */
   readonly row?: TimelineRow;
   readonly transcript: Transcript;
@@ -624,6 +636,7 @@ function Session({
                   <SessionTurn
                     author={author}
                     {...(focus?.turnId === turn.id ? { focus } : {})}
+                    {...(onOpenItem === undefined ? {} : { onOpenItem })}
                     turn={turn}
                   />
                 </div>
@@ -655,7 +668,96 @@ function Session({
 interface SessionTurnProps {
   readonly author: string;
   readonly focus?: ConversationFocus;
+  readonly onOpenItem?: (id: string) => void;
   readonly turn: Turn;
+}
+
+/** What a judge turn is headed: who ruled, never a bare "judge". */
+const JUDGE_HEADINGS = {
+  supervisor: "Supervisor",
+  verdict: "Verdict judge",
+  conclusion: "Conclusion",
+} as const;
+
+/** What a link to a judge turn that ruled on a worker turn reads. */
+const RULING_LINKS = {
+  supervisor: "Supervisor's ruling",
+  verdict: "Verdict",
+  conclusion: "Conclusion",
+} as const;
+
+/**
+ * The turn as a reader reads it: a supervisor's or verdict judge's ruling as its
+ * sentence rather than the JSON its prompt asked for. The served text is the
+ * record's own; this is the one place the drawer words it (`readRuling`).
+ */
+function readable(turn: Turn): Turn {
+  const kind = turn.judge?.kind;
+  if (
+    (kind !== "supervisor" && kind !== "verdict") ||
+    turn.assistant === null ||
+    turn.assistant === ""
+  )
+    return turn;
+  const { sentence } = readRuling(turn.assistant);
+  return sentence === turn.assistant ? turn : { ...turn, assistant: sentence };
+}
+
+/** The address bar's own URL with `event` naming `id`, for a link's target. */
+function itemHref(id: string): string {
+  const next = new URLSearchParams(window.location.search);
+  next.set("event", id);
+  return `?${next}`;
+}
+
+/**
+ * A worker turn's links to the judge turns that ruled on it, and a judge turn's to
+ * the worker turn it ruled on, each opening that turn in this drawer, marked.
+ */
+function TurnLinks({
+  onOpenItem,
+  turn,
+}: {
+  readonly onOpenItem: (id: string) => void;
+  readonly turn: Turn;
+}) {
+  const links = [
+    ...(turn.judged_by ?? []).map((ruling) => ({
+      id: conversationItemId(ruling.turn, "answer"),
+      label: RULING_LINKS[ruling.kind],
+    })),
+    ...(turn.judge?.rules_on === undefined
+      ? []
+      : [
+          {
+            id: conversationItemId(turn.judge.rules_on.turn, "answer"),
+            label: `Rules on worker turn ${
+              workerTurnNumber(
+                turn.judge.rules_on.conversation,
+                turn.judge.rules_on.turn,
+              ) ?? turn.judge.rules_on.turn
+            }`,
+          },
+        ]),
+  ];
+  if (links.length === 0) return null;
+  return (
+    <nav aria-label={`Rulings on ${turn.id}`} className="turn-links">
+      {links.map((link) => (
+        <a
+          className="turn-link"
+          href={itemHref(link.id)}
+          key={link.id}
+          onClick={(event) => {
+            event.preventDefault();
+            onOpenItem(link.id);
+          }}
+        >
+          {link.label}
+        </a>
+      ))}
+    </nav>
+  );
 }
 
 /** Whether two focuses name the same item: `focusOf` builds a new one each render. */
@@ -680,15 +782,20 @@ function sameFocus(was?: ConversationFocus, now?: ConversationFocus): boolean {
  * busy node, so an unchanged turn is not drawn again.
  */
 const SessionTurn = memo(
-  function SessionTurn({ author, focus, turn }: SessionTurnProps) {
+  function SessionTurn({ author, focus, onOpenItem, turn }: SessionTurnProps) {
+    const kind = turn.judge?.kind;
+    const shown = useMemo(() => readable(turn), [turn]);
     return (
       <>
         <RecorderCut turn={turn} />
         <TurnCard
-          author={{ label: author }}
+          author={{ label: kind === undefined ? author : JUDGE_HEADINGS[kind] }}
           {...(focus === undefined ? {} : { focus })}
-          turn={turn}
+          turn={shown}
         />
+        {onOpenItem !== undefined && (
+          <TurnLinks onOpenItem={onOpenItem} turn={turn} />
+        )}
         <JudgeDecisions turn={turn} />
       </>
     );
@@ -696,6 +803,7 @@ const SessionTurn = memo(
   (was, now) =>
     was.turn === now.turn &&
     was.author === now.author &&
+    was.onOpenItem === now.onOpenItem &&
     sameFocus(was.focus, now.focus),
 );
 

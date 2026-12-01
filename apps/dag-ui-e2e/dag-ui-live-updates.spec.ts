@@ -22,6 +22,7 @@ import { expect, type Page, type Request, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { appendRecords } from "./load/journal";
+import { unfoldTurns } from "./observatory-locators";
 
 /** How long a journey waits for one frame before naming it missing. */
 const FRAME_PATIENCE = 15_000;
@@ -672,12 +673,17 @@ test("a dropped stream resumes from its last frame, and every change made meanwh
     recordActivity(server, run, node, `on ${view} ${since}`);
     await page.waitForTimeout(1_000);
     // Opening a node reads its whole timeline once, as it opens; nothing else is
-    // read, and nothing at all for the view left behind.
-    expect(
-      requestsSince(wire, since).filter((request) =>
-        request.startsWith("GET /api/v2/runs/"),
-      ),
-    ).toEqual(
+    // read but each shown dispatch's judge conversation, once, for its rulings —
+    // and nothing at all for the view left behind.
+    const reads = requestsSince(wire, since).filter((request) =>
+      request.startsWith("GET /api/v2/runs/"),
+    );
+    const judged = reads.filter((request) =>
+      /\/conversations\/[^/]+\.judge$/u.test(request),
+    );
+    expect(new Set(judged).size).toBe(judged.length);
+    if (view !== "node") expect(judged).toEqual([]);
+    expect(reads.filter((request) => !judged.includes(request))).toEqual(
       view === "node" ? [`GET /api/v2/runs/${run}/timeline/node-stream`] : [],
     );
     // Only the view on screen is patched: a hidden timeline is not.
@@ -797,7 +803,9 @@ test("a span opened while it runs shows its end when the run records it, over wh
   await shown(page, "node", node);
   // llmlint: ignore[e2e_uses_accessible_selectors] the app replaces the first screen with no visible jump by design, so nothing a person can perceive says which of the two is drawn; this marker is the one difference, and only waiting for the app to have taken over is read from it.
   await expect(page.locator("[data-first-screen]")).toHaveCount(0);
-  // The worker's session is the node's running span: open it, which reads its page.
+  // The worker's session is the node's running span, a row of its dispatch's
+  // folded Session turn: open it, which reads its page.
+  await unfoldTurns(page);
   const transcript = page.getByRole("region", { name: "Node transcript" });
   const session = transcript.getByRole("button", {
     name: new RegExp(`^Open worker \\(.*-${node}\\.worker\\)$`, "u"),

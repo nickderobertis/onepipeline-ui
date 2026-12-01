@@ -248,7 +248,7 @@ fn rows_of_every_route(serving: &Serving) -> Vec<(&'static str, Value)> {
         serving,
         &format!("/api/v2/runs/{run}/timeline?scope=node&node={node}"),
     );
-    assert_eq!(timeline["timeline_schema_version"], json!(18));
+    assert_eq!(timeline["timeline_schema_version"], json!(19));
     let mut rows: Vec<(&'static str, Value)> = timeline["spans"]
         .as_array()
         .expect("spans")

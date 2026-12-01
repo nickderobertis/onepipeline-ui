@@ -1040,10 +1040,20 @@ fn a_run_detail_serves_its_graph_plan_and_transcripts() {
 
     // One transcript per session the run relayed, and the pair each was run
     // under: the worker's own side, and the judge member that reviewed it. Beside
-    // the second sits the judge that supervised *it*, which no session relayed
-    // and only that member's settled report records.
+    // each sits the judge that supervised it, which no session relayed and only
+    // that member's settled report records — the worker's by its attributed calls.
     let conversations = body["conversations"].as_array().expect("conversations");
-    assert_eq!(conversations.len(), 3);
+    assert_eq!(conversations.len(), 4);
+    assert_eq!(
+        conversations[1]["conversation"]["id"],
+        json!(format!("{}.judge", fixture_run::CONVERSATION_ID))
+    );
+    let conversations: Vec<&Value> = conversations
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| *at != 1)
+        .map(|(_, document)| document)
+        .collect();
     assert_eq!(
         conversations[0]["conversation"]["id"],
         json!(fixture_run::CONVERSATION_ID)
@@ -1189,7 +1199,7 @@ fn the_node_timeline_describes_the_dispatch_that_did_the_work() {
     assert_eq!(response.status, 200);
     let body = response.json();
     assert_enveloped(&body);
-    assert_eq!(body["timeline_schema_version"], json!(18));
+    assert_eq!(body["timeline_schema_version"], json!(19));
     let spans = body["spans"].as_array().expect("spans");
     let dispatch = spans
         .iter()
@@ -2681,8 +2691,25 @@ fn a_run_scope_category_covers_the_sessions_in_it_rather_than_the_node() {
     let workers: Vec<&str> = spans
         .iter()
         .filter(|span| span["agent_role"] == json!("worker"))
+        .filter(|span| span["transport_role"] == json!("agent"))
         .filter_map(|span| span["node_id"].as_str())
         .collect();
+    // And the supervisor that ruled on a node's turns is a category of its own:
+    // one party of the same member, read as the judge — on both nodes whose
+    // sessions relayed a supervisor's turns.
+    let judged: Vec<&str> = spans
+        .iter()
+        .filter(|span| span["kind"] == json!("rollup") && span["transport_role"] == json!("judge"))
+        .filter_map(|span| span["node_id"].as_str())
+        .collect();
+    assert_eq!(
+        judged,
+        vec![
+            fixture_run::WORKING_NODE_ID,
+            fixture_run::SUPERVISED_NODE_ID
+        ],
+        "{spans:?}"
+    );
     assert_eq!(
         workers,
         vec![
@@ -4591,10 +4618,11 @@ fn the_conversation_label_a_producer_stamps_is_what_makes_a_turn_reachable() {
         listed,
         vec![
             fixture_run::CONVERSATION_ID,
+            &format!("{}.judge", fixture_run::CONVERSATION_ID),
             fixture_run::REVIEW_CONVERSATION_ID,
             fixture_run::REVIEW_JUDGE_CONVERSATION_ID
         ],
-        "one transcript per labelled session — plus the judge the first one's report \
+        "one transcript per labelled session — plus the judge each one's report \
          holds — and none for the unlabelled record: {detail}"
     );
     // And the count beside the node is the same reading: an unlabelled record
@@ -5528,7 +5556,7 @@ fn a_notes_turn_is_served_where_the_record_names_one_and_nowhere_else() {
         &format!("/api/v2/runs/{}/timeline?scope=run", fixture_run::RUN_ID),
     )
     .json();
-    assert_eq!(timeline["timeline_schema_version"], json!(18));
+    assert_eq!(timeline["timeline_schema_version"], json!(19));
     // Every appended record is stamped at one instant, after everything the
     // live run wrote, so they are its last four edits in the order appended.
     let appended: Vec<Value> = events_on(&timeline)
@@ -7182,7 +7210,7 @@ fn a_green_change_kept_a_draft_for_review_is_served_done_with_its_change_request
         ),
     )
     .json();
-    assert_eq!(timeline["timeline_schema_version"], json!(18));
+    assert_eq!(timeline["timeline_schema_version"], json!(19));
     let drafted = review_events(&timeline, "change-drafted");
     assert_eq!(drafted.len(), 1, "{timeline}");
     assert_eq!(
@@ -9197,9 +9225,17 @@ fn a_settled_dispatch_serves_the_judge_that_supervised_it_as_its_own_conversatio
         );
     }
 
-    // No text against a judge turn, because the report keys none to one.
+    // This run names no history record for either judge call, so each is served
+    // bounded, saying so, and never with words that were not the judge's.
+    // (`judge_conversation.rs` serves judge turns from their history records.)
     for turn in turns.iter().take(2) {
-        assert_eq!(turn["assistant"], json!(null), "{turn}");
+        assert!(
+            turn["assistant"]
+                .as_str()
+                .is_some_and(|note| note.starts_with("transcript unavailable:")),
+            "{turn}"
+        );
+        assert_eq!(turn["judge"]["kind"], json!("supervisor"), "{turn}");
         assert_eq!(turn["user"], json!(""), "{turn}");
         assert_eq!(turn["tools"], json!([]), "{turn}");
         for prose in [fixture_run::REVIEW_PROMPT, fixture_run::REVIEW_REPLY] {
@@ -9210,7 +9246,21 @@ fn a_settled_dispatch_serves_the_judge_that_supervised_it_as_its_own_conversatio
 
     // The conclusion, which the report keys to the dispatch rather than a turn.
     let closing = &turns[2];
-    assert_eq!(closing["assistant"], json!(fixture_run::JUDGE_ASSESSMENT));
+    assert_eq!(closing["judge"]["kind"], json!("conclusion"));
+    let text = closing["assistant"]
+        .as_str()
+        .expect("the conclusion's text");
+    assert!(text.starts_with(fixture_run::JUDGE_ASSESSMENT), "{text}");
+    for (criterion, reason) in fixture_run::JUDGE_CRITERIA {
+        assert!(
+            text.contains(&format!("- {criterion} — **met**: {reason}")),
+            "{text}"
+        );
+    }
+    assert!(
+        text.contains("**Completion reason:** the change is approved"),
+        "{text}"
+    );
     let verdicts = closing["unknown"]["verdicts"]
         .as_array()
         .expect("the judge's verdicts");
@@ -9517,8 +9567,10 @@ fn a_dispatchs_own_transcript_gains_no_judge_figure_beside_it() {
             "{turn}"
         );
     }
-    // That report records no judge turn, so there is no second conversation to
-    // open beside it — a verdict alone does not make one.
+    // That report names no judge session row and still attributes the judge's
+    // calls — as this host's onejudge writes for a judge that kept no native
+    // session — so the judge's conversation beside it is one turn per attributed
+    // call, read off that attribution, and its figures stay on the judge's turns.
     let asked = http::get(
         serving.address,
         &format!(
@@ -9527,7 +9579,23 @@ fn a_dispatchs_own_transcript_gains_no_judge_figure_beside_it() {
             fixture_run::CONVERSATION_ID
         ),
     );
-    assert_eq!(asked.status, 404, "{}", asked.body);
+    assert_eq!(asked.status, 200, "{}", asked.body);
+    let judged = asked.json()["conversation"]["turns"]
+        .as_array()
+        .expect("the judge's turns")
+        .clone();
+    let attributed: Vec<&Value> = judged
+        .iter()
+        .filter(|turn| turn["judge"]["kind"] != json!("conclusion"))
+        .collect();
+    assert!(!attributed.is_empty(), "{judged:?}");
+    for turn in &attributed {
+        assert_eq!(
+            turn["unknown"]["attribution"]["role"],
+            json!("judge"),
+            "{turn}"
+        );
+    }
 
     // The other dispatch, whose report *does* hold the judge's rows: its own turn
     // has no `role: agent` row, and must be served bounds-absent rather than
@@ -9792,8 +9860,9 @@ fn a_judge_lane_the_run_never_closed_is_served_open_and_its_conclusion_whole() {
         "cut short at {} bytes",
         assessment.len()
     );
+    // Whole, and then the verdicts the conclusion lists after it (schema 31).
     assert!(
-        assessment.ends_with("and that is the whole of it."),
+        assessment.contains("and that is the whole of it.\n\n**Verdicts**"),
         "{closing}"
     );
     assert_eq!(

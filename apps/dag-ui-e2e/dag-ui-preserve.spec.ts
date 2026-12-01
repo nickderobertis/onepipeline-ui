@@ -44,8 +44,11 @@ async function openTab(
 ): Promise<Locator> {
   await page.goto(`${origin}/?run=${run}&node=${node}`);
   const view = page.getByRole("region", { name: `Timeline for ${node}` });
-  // The node's state, as its header's badge says it.
-  await expect(view.getByText("done", { exact: true })).toBeVisible();
+  // The node's state, as its header's badge says it: the header's alone, since
+  // the event list's dispatch cards carry their own state word beside it.
+  await expect(
+    view.getByLabel("Node header").getByText("done", { exact: true }),
+  ).toBeVisible();
   await view.getByRole("tab", { name: tab }).click();
   return view.getByRole("tabpanel", { name: tab });
 }

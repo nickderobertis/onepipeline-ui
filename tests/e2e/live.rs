@@ -379,12 +379,14 @@ fn unstamped(mut payload: Value) -> Value {
 }
 
 /// What a subscription's payload and a route's complete document have in common:
-/// the subscription's `progress`, `telemetry.as_of` and each span's windowed
-/// list are its own, and a span's list is held to the complete one by page.
+/// the subscription's `progress`, a node view's `judge_activity` (timeline schema
+/// 19), `telemetry.as_of` and each span's windowed list are its own, and a span's
+/// list is held to the complete one by page.
 fn comparable(payload: &Value) -> Value {
     let mut payload = payload.clone();
     if let Some(object) = payload.as_object_mut() {
         object.remove("progress");
+        object.remove("judge_activity");
         if let Some(telemetry) = object.get_mut("telemetry").and_then(Value::as_object_mut) {
             telemetry.remove("as_of");
         }
@@ -534,7 +536,7 @@ fn every_appended_record_patches_each_view_into_what_a_fresh_read_serves() {
             other => panic!("an unexpected refresh {other:?}"),
         }
         for (name, view, tab) in &mut tabs {
-            for frame in tab.drain() {
+            let resent = |frame: &Value| {
                 for kind in ["snapshot", "reset"] {
                     assert_ne!(
                         frame["type"], kind,
@@ -545,31 +547,56 @@ fn every_appended_record_patches_each_view_into_what_a_fresh_read_serves() {
                     let root = ops.iter().any(|op| op["p"] == json!([]));
                     assert!(!root, "{name} was patched at its root: {frame}");
                 }
+            };
+            for frame in tab.drain() {
+                resent(&frame);
             }
-            let detail = unstamped(tab.state["visible"]["detail"].clone());
             let filter = view["filter"]
                 .as_str()
                 .map(|filter| format!("&filter={filter}"))
                 .unwrap_or_default();
-            same(
-                &detail,
-                &fresh(
-                    address,
-                    &format!("/api/v2/runs/{run}?include_conversations=false{filter}"),
-                ),
-                &format!("{name}'s detail after record {index}"),
+            // Nothing is appended while the tabs are read, so each fresh read
+            // is the one the patches are owed.
+            let detail = fresh(
+                address,
+                &format!("/api/v2/runs/{run}?include_conversations=false{filter}"),
             );
-            if view["type"] == "timeline" {
+            let timeline = (view["type"] == "timeline").then(|| {
                 let scope = match view["node"].as_str() {
                     Some(node) => format!("scope=node&node={node}"),
                     None => "scope=run".to_owned(),
                 };
+                fresh(
+                    address,
+                    &format!("/api/v2/runs/{run}/timeline?{scope}{filter}"),
+                )
+            });
+            let caught_up = |tab: &Tab| {
+                comparable(&unstamped(tab.state["visible"]["detail"].clone()))
+                    == comparable(&detail)
+                    && timeline.as_ref().is_none_or(|timeline| {
+                        comparable(&unstamped(tab.state["visible"]["timeline"].clone()))
+                            == comparable(timeline)
+                    })
+            };
+            // A frame a loaded host delivers after the stream's quiet spell is
+            // still the patch this record owes: only a stream that goes
+            // [`PATIENCE`] without one leaves the view behind the fresh read.
+            while !caught_up(tab) {
+                match tab.receive(PATIENCE) {
+                    Some(frame) => resent(&frame),
+                    None => break,
+                }
+            }
+            same(
+                &unstamped(tab.state["visible"]["detail"].clone()),
+                &detail,
+                &format!("{name}'s detail after record {index}"),
+            );
+            if let Some(timeline) = &timeline {
                 same(
                     &unstamped(tab.state["visible"]["timeline"].clone()),
-                    &fresh(
-                        address,
-                        &format!("/api/v2/runs/{run}/timeline?{scope}{filter}"),
-                    ),
+                    timeline,
                     &format!("{name}'s timeline after record {index}"),
                 );
             }
@@ -4900,7 +4927,7 @@ fn a_sidebar_row_names_its_recorded_launching_session_and_its_parent() {
         child["session"]["key"], recorded["session"]["key"],
         "{child}"
     );
-    // The two fields follow every field schema 30 served, in the contract's order.
+    // The two fields follow every field schema 31 served, in the contract's order.
     let names: Vec<&str> = recorded
         .as_object()
         .expect("a row")

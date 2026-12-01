@@ -18,6 +18,7 @@ import {
 import { z } from "zod";
 import { fixture, runs } from "./fixture-facts";
 import { startFixtureServer } from "./fixture-server";
+import { unfoldTurns } from "./observatory-locators";
 
 /**
  * Browser run controls and read panels, driven against the real read API over
@@ -203,6 +204,8 @@ test("observer and worker harness sessions open from their timelines", async ({
     (session) => session.labels["onepipeline.scope"] === "node",
   );
   if (worker === undefined) throw new Error("worker session");
+  // The harness sessions are rows of their dispatches' Session turns.
+  await unfoldTurns(page);
   await page
     .getByRole("button", {
       name: `Open node (${worker.name} · no recorded end)`,
@@ -566,7 +569,8 @@ async function transcriptsShown(page: Page, runId: string): Promise<string[]> {
   for (const { id } of tasks) {
     const rendered = transcriptOf.get(id);
     if (rendered === undefined) {
-      const view = await openNode(page, runId, id);
+      await visit(page, `?run=${runId}&node=${encodeURIComponent(id)}`);
+      const view = page.getByRole("region", { name: /^Timeline for / });
       await expect(view.getByText(/ node · 0 turns · /)).toBeVisible();
       continue;
     }
@@ -599,6 +603,32 @@ async function transcriptsShown(page: Page, runId: string): Promise<string[]> {
         .sort(),
     ).toEqual([...perNode].sort());
   return unmapped;
+}
+
+/**
+ * Open `address` in the app: by a page load the first time, and after that by the
+ * browser's history moving to it, closing the detail the last address opened as a
+ * reader closes it so that what is read next is the item this address names.
+ *
+ * The Transcript reading opens one address per conversation and per node, and a
+ * page load each was the whole app started again a dozen times in one journey: on
+ * a CI runner whose crate tiers ran beside it, one of those starts ran past an
+ * assertion's wait, and their sum past the journey's.
+ */
+async function visit(page: Page, address: string): Promise<void> {
+  if (page.url() === "about:blank") {
+    await page.goto(`/${address}`);
+    return;
+  }
+  const panel = page.getByRole("complementary", { name: "Item detail panel" });
+  if ((await panel.count()) > 0)
+    await panel.getByRole("button", { name: "Close detail" }).click();
+  await expect(panel).toHaveCount(0);
+  // llmlint: ignore[tests_mirror_real_usage] what this journey holds is each conversation's and node's reading as its address opens it, and the browser's history moving to an address is the `popstate` the app reads every address change from; the journey's first address is still opened by a page load, as every other journey's are.
+  await page.evaluate((next) => {
+    window.history.pushState(null, "", next);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, `/${address}`);
 }
 
 async function openNode(
@@ -650,8 +680,9 @@ async function expectTranscriptShown(
       (candidate) => candidate.reference?.value === conversation.id,
     );
     expect(span, `a dispatch opens ${conversation.id}`).toBeDefined();
-    await page.goto(
-      `/?run=${runId}&node=${encodeURIComponent(node)}&event=${encodeURIComponent(String(span?.id))}`,
+    await visit(
+      page,
+      `?run=${runId}&node=${encodeURIComponent(node)}&event=${encodeURIComponent(String(span?.id))}`,
     );
     const turns = page
       .getByRole("region", { name: "Timeline item detail" })
@@ -666,8 +697,9 @@ async function expectTranscriptShown(
   for (const span of dispatches.filter(
     (each) => each.reference === undefined,
   )) {
-    await page.goto(
-      `/?run=${runId}&node=${encodeURIComponent(node)}&event=${encodeURIComponent(span.id)}`,
+    await visit(
+      page,
+      `?run=${runId}&node=${encodeURIComponent(node)}&event=${encodeURIComponent(span.id)}`,
     );
     await expect(
       page.getByRole("region", { name: "Timeline item detail" }),

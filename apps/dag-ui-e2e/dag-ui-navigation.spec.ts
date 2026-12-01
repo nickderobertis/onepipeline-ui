@@ -16,7 +16,11 @@ import {
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fixture, runs } from "./fixture-facts";
 import { startFixtureServer } from "./fixture-server";
-import { expandProjects, graphNodes } from "./observatory-locators";
+import {
+  expandProjects,
+  graphNodes,
+  unfoldTurns,
+} from "./observatory-locators";
 import { DESKTOP, PHONE, VIEWPORTS, type Viewport } from "./viewports";
 
 /**
@@ -765,9 +769,50 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   // between is the unplaced reading's, which the scroll below is then held against.
   await expect(reading).toBeVisible();
   await expect(reading).toContainText("Lane: monitor");
+  // The expanded run plot lays its lanes out as its rows' reads land, which moves
+  // everything below it: measured once the segment has stopped moving, so what is
+  // compared below is the scroll alone.
+  const settled = async () => {
+    let settledAt: number | undefined;
+    await expect
+      .poll(async () => {
+        const at = (await segment.boundingBox())?.y;
+        const still = at !== undefined && at === settledAt;
+        settledAt = at;
+        return still;
+      })
+      .toBe(true);
+  };
+  await settled();
+  // The pointer goes over the scroll area without moving it: onto the row's own
+  // header, beside the plot and outside it, which is on screen wherever the segment
+  // is. A locator's hover scrolls its target into view first, and the hero above
+  // the rows is off screen once a taller run's segment was scrolled to — which
+  // would scroll the area back to its top before the wheel turned at all.
+  const header = page
+    .locator("li.graph-row", { has: row })
+    .locator(".graph-row-facts");
+  await expect(header).toBeInViewport({ ratio: 1 });
+  const over = await header.boundingBox();
+  if (over === null)
+    throw new Error("the run-level row's header is not laid out");
+  await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2);
+  // Focus scrolls the segment only as far as the screen's edge, and how far that is
+  // depends on how tall the rows above it have grown. A segment left at the bottom
+  // edge has no room below it, so its reading sits above it, and the scroll below then
+  // makes room and the reading flips beneath it rather than following. The reader
+  // first wheels it to the middle of the screen, where the reading stays below it
+  // through the scroll, so what is compared is how far it followed.
+  const placed = await segment.boundingBox();
+  if (placed === null) throw new Error("the segment is not laid out");
+  await page.mouse.wheel(
+    0,
+    Math.round(placed.y + placed.height / 2 - DESKTOP.height / 2),
+  );
+  await settled();
+  await expect(reading).toBeVisible();
   const before = await reading.boundingBox();
   const anchoredAt = await segment.boundingBox();
-  await page.locator(".overall-hero").hover();
   await page.mouse.wheel(0, 120);
   await expect
     .poll(async () => (await reading.boundingBox())?.y)
@@ -790,6 +835,49 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   expect((resized?.x ?? 0) + (resized?.width ?? 0)).toBeLessThanOrEqual(900);
   await expect(reading).toBeInViewport({ ratio: 1 });
   await expectThePageItselfDoesNotScroll(page);
+});
+
+test("expands the run's graph timeline into its rows and collapses it back to the line it was", async ({
+  page,
+}) => {
+  await open(page, DESKTOP, `/?run=${runs().live}&view=overall`);
+  const line = page.getByRole("region", {
+    name: "Graph timeline",
+    exact: true,
+  });
+  const rows = page.getByRole("region", {
+    name: "Run-level timeline",
+    exact: true,
+  });
+  // The plot's rows as it draws them: one overlay row while collapsed, one per
+  // lane while expanded.
+  const lanes = line.getByTestId("timeline-lane");
+  const laneIds = () =>
+    lanes.evaluateAll((drawn) =>
+      drawn.map((lane) => lane.getAttribute("data-lane-id")),
+    );
+  await expect(lanes).toHaveCount(1);
+  const folded = await laneIds();
+  const foldedHeight = (await line.boundingBox())?.height;
+  await expect(rows).toHaveCount(0);
+
+  await line.getByRole("button", { name: "Expand timeline" }).click();
+  await expect(rows).toBeVisible();
+  const collapse = line.getByRole("button", { name: "Collapse timeline" });
+  await expect(collapse).toBeVisible();
+  await expect.poll(() => lanes.count()).toBeGreaterThan(1);
+
+  // Pressed again, it folds: no per-row timeline, the plot back on its one row at
+  // the height it had, and the control offering Expand once more.
+  await collapse.click();
+  await expect(rows).toHaveCount(0);
+  await expect(lanes).toHaveCount(1);
+  expect(await laneIds()).toEqual(folded);
+  expect((await line.boundingBox())?.height).toBe(foldedHeight);
+  await expect(
+    line.getByRole("button", { name: "Expand timeline" }),
+  ).toBeVisible();
+  await expect(collapse).toHaveCount(0);
 });
 
 test("reads a segment the keyboard reached", async ({ page }) => {
@@ -909,6 +997,8 @@ test("reads a segment of an opened conversation's own timeline", async ({
   // area that clips. One layer at the app root is what makes all three the same
   // reading.
   await open(page, DESKTOP, `/?run=${runs().live}&node=dashboard`);
+  // The judge's session is a row of its dispatch's folded Session turn.
+  await unfoldTurns(page);
   await transcript(page)
     .getByRole("button", { name: /^Open worker · judge/ })
     .click();
@@ -952,6 +1042,8 @@ test("keeps an opened turn readable at the phone", async ({ page }) => {
   // read a turn's tool disclosure; a onepipeline journal records that a session
   // reported, never what it said, so the card itself is the widest thing served.)
   await open(page, PHONE, `/?run=${runs().live}&node=dashboard`);
+  // The judge's session is a row of its dispatch's folded Session turn.
+  await unfoldTurns(page);
   await transcript(page)
     .getByRole("button", { name: /^Open worker · judge/ })
     .click();

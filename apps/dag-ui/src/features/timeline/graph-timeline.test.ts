@@ -77,13 +77,14 @@ describe("the whole graph on one clock", () => {
     // One lane per member word the payload serves for this node, in the order the
     // whole payload first served each — the run's check-in came before the node's
     // summaries — so every row of the graph reads its lanes in one ordering. The
-    // lint member is among them under the word its graph declared.
+    // lint member is among them under the word its graph declared, and the judge
+    // that supervised the worker is read in the judge lane after them.
     expect(dashboard.lanes.map(({ id }) => id)).toEqual([
       "check-in",
       "worker",
       "llmlint",
-      "judge",
       "pr-author",
+      "judge",
       "lock-waits",
       "idle",
     ]);

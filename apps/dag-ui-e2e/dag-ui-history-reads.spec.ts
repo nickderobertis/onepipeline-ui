@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { resetSeen, seen, watch } from "./dom-watch";
 import { runs } from "./fixture-facts";
+import { nodeTimelineHeld, revealRow } from "./observatory-locators";
 
 /**
  * A history read's failure belongs to the read that failed and the view that asked
@@ -193,10 +194,16 @@ test("a node timeline's span page that failed is said in its panel alone, read a
   await page.goto(`/?run=${runs().live}&node=dashboard`);
   const view = page.getByRole("region", { name: /^Timeline for / });
   await expect(view).toBeVisible();
-  await view
-    .getByRole("button", { name: /^Open worker · judge/ })
-    .first()
-    .click();
+  // The judge's session is a row of its dispatch's folded Session turn: opened
+  // as a reader opens it, by its turn.
+  await nodeTimelineHeld(page);
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a row of a folded turn is out of the accessibility tree until its turn is opened, so it is found by the name the list gives it, and then opened through its turn's own control.
+  const judged = view
+    .locator("article.transcript-item[aria-label^='worker · judge']")
+    .first();
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  await revealRow(judged);
+  await judged.getByRole("button").click();
   const failure = panel(page).getByRole("alert").filter({ hasText: FAILED });
   await expect(failure).toBeVisible();
   // The panel's failure is its own: said once, there, and nowhere else.
@@ -215,10 +222,11 @@ test("a node timeline's span page that failed is said in its panel alone, read a
   // with its panel, and its own page, served, says nothing failed.
   refusing = true;
   await page.reload();
-  await view
-    .getByRole("button", { name: /^Open worker · judge/ })
-    .first()
-    .click();
+  // The reloaded address reopens the panel over the list, so the row is reached
+  // as a keyboard user reaches it.
+  await revealRow(judged);
+  await judged.getByRole("button").focus();
+  await judged.getByRole("button").press("Enter");
   await expect(
     panel(page).getByRole("alert").filter({ hasText: FAILED }),
   ).toBeVisible();
@@ -241,9 +249,8 @@ test("a node timeline's span page that failed is said in its panel alone, read a
   const reread = page.waitForResponse((response) =>
     isNodeSpanPage(response.url()),
   );
-  const judge = view
-    .getByRole("button", { name: /^Open worker · judge/ })
-    .first();
+  await revealRow(judged);
+  const judge = judged.getByRole("button");
   await judge.focus();
   await judge.press("Enter");
   await expect(panel(page)).toContainText("worker · judge");
@@ -331,4 +338,29 @@ test("a failed run read stays under the graph while a span's failed page is said
       .getByRole("article")
       .first(),
   ).toBeVisible();
+});
+
+test("a node whose sessions name no judge reads no judge conversation, and logs nothing failed", async ({
+  page,
+}) => {
+  const judgeReads: string[] = [];
+  const failed: string[] = [];
+  page.on("request", (request) => {
+    if (/\/conversations\/[^/?]+\.judge(\?|$)/u.test(request.url()))
+      judgeReads.push(request.url());
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") failed.push(message.text());
+  });
+  // The live run's dispatches relay worker turns and no judge's: no supervisor
+  // turn, no judge session record and no verdict on their settlements.
+  for (const node of ["dashboard", "foundation", "publish"]) {
+    await page.goto(`/?run=${runs().live}&node=${node}`);
+    const list = page.getByRole("region", { name: "Node transcript" });
+    await expect(list.getByRole("heading", { name: "Events" })).toBeVisible();
+    // Which judges to read is decided once the node's whole timeline is held.
+    await nodeTimelineHeld(page);
+  }
+  expect(judgeReads).toEqual([]);
+  expect(failed).toEqual([]);
 });

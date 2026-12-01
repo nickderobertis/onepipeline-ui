@@ -73,7 +73,11 @@ async function servesView(page: Page, origin: string): Promise<void> {
   const health = await page.request.get(`${origin}/healthz`);
   expect(health.ok()).toBe(true);
   await page.goto(`${origin}/?list=runs&run=${runs().live}&view=graph`);
-  await expect(page.getByText("DAG Observatory")).toBeVisible();
+  // The heading a reader sees: the app draws its own behind the first screen,
+  // hidden until it takes over, and a role query reads only the shown one.
+  await expect(
+    page.getByRole("heading", { name: "DAG Observatory" }),
+  ).toBeVisible();
   await expect(graphNodes(page).first()).toBeVisible();
 }
 

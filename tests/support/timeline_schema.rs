@@ -45,6 +45,12 @@ pub const TIMELINE_KIND_ADDITIONS: &[(u64, &str, &str)] = &[
     (18, "turn-message", "reference"),
 ];
 
+/// The keys a timeline schema added to the document itself rather than to any
+/// event, with the schema that added each. Schema 19's `judge_activity` is set on
+/// a node view a subscription keeps live, and on no document a read route serves,
+/// so nothing a base commit served is changed by it.
+pub const TIMELINE_DOCUMENT_ADDITIONS: &[(u64, &str)] = &[(19, "judge_activity")];
+
 /// The timeline schema whose `fields` are every payload key under its wire key,
 /// where the schemas before it served a selection under English labels: the one
 /// event field a bump re-keyed rather than added to.

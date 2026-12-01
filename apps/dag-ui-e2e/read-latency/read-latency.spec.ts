@@ -1054,6 +1054,29 @@ async function firstViewReading(
     }
     await page.waitForTimeout(50);
   }
+  if (mark === undefined) {
+    // Said as the reading gives up rather than at the end: a measurement whose
+    // every reading fails can outlast its caller's deadline, which keeps only
+    // what was already written.
+    const states = z
+      .array(screenStateSchema)
+      .parse(await page.evaluate("window.__firstScreen ?? []"));
+    const last = states.findLast((state) => state.first) ?? states.at(-1);
+    const unmet =
+      answer === undefined
+        ? ["no first answer arrived"]
+        : last === undefined
+          ? ["no screen was drawn"]
+          : checkScreen(
+              view,
+              answer.initial.snapshot.visible,
+              last,
+              world.busiestNode,
+            );
+    console.error(
+      `read-latency: the ${view} view of ${run} reached no first-useful-screen mark in ${NEVER / 1000} s; its last ${last?.first === true ? "first-screen " : ""}state of ${states.length}: ${unmet.slice(0, 12).join("; ")}`,
+    );
+  }
   const posted2 = posted;
   const body = posted2?.body ?? "";
   const load = hostLoad();
@@ -1517,8 +1540,12 @@ async function nodeTimelineComplete(
       );
       return { page, server };
     };
-    // A primer that leaves the bundle in this context's HTTP cache.
+    // A primer that leaves the bundle in this context's HTTP cache. It is closed only
+    // once loaded: a page closed as its navigation commits has not fetched the bundle
+    // yet, and Chromium can leave that `close()` unanswered for good, which with no
+    // timeout on this project held a host measurement until its caller killed it.
     const primer = await open();
+    await primer.page.waitForLoadState("load");
     await primer.page.close();
     await stopServing(primer.server);
     const readings: LargeRun["node_timeline_complete"]["readings"] = [];
