@@ -3473,6 +3473,7 @@ fn the_browser_files_every_kind_those_libraries_declare() {
         EventKind::MemberHeartbeat,
         EventKind::FallbackAdvanced,
         EventKind::OneharnessSession,
+        EventKind::ConversationContinued,
         EventKind::MemberDied,
         EventKind::CronFired,
         EventKind::CronReset,
@@ -3495,6 +3496,7 @@ fn the_browser_files_every_kind_those_libraries_declare() {
         | EventKind::MemberHeartbeat
         | EventKind::FallbackAdvanced
         | EventKind::OneharnessSession
+        | EventKind::ConversationContinued
         | EventKind::MemberDied
         | EventKind::CronFired
         | EventKind::CronReset
