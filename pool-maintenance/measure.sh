@@ -105,11 +105,54 @@ if [ ! -d "$PROFILE/.fingerprint" ] && [ -d "$SEED/.fingerprint" ]; then
   # fingerprint reads older than its source and cargo compiles the unit again.
   seeded="$MEASURED/seeded"
   touch "$seeded"
-  for dir in .fingerprint build deps incremental; do
-    if [ -d "$SEED/$dir" ]; then
-      cp -a "$SEED/$dir" "$PROFILE/"
-    fi
-  done
+  # Not `cp -a`: a build writing `target/debug` meanwhile removes its own
+  # intermediates (`*.rcgu.o`, `rustcXXXX/`) between the copy listing a
+  # directory and reading the entry, and cp fails the whole seed on that. An
+  # entry gone before it is read belonged to no unit the copied fingerprints
+  # call fresh, so it is skipped; any other failure still fails the step.
+  # Hard links within the copy stay linked, as `cp -a` keeps them.
+  # shellcheck disable=SC2016 # a JavaScript program: every ${...} in it is JavaScript's, never the shell's
+  node -e '
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const [seed, profile, ...dirs] = process.argv.slice(1);
+    const linked = new Map();
+    let vanished = 0;
+    const gone = (error) => {
+      if (error.code !== "ENOENT") throw error;
+      vanished++;
+    };
+    const replace = (to) => fs.rmSync(to, { force: true });
+    function copy(from, to) {
+      let stat;
+      try { stat = fs.lstatSync(from); } catch (error) { return gone(error); }
+      if (stat.isDirectory()) {
+        let names;
+        try { names = fs.readdirSync(from); } catch (error) { return gone(error); }
+        fs.mkdirSync(to, { recursive: true, mode: stat.mode & 0o7777 });
+        for (const name of names) copy(path.join(from, name), path.join(to, name));
+      } else if (stat.isSymbolicLink()) {
+        let target;
+        try { target = fs.readlinkSync(from); } catch (error) { return gone(error); }
+        replace(to);
+        fs.symlinkSync(target, to);
+      } else if (stat.isFile()) {
+        const key = `${stat.dev}:${stat.ino}`;
+        if (stat.nlink > 1 && linked.has(key)) {
+          replace(to);
+          fs.linkSync(linked.get(key), to);
+          return;
+        }
+        try { fs.copyFileSync(from, to); } catch (error) { return gone(error); }
+        if (stat.nlink > 1) linked.set(key, to);
+      }
+    }
+    for (const dir of dirs) {
+      if (fs.existsSync(path.join(seed, dir))) copy(path.join(seed, dir), path.join(profile, dir));
+    }
+    if (vanished > 0)
+      console.error(`measure.sh: ${vanished} entries under ${seed} were removed by another build while the seed copied them; skipped`);
+  ' "$SEED" "$PROFILE" .fingerprint build deps incremental
   find "$PROFILE" -exec touch -h -r "$seeded" {} +
   rm -f "$seeded"
 fi
