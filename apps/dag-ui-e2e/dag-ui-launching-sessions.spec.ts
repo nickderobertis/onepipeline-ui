@@ -583,6 +583,7 @@ test("an address naming a session the sidebar does not list lands where an addre
 const loopFactsSchema = z.object({
   project: z.string().min(1),
   runs: z.tuple([z.string().min(1), z.string().min(1)]),
+  self: z.string().min(1),
 });
 
 test("runs whose parent labels name each other are each drawn once, one under the other", async ({
@@ -592,12 +593,16 @@ test("runs whose parent labels name each other are each drawn once, one under th
     "--parent-loop-corpus",
   ]);
   try {
-    const { project, runs: loop } = loopFactsSchema.parse(server.facts);
+    const { project, runs: loop, self } = loopFactsSchema.parse(server.facts);
     await page.goto(`${server.origin}/?page=host`);
     const group = projectIn(navigation(page), project);
-    // One root drawn under the project, the other nested under it.
-    await expect(projectOpen(group, project, 1)).toBeVisible();
+    // The pair's one root drawn under the project, the other nested under it,
+    // and the run labelled as its own parent a root beside it.
+    await expect(projectOpen(group, project, 2)).toBeVisible();
     await expandProjects(page);
+    await expect(runRow(runsOf(group, project), self)).toHaveCount(1);
+    await expect(runChevron(group, self)).toHaveCount(0);
+    await expect(childrenOf(group, self)).toHaveCount(0);
     for (const id of loop) await expect(runRow(group, id)).toHaveCount(1);
     for (const id of loop)
       await expect(runRow(runsOf(group, project), id)).toHaveCount(1);

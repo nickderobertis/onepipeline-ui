@@ -162,7 +162,7 @@ export function navigationTree(
   const held = new Set(rows.map((row) => row.id));
   const childrenOf = new Map<string, SidebarRow[]>();
   const nested = (row: SidebarRow) =>
-    row.parent !== null && row.parent !== row.id && held.has(row.parent);
+    row.parent !== null && held.has(row.parent);
   for (const row of rows) {
     if (!nested(row) || row.parent === null) continue;
     const siblings = childrenOf.get(row.parent);
@@ -179,7 +179,8 @@ export function navigationTree(
       const children = drawn(childrenOf.get(row.id) ?? []);
       return shown(row) ? [{ row, children }] : children;
     });
-  // The roots, and any run a loop of parents leaves unreachable from one.
+  // The roots, and any run a loop of parents — its own label naming it among
+  // them — leaves unreachable from one.
   const reached = new Set<string>();
   const reach = (id: string) => {
     if (reached.has(id)) return;

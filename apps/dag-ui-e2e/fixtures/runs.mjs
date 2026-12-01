@@ -5612,15 +5612,20 @@ export function buildProjectCentricRuns(root) {
   journal.write();
 }
 
-/** Two runs each labelled as launched for the other: a loop no launcher means. */
+/**
+ * Two runs each labelled as launched for the other, and one labelled as
+ * launched for itself: loops no launcher means.
+ */
 const PARENT_LOOP = {
   project: "local-md:parent-loop",
   runs: ["loop-first", "loop-second"],
+  self: "loop-self",
 };
 
 /**
- * A runs root whose two runs' `labels.parent` name each other, as a relabel
- * gone wrong would leave them: what the sidebar must still draw, each run once.
+ * A runs root whose two runs' `labels.parent` name each other, and a third's
+ * names itself, as a relabel gone wrong would leave them: what the sidebar must
+ * still draw, each run once.
  */
 export function buildParentLoopRuns(root) {
   mkdirSync(root, { recursive: true });
@@ -5628,6 +5633,7 @@ export function buildParentLoopRuns(root) {
   for (const [index, [run, parent]] of [
     [first, second],
     [second, first],
+    [PARENT_LOOP.self, PARENT_LOOP.self],
   ].entries()) {
     writeEventlessRun(root, run, "claude-code", SUPERVISOR_SESSION);
     const dir = join(root, run);
@@ -5655,7 +5661,11 @@ export function buildParentLoopRuns(root) {
 
 /** What the parent-loop journey reads of its corpus. */
 export function parentLoopFacts() {
-  return { project: "parent-loop", runs: PARENT_LOOP.runs };
+  return {
+    project: "parent-loop",
+    runs: PARENT_LOOP.runs,
+    self: PARENT_LOOP.self,
+  };
 }
 
 export function projectCentricFacts() {

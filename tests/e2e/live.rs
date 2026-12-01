@@ -4938,6 +4938,23 @@ fn a_sidebar_row_names_its_recorded_launching_session_and_its_parent() {
 }
 
 #[test]
+fn a_parent_label_naming_no_usable_run_id_is_served_as_no_parent() {
+    // A label value is any one line, so a relabel can leave one this API would
+    // refuse as a run id: a path, not a run.
+    let live = Live::start(|root| {
+        fixture_run::write(root, fixture_run::RUN_ID);
+        label(
+            root,
+            fixture_run::RUN_ID,
+            &json!({ "parent": "../elsewhere" }),
+        );
+    });
+    let tab = Tab::open(&live, &json!({ "type": "sidebar" }));
+    let row = sidebar_row(&tab.state["sidebar"], fixture_run::RUN_ID);
+    assert_eq!(row["parent"], Value::Null, "{row}");
+}
+
+#[test]
 fn a_pushed_sidebar_row_carries_its_launching_session_and_its_parent() {
     let live = Live::start(launched_from_sessions);
     let mut tab = Tab::open(&live, &json!({ "type": "sidebar" }));
