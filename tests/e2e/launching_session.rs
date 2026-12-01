@@ -332,7 +332,7 @@ fn the_browser_corpus_history_is_what_oneharness_records() {
                 .map(|turn| {
                     serde_json::json!({
                         "text": turn.text,
-                        "source": serde_json::to_value(&turn.source).expect("serialize"),
+                        "source": serde_json::to_value(turn.source).expect("serialize"),
                         "labels": serde_json::to_value(&turn.labels).expect("serialize"),
                     })
                 })
