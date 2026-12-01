@@ -7534,21 +7534,30 @@ function jtHistoryLines({
 
 /** One dispatch's member: its records, its history records, its judge calls. */
 class JudgedDispatch {
-  constructor({ store, dispatch, start }) {
+  constructor({
+    store,
+    dispatch,
+    start,
+    run = JUDGE_TURNS_RUN,
+    node = JT_NODE,
+    stream = JT_STREAMS[dispatch - 1],
+  }) {
     this.store = store;
     this.dispatch = dispatch;
-    this.stream = JT_STREAMS[dispatch - 1];
+    this.run = run;
+    this.node = node;
+    this.stream = stream;
     this.session = `${this.stream}.worker`;
     this.journal = new Journal(join(store, "..", "unused"), this.stream, start);
     this.histories = 0;
     this.judgeCalls = [];
     this.labels = {
       run_id: this.stream,
-      node: JT_NODE,
+      node,
       member: "worker",
       persona: "engineer",
-      "onepipeline.run_id": JUDGE_TURNS_RUN,
-      "onepipeline.node": JT_NODE,
+      "onepipeline.run_id": run,
+      "onepipeline.node": node,
       "onepipeline.persona": "engineer",
       session: this.session,
     };
@@ -7614,124 +7623,134 @@ class JudgedDispatch {
    * check and the reasoning after it that many times between reading the part
    * and committing it: the same two rows each pass, which the list draws as one
    * repeat block. `reads` more distinct files are read before it, so a turn can
-   * hold more rows than a group shows at first.
+   * hold more rows than a group shows at first. `calls` replaces every event but
+   * the closing message with the ones it builds from the turn's start, and
+   * `harness` names who ran the turn.
    */
-  workerTurn(turn, { loop = 0, reads = 0 } = {}) {
+  workerTurn(turn, { loop = 0, reads = 0, calls, harness = "claude" } = {}) {
     const written = this.located("skill");
     const startedAt = this.journal.at;
     const id = (n) => `toolu_jt_worker_${this.dispatch}_${turn}_${n}`;
-    const events = [
-      {
-        kind: "reasoning",
-        name: null,
-        input: null,
-        output: `Part ${turn}: reading its component first.`,
-      },
-      jtTimed(
-        {
-          kind: "tool_call",
-          name: "Read",
-          input: { file_path: `apps/dag-ui/src/parts/part-${turn}.tsx` },
-          output: null,
-        },
-        id(1),
-        "completed",
-        startedAt,
-      ),
-      jtTimed(
-        {
-          kind: "tool_result",
-          name: "Read",
-          input: null,
-          output: `1\texport const part${turn} = ${turn};`,
-        },
-        id(1),
-        "completed",
-        startedAt,
-      ),
-      ...Array.from({ length: reads }, (_, n) => [
-        jtTimed(
-          {
-            kind: "tool_call",
-            name: "Read",
-            input: { file_path: `apps/dag-ui/src/parts/part-${turn}-${n}.tsx` },
-            output: null,
-          },
-          id(`read_${n}`),
-          "completed",
-          startedAt,
-        ),
-        jtTimed(
-          {
-            kind: "tool_result",
-            name: "Read",
-            input: null,
-            output: `1\texport const piece${n} = ${n};`,
-          },
-          id(`read_${n}`),
-          "completed",
-          startedAt,
-        ),
-      ]).flat(),
-      ...Array.from({ length: loop }, (_, pass) => [
-        jtTimed(
-          {
-            kind: "tool_call",
-            name: "Bash",
-            input: { command: "just check" },
-            output: null,
-          },
-          id(`check_${pass}`),
-          "completed",
-          startedAt,
-        ),
-        jtTimed(
-          {
-            kind: "tool_result",
-            name: "Bash",
-            input: null,
-            output: "error: part two still fails its check",
-          },
-          id(`check_${pass}`),
-          "completed",
-          startedAt,
-        ),
-        {
-          kind: "reasoning",
-          name: null,
-          input: null,
-          output: "The check still fails; running it again.",
-        },
-      ]).flat(),
-      jtTimed(
-        {
-          kind: "tool_call",
-          name: "Bash",
-          input: { command: `git commit -am "style: tidy part ${turn}"` },
-          output: null,
-        },
-        id(2),
-        "completed",
-        startedAt,
-      ),
-      jtTimed(
-        {
-          kind: "tool_result",
-          name: "Bash",
-          input: null,
-          output: `[jt ${turn}abc] style: tidy part ${turn}`,
-        },
-        id(2),
-        "completed",
-        startedAt,
-      ),
-      {
-        kind: "message",
-        name: null,
-        input: null,
-        output: `Part ${turn} is tidied and committed.`,
-      },
-    ].map((event, index) => ({ ...event, index }));
+    const message = {
+      kind: "message",
+      name: null,
+      input: null,
+      output: `Part ${turn} is tidied and committed.`,
+    };
+    const made = calls?.(startedAt);
+    const events = (
+      made === undefined
+        ? [
+            {
+              kind: "reasoning",
+              name: null,
+              input: null,
+              output: `Part ${turn}: reading its component first.`,
+            },
+            jtTimed(
+              {
+                kind: "tool_call",
+                name: "Read",
+                input: { file_path: `apps/dag-ui/src/parts/part-${turn}.tsx` },
+                output: null,
+              },
+              id(1),
+              "completed",
+              startedAt,
+            ),
+            jtTimed(
+              {
+                kind: "tool_result",
+                name: "Read",
+                input: null,
+                output: `1\texport const part${turn} = ${turn};`,
+              },
+              id(1),
+              "completed",
+              startedAt,
+            ),
+            ...Array.from({ length: reads }, (_, n) => [
+              jtTimed(
+                {
+                  kind: "tool_call",
+                  name: "Read",
+                  input: {
+                    file_path: `apps/dag-ui/src/parts/part-${turn}-${n}.tsx`,
+                  },
+                  output: null,
+                },
+                id(`read_${n}`),
+                "completed",
+                startedAt,
+              ),
+              jtTimed(
+                {
+                  kind: "tool_result",
+                  name: "Read",
+                  input: null,
+                  output: `1\texport const piece${n} = ${n};`,
+                },
+                id(`read_${n}`),
+                "completed",
+                startedAt,
+              ),
+            ]).flat(),
+            ...Array.from({ length: loop }, (_, pass) => [
+              jtTimed(
+                {
+                  kind: "tool_call",
+                  name: "Bash",
+                  input: { command: "just check" },
+                  output: null,
+                },
+                id(`check_${pass}`),
+                "completed",
+                startedAt,
+              ),
+              jtTimed(
+                {
+                  kind: "tool_result",
+                  name: "Bash",
+                  input: null,
+                  output: "error: part two still fails its check",
+                },
+                id(`check_${pass}`),
+                "completed",
+                startedAt,
+              ),
+              {
+                kind: "reasoning",
+                name: null,
+                input: null,
+                output: "The check still fails; running it again.",
+              },
+            ]).flat(),
+            jtTimed(
+              {
+                kind: "tool_call",
+                name: "Bash",
+                input: { command: `git commit -am "style: tidy part ${turn}"` },
+                output: null,
+              },
+              id(2),
+              "completed",
+              startedAt,
+            ),
+            jtTimed(
+              {
+                kind: "tool_result",
+                name: "Bash",
+                input: null,
+                output: `[jt ${turn}abc] style: tidy part ${turn}`,
+              },
+              id(2),
+              "completed",
+              startedAt,
+            ),
+            message,
+          ]
+        : [...made, message]
+    ).map((event, index) => ({ ...event, index }));
     this.write(
       written.path,
       jtHistoryLines({
@@ -7744,11 +7763,11 @@ class JudgedDispatch {
             : `Now tidy part ${turn}.`,
         events,
         text: events.at(-1).output,
-        harness: "claude",
+        harness,
         labels: {},
       }),
     );
-    this.invoked("agent", turn, written, "claude-code:alternate");
+    this.invoked("agent", turn, written, JT_HARNESS[harness].harness_id);
     this.journal.advance(1).emit("agentgraph", "turn-started", this.labels, {
       transcript: written.at(),
       turn,
@@ -7786,8 +7805,8 @@ class JudgedDispatch {
     return {
       agent_role: "judge",
       judge: "oneharness",
-      "onepipeline.node": JT_NODE,
-      "onepipeline.run_id": JUDGE_TURNS_RUN,
+      "onepipeline.node": this.node,
+      "onepipeline.run_id": this.run,
       role,
       session: this.session,
       turn: String(turn),
@@ -7873,7 +7892,14 @@ class JudgedDispatch {
   }
 
   /** The verdict judge's call: a history record alone, as on this host. */
-  verdictJudge(ruling, { harness = "codex", ids = true } = {}) {
+  verdictJudge(
+    ruling,
+    {
+      harness = "codex",
+      ids = true,
+      prompt = "You are a strict, careful evaluator of an AI assistant's behavior.",
+    } = {},
+  ) {
     const written = this.located("judge");
     const startedAt = this.journal.advance(5).at;
     const events = jtJudgeEvents({
@@ -7884,8 +7910,6 @@ class JudgedDispatch {
       ids,
       at: startedAt,
     });
-    const prompt =
-      "You are a strict, careful evaluator of an AI assistant's behavior.";
     const labels = this.judgeLabels("judge", 1);
     this.write(
       written.path,
@@ -7917,7 +7941,7 @@ class JudgedDispatch {
   }
 
   /** The report the settlement stores, naming every judge call's record. */
-  report(workerTurns, verdicts) {
+  report(workerTurns, verdicts, { messages = true } = {}) {
     const link = (role, index, at, historyId) => ({
       session_id: `${role}-${index}-${this.stream}`,
       role,
@@ -7979,7 +8003,7 @@ class JudgedDispatch {
     return `${JSON.stringify({
       schema_version: 14,
       transcript: {
-        messages: Array.from({ length: workerTurns }, (_, n) => [
+        messages: Array.from({ length: messages ? workerTurns : 0 }, (_, n) => [
           { role: "user", content: `Tidy part ${n + 1}.` },
           {
             role: "assistant",
@@ -8008,8 +8032,8 @@ class JudgedDispatch {
   }
 
   /** The member settling, with the report the run keeps. */
-  settle(dir, workerTurns, verdicts) {
-    const report = this.report(workerTurns, verdicts);
+  settle(dir, workerTurns, verdicts, options) {
+    const report = this.report(workerTurns, verdicts, options);
     const seq = this.journal.advance(2).lines.length;
     this.journal.emit(
       "agentgraph",
@@ -8321,6 +8345,177 @@ JudgedDispatch.prototype.supervisorTurnHeld = function supervisorTurnHeld(
 
 export function judgeTurnsFacts() {
   return JUDGE_TURNS;
+}
+
+// The readable-tools corpus: one judged dispatch whose worker turns hold every
+// shape a tool row is read in — a claude-code `Bash` call with a description and
+// one without, an `Edit`, and a codex `command_execution` of several hundred
+// characters wrapped in the shell codex records it under — and whose verdict
+// judge was handed a prompt of thousands of lines, as a judge reading a whole
+// transcript is. `dag-ui-readable-tools.spec.ts` reads it.
+
+const RT_RUN = "dag-ui-readable-tools";
+const RT_NODE = "readable";
+const RT_STREAM = "node-scope-1794000000011-4711";
+
+/** The claude-code turn's calls: what each collapsed row is to read. */
+const RT_CLAUDE_CALLS = {
+  described: {
+    command: "just check --affected-by readable-rows",
+    description: "Run the affected checks",
+  },
+  bare: { command: "git status --short" },
+  edit: {
+    file_path: "apps/dag-ui/src/parts/readable.tsx",
+    old_string: "export const readable = false;",
+    new_string: "export const readable = true;",
+  },
+};
+
+/** The codex call's command, unwrapped: well past one line at any width. */
+const RT_CODEX_COMMAND = [
+  "for part in apps/dag-ui/src/parts/*.tsx; do",
+  'printf "checking %s\\n" "$part";',
+  'grep -n "export const" "$part" | sed -e "s/export const //" -e "s/ = .*//";',
+  "done;",
+  "npx vitest run apps/dag-ui/src/parts --reporter=dot --silent",
+  "--coverage.enabled=false --pool=threads --poolOptions.threads.singleThread",
+  "&& npx tsc -p apps/dag-ui/tsconfig.json --noEmit --pretty false",
+  "&& node node_modules/@biomejs/biome/bin/biome check apps/dag-ui/src/parts",
+  "--diagnostic-level=error --max-diagnostics=50",
+  '&& echo "every part reads, types and lints cleanly"',
+].join(" ");
+
+/** The verdict judge's prompt: a transcript of thousands of lines, then the ask. */
+const RT_JUDGE_PROMPT_LINES = 2_400;
+
+function rtJudgePrompt() {
+  return [
+    "Judge the transcript below against each criterion.",
+    "",
+    ...Array.from(
+      { length: RT_JUDGE_PROMPT_LINES },
+      (_, n) =>
+        `${n + 1}. The worker read part ${n % 7} and kept its tree clean.`,
+    ),
+    "",
+    "Answer as JSON.",
+  ].join("\n");
+}
+
+function rtClaudeCalls(at) {
+  const id = (n) => `toolu_rt_${n}`;
+  const pair = (n, name, input, output) => [
+    jtTimed(
+      { kind: "tool_call", name, input, output: null },
+      id(n),
+      "completed",
+      at,
+    ),
+    jtTimed(
+      { kind: "tool_result", name, input: null, output },
+      id(n),
+      "completed",
+      at,
+    ),
+  ];
+  return [
+    ...pair(1, "Bash", RT_CLAUDE_CALLS.described, "every check passed"),
+    ...pair(
+      2,
+      "Bash",
+      RT_CLAUDE_CALLS.bare,
+      " M apps/dag-ui/src/parts/readable.tsx",
+    ),
+    ...pair(3, "Edit", RT_CLAUDE_CALLS.edit, "The file has been updated."),
+  ];
+}
+
+function rtCodexCalls(at) {
+  const input = {
+    command: `/bin/bash -lc '${RT_CODEX_COMMAND.replaceAll("'", "'\\''")}'`,
+  };
+  return [
+    jtTimed(
+      { kind: "tool_call", name: "command_execution", input, output: null },
+      "call_rt_codex",
+      "completed",
+      at,
+    ),
+    jtTimed(
+      {
+        kind: "tool_result",
+        name: "command_execution",
+        input: null,
+        output: "every part reads, types and lints cleanly",
+      },
+      "call_rt_codex",
+      "completed",
+      at,
+    ),
+  ];
+}
+
+const READABLE_TOOLS = {
+  run: RT_RUN,
+  node: RT_NODE,
+  session: `${RT_STREAM}.worker`,
+  claude: RT_CLAUDE_CALLS,
+  codexCommand: RT_CODEX_COMMAND,
+  judgePromptLines: RT_JUDGE_PROMPT_LINES,
+  verdict: "Every part reads, types and lints cleanly.",
+};
+
+export function buildReadableToolsRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const store = join(root, "..", "readable-history");
+  const start = now() - 30 * 60 * 1000;
+  const { dir, journal } = plannedRun(
+    root,
+    RT_RUN,
+    [[RT_NODE, "Make every part readable, one commit each."]],
+    start,
+  );
+  declareGraph(root, RT_STREAM, ["worker"]);
+  journal
+    .advance(1)
+    .emit(
+      "pipeline",
+      "node-dispatched",
+      { run_id: RT_RUN, node: RT_NODE, persona: "engineer" },
+      { attempt: 1, persona: "engineer" },
+    );
+  const member = new JudgedDispatch({
+    store,
+    dispatch: 1,
+    start: journal.at + 1_000,
+    run: RT_RUN,
+    node: RT_NODE,
+    stream: RT_STREAM,
+  });
+  member.started();
+  member.workerTurn(1, { calls: rtClaudeCalls });
+  member.supervisorTurn(
+    1,
+    '{"completion":false,"message":"Now check every part in one command."}',
+  );
+  member.workerTurn(2, { calls: rtCodexCalls, harness: "codex" });
+  member.supervisorTurn(
+    2,
+    '{"completion":true,"reason":"Every part is checked."}',
+  );
+  member.verdictJudge(
+    JSON.stringify({ value: true, reason: READABLE_TOOLS.verdict }),
+    { prompt: rtJudgePrompt() },
+  );
+  // A report holding no transcript of its own, so the worker's turns are read
+  // from their history records, every call in them.
+  member.settle(dir, 2, JT_CRITERIA(true), { messages: false });
+  Journal.writeMerged(journal.path, [journal, member.journal]);
+}
+
+export function readableToolsFacts() {
+  return READABLE_TOOLS;
 }
 
 /** The live dispatch's steps, as `buildJudgeTurnsRuns` wrote them. */

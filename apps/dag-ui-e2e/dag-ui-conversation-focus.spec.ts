@@ -608,9 +608,11 @@ const PANELS_TURNS: readonly Opening[] = [
     ],
   ),
   [
-    "a prompt of several screens fills the view from the card's edge",
-    (page) =>
-      openAt(
+    // Clamped by the package to twelve lines behind "Show full prompt", so the
+    // whole of what was opened lies below the card rather than past the fold.
+    "a prompt of several screens opens clamped, whole below the card",
+    async (page) => {
+      await openAt(
         page,
         "panels",
         {
@@ -623,8 +625,13 @@ const PANELS_TURNS: readonly Opening[] = [
           turn: turnId(facts.sessions.panels, facts.longPromptTurn),
           part: "prompt",
         }),
-        { oversized: true },
-      ),
+      );
+      await expect(
+        page
+          .getByRole("region", { name: "Timeline item detail" })
+          .getByRole("button", { name: "Show full prompt" }),
+      ).toBeInViewport();
+    },
   ],
   [
     "a supervisor's message opens at the prompt it became",

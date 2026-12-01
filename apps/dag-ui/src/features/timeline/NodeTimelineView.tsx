@@ -790,7 +790,17 @@ function NodeExecution({
   // rows renders the rows it brought rather than every row already shown.
   const selectNow = useRef(select);
   selectNow.current = select;
-  const openRow = useCallback((id: string) => selectNow.current(id), []);
+  // The item last opened from a judge's own row of the event list, which the
+  // drawer reads with its turns chart collapsed; any other way in clears it.
+  const [judgeRowOpened, setJudgeRowOpened] = useState<string>();
+  const openRow = useCallback((id: string) => {
+    setJudgeRowOpened(undefined);
+    selectNow.current(id);
+  }, []);
+  const openJudgeRow = useCallback((id: string) => {
+    setJudgeRowOpened(id);
+    selectNow.current(id);
+  }, []);
   const transcript = useRef<HTMLElement | null>(null);
   // One ref across renders, as the hook's own is: a new one would have the sync
   // attach and detach its scroll listener on every render.
@@ -867,7 +877,7 @@ function NodeExecution({
                 : boundedZoom(next),
             )
           }
-          onSelect={(entry) => select(entry.id)}
+          onSelect={(entry) => openRow(entry.id)}
           range={zoom ?? shown}
           selectedId={selectedItemId}
         />
@@ -905,6 +915,7 @@ function NodeExecution({
                 groups={groupState}
                 key={segment.card.id}
                 onOpen={openRow}
+                onOpenJudgeRow={openJudgeRow}
                 register={sync.register}
                 selectedItemId={selectedItemId}
               />
@@ -965,6 +976,9 @@ function NodeExecution({
             client={client}
             node={node}
             onOpenItem={openRow}
+            openedFromJudgeRow={
+              judgeRowOpened !== undefined && judgeRowOpened === selectedItemId
+            }
             row={selected}
             runId={runId}
           />
