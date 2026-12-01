@@ -663,7 +663,9 @@ fn a_tab_is_sent_trimmed_rows_for_other_runs_and_nothing_restated() {
                 "kind",
                 "state",
                 "nodes",
-                "updated_at"
+                "updated_at",
+                "session",
+                "parent"
             ],
             "{row}"
         );
@@ -704,7 +706,9 @@ fn a_tab_is_sent_trimmed_rows_for_other_runs_and_nothing_restated() {
             "kind",
             "state",
             "nodes",
-            "updated_at"
+            "updated_at",
+            "session",
+            "parent"
         ]
     );
     // Nothing else: the sidebar subscription reads no run's detail, so the
