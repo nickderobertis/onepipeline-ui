@@ -20,8 +20,8 @@ use serde_json::Value;
 use crate::fixture_run;
 use crate::http;
 use crate::launching_sessions::{
-    record_claude_session, record_item_answer, session_file, CLAUDE_ANSWERS, CLAUDE_PROMPT,
-    CLAUDE_TOOL_COMMAND,
+    record_claude_session, record_item_answer, record_open_claude_turn, session_file,
+    CLAUDE_ANSWERS, CLAUDE_PROMPT, CLAUDE_TOOL_COMMAND,
 };
 use crate::serving::{Serving, HISTORY_DIR_ENV};
 
@@ -269,6 +269,129 @@ fn an_unreadable_history_directory_is_a_read_failure_naming_it() {
         message.contains("history directory") && message.contains(&named),
         "the failure names the history directory: {message}"
     );
+}
+
+/// The sidebar's row for `run`, as a fresh subscription's snapshot serves it.
+fn sidebar_row(serving: &Serving, run: &str) -> Value {
+    let created = http::post(
+        serving.address,
+        "/api/v2/subscriptions",
+        r#"{"view":{"type":"sidebar"}}"#,
+    );
+    assert_eq!(created.status, 201, "{}", created.body);
+    let body = created.json();
+    body["initial"]["snapshot"]["sidebar"]
+        .as_array()
+        .expect("sidebar rows")
+        .iter()
+        .find(|row| row["id"] == run)
+        .cloned()
+        .unwrap_or_else(|| panic!("no row for {run}: {body}"))
+}
+
+#[test]
+fn a_session_still_in_its_turn_is_served_running_with_the_turn_it_has_begun() {
+    let run = fixture_run::RUN_ID;
+    let serving = Serving::start(|root| launched(root, run, SESSION));
+    record_open_claude_turn(&serving.history_dir(), SESSION);
+
+    let response = launching(&serving, run);
+    assert_eq!(response.status, 200, "{}", response.body);
+    let body = response.json();
+    assert_conversation_document(&body);
+    let conversation = &body["conversation"];
+    assert_eq!(conversation["state"], "running", "{conversation}");
+    let turns = conversation["turns"].as_array().expect("turns");
+    assert_eq!(turns.len(), 1, "{conversation}");
+    assert_eq!(turns[0]["user"], CLAUDE_PROMPT);
+    assert_eq!(turns[0]["status"], "running", "{}", turns[0]);
+    assert_eq!(body["attribution"]["finishedAt"], Value::Null, "{body}");
+}
+
+#[test]
+fn a_line_still_being_written_is_not_a_turn() {
+    let run = fixture_run::RUN_ID;
+    let serving = Serving::start(|root| launched(root, run, SESSION));
+    let dir = serving.history_dir();
+    record_claude_session(&dir, SESSION);
+    let file = session_file(&dir, SESSION);
+    let written = fs::read_to_string(&file).expect("the session file");
+    // The next turn's whole opening line, all but the newline that ends it, as a
+    // hook still writing it leaves it: a turn of its own once that lands.
+    let mut opening: Value = written
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|line| line["type"] == "run-started")
+        .expect("an opening line");
+    opening["history_id"] = serde_json::json!("01a22eeb-1c53-7248-a26e-0000000000ff");
+    opening["prompt"] = serde_json::json!("still being written");
+    fs::write(&file, format!("{written}{opening}")).expect("append the unended line");
+
+    let response = launching(&serving, run);
+    assert_eq!(response.status, 200, "{}", response.body);
+    let users: Vec<Value> = response.json()["conversation"]["turns"]
+        .as_array()
+        .expect("turns")
+        .iter()
+        .map(|turn| turn["user"].clone())
+        .collect();
+    assert_eq!(
+        users,
+        [CLAUDE_PROMPT, CLAUDE_ANSWERS[0], CLAUDE_ANSWERS[1]],
+        "the turns whole lines began, and nothing of the unended one"
+    );
+}
+
+/// A history file reached through a project directory that is a link out of the
+/// store is not this store's, so neither the row nor the route reads it.
+#[cfg(unix)]
+#[test]
+fn a_session_file_that_resolves_outside_the_store_is_no_history() {
+    let run = fixture_run::RUN_ID;
+    let serving = Serving::start(|root| launched(root, run, SESSION));
+    let elsewhere = tempfile::tempdir().expect("a store elsewhere");
+    let outside = elsewhere.path().join("history");
+    record_claude_session(&outside, SESSION);
+    let project = session_file(&outside, SESSION)
+        .parent()
+        .expect("a project directory")
+        .to_owned();
+    let store = serving.history_dir();
+    fs::create_dir_all(&store).expect("the store");
+    std::os::unix::fs::symlink(&project, store.join("linked-project"))
+        .expect("link a project out of the store");
+    assert!(
+        history::find_session_path(&store, None, SESSION)
+            .expect("the store reads")
+            .is_some(),
+        "oneharness finds the session through the link"
+    );
+
+    assert_eq!(sidebar_row(&serving, run)["session"], Value::Null);
+    let response = launching(&serving, run);
+    assert_eq!(response.status, 404, "{}", response.body);
+    assert_eq!(
+        response.json()["error"]["code"],
+        "launching_session_not_recorded",
+        "{}",
+        response.body
+    );
+}
+
+#[test]
+fn a_sidebar_row_reads_an_unreadable_history_directory_as_no_session() {
+    let (workspace, root) = fixture_run::workspace();
+    launched(&root, fixture_run::RUN_ID, SESSION);
+    let unreadable = workspace.path().join("history-is-a-file");
+    fs::write(&unreadable, b"not a directory").expect("write the file");
+    let named = unreadable.to_str().expect("utf-8").to_owned();
+    let serving = Serving::start_in(workspace, &[(HISTORY_DIR_ENV, named.as_str())]);
+
+    // The row has no failure of its own to carry, so it is drawn with no session,
+    // while the route that would read the history says why it cannot.
+    let row = sidebar_row(&serving, fixture_run::RUN_ID);
+    assert_eq!(row["session"], Value::Null, "{row}");
+    assert_eq!(launching(&serving, fixture_run::RUN_ID).status, 500);
 }
 
 /// The browser tier's corpora record their sessions in stores committed beside

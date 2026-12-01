@@ -70,6 +70,17 @@ pub fn record_claude_session(dir: &Path, session: &str) {
     }
 }
 
+/// Record only the opening of Claude Code session `session`: its prompt and the
+/// Bash call it began with, a turn the hooks still hold open.
+pub fn record_open_claude_turn(dir: &Path, session: &str) {
+    for name in [
+        "claude-code-user-prompt-submit.json",
+        "claude-code-pre-tool-use-bash.json",
+    ] {
+        record(dir, "claude-code", name, session);
+    }
+}
+
 /// Record Codex session `session` as its hooks would: one prompt, then its end.
 pub fn record_codex_session(dir: &Path, session: &str) {
     record(dir, "codex", "codex-user-prompt-submit.json", session);

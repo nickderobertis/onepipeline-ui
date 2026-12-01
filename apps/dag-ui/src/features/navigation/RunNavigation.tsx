@@ -10,6 +10,12 @@ import {
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
+
+/** The nesting level a row is drawn at, as the custom property its CSS indents by. */
+const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
+  "--nav-depth": depth,
+});
+
 import { stateDotClass } from "../../lib/StateBadge";
 import {
   type ProjectBranch,
@@ -274,7 +280,7 @@ function ProjectGroup({
     <fieldset
       aria-label={`Project ${project.label}`}
       className="project-group"
-      style={{ "--nav-depth": depth } as CSSProperties}
+      style={atDepth(depth)}
     >
       <div
         className="project-row"
@@ -346,7 +352,7 @@ function RunRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <li style={{ "--nav-depth": depth } as CSSProperties}>
+    <li style={atDepth(depth)}>
       <div className="run-row">
         {children.length > 0 ? (
           <Chevron

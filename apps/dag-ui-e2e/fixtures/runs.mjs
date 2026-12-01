@@ -3363,9 +3363,29 @@ function writeChannelRun(root) {
  * `launching-sessions.json` is the one source, shared with the Rust journey that
  * records `launching-history/` through oneharness itself.
  */
-const LAUNCHING_SESSIONS = JSON.parse(
-  readFileSync(new URL("./launching-sessions.json", import.meta.url), "utf8"),
-);
+const LAUNCHING_SESSIONS = z
+  .object({
+    "claude-code": z.tuple([z.string().min(1)]),
+    codex: z.tuple([z.string().min(1), z.string().min(1)]),
+    unrecorded: z.string().min(1),
+    answers: z
+      .array(
+        z.object({
+          session: z.string().min(1),
+          item: z.string().min(1),
+          text: z.string().min(1),
+        }),
+      )
+      .min(1),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(
+        new URL("./launching-sessions.json", import.meta.url),
+        "utf8",
+      ),
+    ),
+  );
 const SESSION_S = LAUNCHING_SESSIONS["claude-code"][0];
 const [SESSION_T, SESSION_U] = LAUNCHING_SESSIONS.codex;
 const SESSION_V = LAUNCHING_SESSIONS.unrecorded;

@@ -122,8 +122,11 @@ export interface RunPlace {
   readonly ancestors: readonly string[];
 }
 
-/** How many characters of a session key tell two sessions of one launcher apart. */
-export const SESSION_KEY_SUFFIX = 4;
+/**
+ * How many leading characters of a session key follow a shared launcher word,
+ * to tell two sessions of one launcher apart.
+ */
+export const SESSION_KEY_SHOWN_CHARS = 4;
 
 const latest = (stamps: readonly string[]): string =>
   stamps.reduce((held, at) => (Date.parse(at) > Date.parse(held) ? at : held));
@@ -234,7 +237,7 @@ export function navigationTree(
           key,
           launcher,
           label: shared
-            ? `${launcher} ${key.slice(0, SESSION_KEY_SUFFIX)}`
+            ? `${launcher} ${key.slice(0, SESSION_KEY_SHOWN_CHARS)}`
             : launcher,
           newest,
           updatedAt: latest(members.map((row) => row.updated_at)),

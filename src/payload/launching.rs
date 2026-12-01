@@ -145,11 +145,10 @@ pub(crate) fn conversation(run: &RunId, summary: &RunSummary) -> Result<Option<V
             "name": launcher,
             "project": run,
             "startedAt": started.first().map_or_else(now_rfc3339, |(_, at)| at.clone()),
-            "state": match last {
-                Some(record) => json!(record.status),
-                None if started.is_empty() => json!("unknown"),
-                None => json!("running"),
-            },
+            // The last turn's status once it has closed, and `running` while it is
+            // open. A file `find` answers opens with a recorded turn, so there is
+            // always a last turn to read it off.
+            "state": last.map_or_else(|| json!("running"), |record| json!(record.status)),
             "turns": turns,
         },
         "attribution": {
