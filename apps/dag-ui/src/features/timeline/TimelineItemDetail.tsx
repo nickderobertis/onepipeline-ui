@@ -59,6 +59,7 @@ import {
 import { useConversation } from "./useConversation";
 import { usePinnedHeight } from "./usePinnedHeight";
 import { usePlacedBelowPinned } from "./usePlacedBelowPinned";
+import { useStableEntries } from "./useStableEntries";
 import { useStickyBottom } from "./useStickyBottom";
 
 /** How many turns of a long transcript are handed to the reader at once. */
@@ -505,7 +506,12 @@ function Session({
   // so it stands at the height it keeps once the turn arrives and replaces the note.
   const plotted = turns.length === 0 ? availableTurns : turns;
   const sync = useTimelineScrollSync(
-    plotted.map((turn) => ({ id: turn.id, time: Date.parse(turn.timestamp) })),
+    useStableEntries(
+      plotted.map((turn) => ({
+        id: turn.id,
+        time: Date.parse(turn.timestamp),
+      })),
+    ),
   );
   const pinned = usePinnedHeight("--conversation-focus-offset");
   const focus = focusOf(row, plotted);
