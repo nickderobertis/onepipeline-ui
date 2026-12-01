@@ -94,7 +94,7 @@ function worldEnv(facts: Facts): NodeJS.ProcessEnv {
   return env;
 }
 
-/** Raise `input` through the provisioned CLI before the page is opened; its id. */
+/** Raise `input` through the provisioned CLI; its id. */
 function raise(facts: Facts, input: Record<string, unknown>): string {
   const path = join(facts.workspace, `raise-${String(input.dedup_key)}.json`);
   writeFileSync(
@@ -209,6 +209,14 @@ test("an item that expires at a time a few seconds out says when, leaves the ope
   page,
 }) => {
   const facts = await serveWorld("expiry");
+  // The page is open and has read its list before the item is raised, so its few
+  // seconds are spent on the item reaching an open page, not on the page's own
+  // load: raised first, a load slower than the expiry left the item already
+  // swept when the page first read it.
+  const loads = await openPage(page);
+  await expect(
+    listRegion(page).getByRole("status").filter({ hasText: "Reading" }),
+  ).toHaveCount(0);
   const at = new Date(Date.now() + 6_000).toISOString();
   const title = "Approve the hotfix before the release window closes";
   const id = raise(facts, {
@@ -218,7 +226,6 @@ test("an item that expires at a time a few seconds out says when, leaves the ope
     body: "The hotfix is green; approve it while the window is open.",
     expiry: [{ when: "time", at }],
   });
-  const loads = await openPage(page);
   await expect(card(page, title)).toContainText(`Expires at ${stampOf(at)}`);
 
   // Nothing but the page's own server reads or writes the store from here.
