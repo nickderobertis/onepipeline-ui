@@ -117,6 +117,7 @@ import {
   heldTurnEnvironment,
   heldTurnFacts,
   largeRunViewsFacts,
+  launchingHistoryDir,
   overridesDir,
   preservedFacts,
   projectCentricFacts,
@@ -854,6 +855,10 @@ if (args.stall) {
             `http://127.0.0.1:${originPort}`,
           ),
         facts: () => facts(workspace),
+        // The oneharness history the launching sessions were recorded into,
+        // which the server reads the sidebar's sessions and their
+        // conversations from: this workspace's copy, never the operator's.
+        environment: { ONEHARNESS_HISTORY_DIR: launchingHistoryDir(workspace) },
       };
       if (args["project-centric-corpus"]) {
         corpus = {

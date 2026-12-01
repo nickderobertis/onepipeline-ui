@@ -270,3 +270,139 @@ fn an_unreadable_history_directory_is_a_read_failure_naming_it() {
         "the failure names the history directory: {message}"
     );
 }
+
+/// The browser tier's shared corpus records its launching sessions in a store
+/// committed beside it, because a `.mjs` fixture cannot link the library that
+/// writes one. This holds that store to what `record_payload` and
+/// `record_user_turn` record for the sessions its manifest names, read back
+/// through oneharness itself; `UPDATE_CONTRACT_FIXTURES=1` records it afresh.
+#[test]
+fn the_browser_corpus_history_is_what_oneharness_records() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("apps/dag-ui-e2e/fixtures");
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(fixtures.join("launching-sessions.json")).expect("the manifest"),
+    )
+    .expect("the manifest is JSON");
+    let committed = fixtures.join("launching-history");
+    let scratch = tempfile::tempdir().expect("a scratch store");
+    let fresh = scratch.path().join("history");
+    let names = |harness: &str| -> Vec<String> {
+        manifest[harness]
+            .as_array()
+            .expect("a list of sessions")
+            .iter()
+            .map(|session| session.as_str().expect("a session id").to_owned())
+            .collect()
+    };
+    for session in names("claude-code") {
+        record_claude_session(&fresh, &session);
+    }
+    for session in names("codex") {
+        crate::launching_sessions::record_codex_session(&fresh, &session);
+    }
+    for answer in manifest["answers"].as_array().expect("answers") {
+        let session = answer["session"].as_str().expect("a session");
+        let harness = if names("codex").iter().any(|codex| codex == session) {
+            "codex"
+        } else {
+            "claude-code"
+        };
+        record_item_answer(
+            &fresh,
+            harness,
+            session,
+            answer["item"].as_str().expect("an item"),
+            answer["text"].as_str().expect("its text"),
+        );
+    }
+    if std::env::var_os("UPDATE_CONTRACT_FIXTURES").is_some() {
+        let _ = fs::remove_dir_all(&committed);
+        copy_tree(&fresh, &committed);
+    }
+    let sessions: Vec<String> = names("claude-code")
+        .into_iter()
+        .chain(names("codex"))
+        .collect();
+    for session in &sessions {
+        let read = |dir: &Path| {
+            let file = session_file(dir, session);
+            let turns: Vec<Value> = history::read_user_turns(dir, session)
+                .expect("the turns read")
+                .into_iter()
+                .map(|turn| {
+                    serde_json::json!({
+                        "text": turn.text,
+                        "source": serde_json::to_value(&turn.source).expect("serialize"),
+                        "labels": serde_json::to_value(&turn.labels).expect("serialize"),
+                    })
+                })
+                .collect();
+            let records: Vec<Value> = history::read_session_display(&file)
+                .expect("the session reads")
+                .into_iter()
+                .map(|entry| unstamped(serde_json::to_value(entry).expect("serialize")))
+                .collect();
+            (
+                file.strip_prefix(dir).expect("under the store").to_owned(),
+                turns,
+                records,
+            )
+        };
+        assert_eq!(
+            read(&committed),
+            read(&fresh),
+            "{} is not what oneharness records for {session}; re-run with \
+             UPDATE_CONTRACT_FIXTURES=1",
+            committed.display()
+        );
+    }
+}
+
+/// A recorded entry with what no two recordings share replaced: every id and
+/// instant, and every duration.
+fn unstamped(value: Value) -> Value {
+    match value {
+        Value::String(text) => {
+            let uuid = text.len() == 36 && text.chars().filter(|c| *c == '-').count() == 4;
+            let instant = text.len() >= 20
+                && text.as_bytes()[4] == b'-'
+                && text.contains('T')
+                && text.ends_with('Z');
+            Value::String(if uuid {
+                "<id>".to_owned()
+            } else if instant {
+                "<instant>".to_owned()
+            } else {
+                text
+            })
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(unstamped).collect()),
+        Value::Object(members) => Value::Object(
+            members
+                .into_iter()
+                .map(|(key, member)| {
+                    let member = if key.ends_with("_ms") || key.ends_with("Ms") {
+                        Value::Null
+                    } else {
+                        unstamped(member)
+                    };
+                    (key, member)
+                })
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("the directory");
+    for entry in fs::read_dir(from).expect("the directory reads") {
+        let entry = entry.expect("an entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("a type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).expect("copy the file");
+        }
+    }
+}

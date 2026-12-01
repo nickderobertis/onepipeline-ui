@@ -1,0 +1,477 @@
+/**
+ * The launching sessions at the top of the sidebar, over the runs they
+ * launched, and each session's conversation — against the built view and the
+ * real read API over the shared corpus, whose oneharness history records three
+ * sessions (`fixtures/launching-history`, recorded through oneharness itself by
+ * `tests/e2e/launching_session.rs`).
+ *
+ * The corpus (`fixtures/runs.mjs`): session S (`claude-code`) launched R1 in
+ * alpha and R2, a planning run, in beta; R2's spikes run C2, in gamma, has a
+ * child C3, and R1's follow-ups runs C1 and C1b are in delta. Sessions T and U
+ * (both `codex`) launched T1 then T2 in alpha, and U1 in beta, U1 carrying a
+ * title longer than a sidebar line (manager ruling `a12`). W in alpha names a
+ * session with no recorded history, Q in alpha names none and has a child, and
+ * O's parent is a run that does not exist.
+ */
+
+import {
+  dagConversationSchema,
+  runListSchema,
+} from "@onepipeline-ui/dag-model";
+import {
+  type APIRequestContext,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
+import { fixture } from "./fixture-facts";
+import { expandProjects } from "./observatory-locators";
+
+const launched = () => fixture().launched;
+const run = (key: string): string => {
+  const id = launched().runs[key];
+  if (id === undefined) throw new Error(`the corpus launched no ${key}`);
+  return id;
+};
+const started = (key: string): string => {
+  const at = launched().started[key];
+  if (at === undefined) throw new Error(`the corpus launched no ${key}`);
+  return at;
+};
+const literal = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const navigation = (page: Page): Locator =>
+  page.getByRole("navigation", { name: "Projects" });
+const session = (page: Page, label: string): Locator =>
+  navigation(page).getByRole("group", {
+    name: `Session ${label}`,
+    exact: true,
+  });
+const sessionButton = (page: Page, label: string): Locator =>
+  session(page, label).getByRole("button", { name: label, exact: true });
+const projectIn = (scope: Locator, label: string): Locator =>
+  scope.getByRole("group", { name: `Project ${label}`, exact: true });
+/**
+ * The project group of the runs with no recorded session: the last group of
+ * that name, because every session's groups are drawn before them.
+ */
+const plainProject = (page: Page, label: string): Locator =>
+  projectIn(navigation(page), label).last();
+/** A project row's own button: its name and how many runs it draws. */
+const projectOpen = (group: Locator, label: string, count: number): Locator =>
+  group.getByRole("button", {
+    name: `${label} ${count} shown runs`,
+    exact: true,
+  });
+const projectToggle = (group: Locator, label: string): Locator =>
+  group.getByRole("button", {
+    name: new RegExp(`^(Expand|Collapse) ${literal(label)}$`),
+  });
+/** A run's row: its state dot's name, then its own. */
+const runRow = (scope: Locator, id: string): Locator =>
+  scope.getByRole("button", { name: new RegExp(`^[a-z-]+ ${literal(id)}$`) });
+/** Every run row under `scope`, chevrons left out. */
+const runRows = (scope: Locator): Locator =>
+  scope.getByRole("button", { name: /^[a-z-]+ dag-ui-session-/ });
+const runsOf = (scope: Locator, label: string): Locator =>
+  scope.getByRole("list", { name: `Runs of ${label}`, exact: true });
+const childrenOf = (scope: Locator, id: string): Locator =>
+  scope.getByRole("list", { name: `Child runs of ${id}`, exact: true });
+const runChevron = (scope: Locator, id: string): Locator =>
+  scope.getByRole("button", {
+    name: new RegExp(`^(Expand|Collapse) ${literal(id)}$`),
+  });
+const runHeading = (page: Page, id: string): Locator =>
+  page
+    .getByRole("region", { name: "Run header" })
+    .getByRole("heading", { name: id, exact: true });
+
+/** The session keys the run list serves for these runs' launching sessions. */
+async function sessionKeys(
+  request: APIRequestContext,
+  keys: readonly string[],
+): Promise<Record<string, string>> {
+  const response = await request.get(
+    `/api/v2/runs?select=${keys.map(run).join(",")}`,
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  const listed = runListSchema.parse(await response.json());
+  return Object.fromEntries(
+    keys.map((key) => {
+      const sessionKey = listed.runs.find((row) => row.run_id === run(key))
+        ?.launch?.session_key;
+      if (sessionKey === undefined)
+        throw new Error(`${key} is listed with no session key`);
+      return [key, sessionKey];
+    }),
+  );
+}
+
+const codexLabel = (key: string | undefined) =>
+  `codex ${(key ?? "").slice(0, 4)}`;
+
+async function openHost(page: Page, query = ""): Promise<void> {
+  await page.goto(`/?page=host${query}`);
+  await expect(sessionButton(page, "claude-code")).toBeVisible();
+}
+
+test("the sidebar is one list: each session by its newest activity, then the projects of the runs with no recorded session", async ({
+  page,
+  request,
+}) => {
+  const keys = await sessionKeys(request, ["r1", "t1", "u1", "w"]);
+  const tLabel = codexLabel(keys.t1);
+  const uLabel = codexLabel(keys.u1);
+  await openHost(page);
+  const nav = navigation(page);
+
+  // S, U, T by their runs' latest activity — though T2 was launched after
+  // every run of S — with a key suffix only where a launcher word is shared.
+  expect(
+    await nav
+      .getByRole("group", { name: /^Session / })
+      .evaluateAll((groups) =>
+        groups.map((group) => group.getAttribute("aria-label")),
+      ),
+  ).toStrictEqual([
+    "Session claude-code",
+    `Session ${uLabel}`,
+    `Session ${tLabel}`,
+  ]);
+  await expect(sessionButton(page, "claude-code")).toHaveText("claude-code");
+  await expect(sessionButton(page, uLabel)).toHaveText(uLabel);
+  await expect(sessionButton(page, tLabel)).toHaveText(tLabel);
+  // Then the project groups, straight after, with no heading or separator:
+  // the navigation's only heading is its brand.
+  await expect(nav.getByRole("heading")).toHaveText(["DAG Observatory"]);
+  const lastSession = await session(page, tLabel).boundingBox();
+  const firstPlain = await plainProject(page, "alpha").boundingBox();
+  expect(lastSession).not.toBeNull();
+  expect(firstPlain).not.toBeNull();
+  if (lastSession === null || firstPlain === null) return;
+  expect(firstPlain.y).toBeGreaterThanOrEqual(
+    lastSession.y + lastSession.height,
+  );
+
+  // A session's tooltip names its key and its newest run's launch time: R2 is
+  // S's newest launch, though R1 was active later, and T2 is T's.
+  const sTitle = await sessionButton(page, "claude-code").getAttribute("title");
+  expect(sTitle).toContain(keys.r1);
+  expect(sTitle).toContain(started("r2"));
+  const tTitle = await sessionButton(page, tLabel).getAttribute("title");
+  expect(tTitle).toContain(keys.t1);
+  expect(tTitle).toContain(started("t2"));
+
+  // Sessions start expanded and every project row collapsed, to its count of
+  // the runs drawn directly under it.
+  const s = session(page, "claude-code");
+  await expect(projectOpen(projectIn(s, "alpha"), "alpha", 1)).toBeVisible();
+  await expect(projectOpen(projectIn(s, "beta"), "beta", 1)).toBeVisible();
+  await expect(runRows(s)).toHaveCount(0);
+  const t = session(page, tLabel);
+  await expect(t.getByRole("group", { name: /^Project / })).toHaveCount(1);
+  await expect(projectOpen(projectIn(t, "alpha"), "alpha", 2)).toBeVisible();
+  await expect(runRows(t)).toHaveCount(0);
+  // W, whose session has no history, and Q — not Q's child.
+  const alpha = plainProject(page, "alpha");
+  await expect(projectOpen(alpha, "alpha", 2)).toBeVisible();
+  await expect(runRows(alpha)).toHaveCount(0);
+
+  // No row stands for W's session, whose history was never recorded, and W
+  // is drawn beside Q.
+  const wKey = keys.w ?? "";
+  expect(wKey).not.toBe("");
+  await expandProjects(page);
+  await expect(nav).not.toContainText(wKey);
+  for (const button of await nav.getByRole("button").all())
+    expect((await button.getAttribute("title")) ?? "").not.toContain(wKey);
+  await expect(runRow(runsOf(alpha, "alpha"), run("w"))).toBeVisible();
+  await expect(runRow(runsOf(alpha, "alpha"), run("q"))).toBeVisible();
+});
+
+test("a project row opens its newest launch and its chevron only opens or closes it", async ({
+  page,
+  request,
+}) => {
+  const keys = await sessionKeys(request, ["t1"]);
+  await openHost(page);
+  const s = session(page, "claude-code");
+
+  // S's alpha row: expanded, R1 chosen and its page open; beta stays shut.
+  await projectOpen(projectIn(s, "alpha"), "alpha", 1).click();
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${run("r1")}(&|$)`));
+  await expect(runHeading(page, run("r1"))).toBeVisible();
+  await expect(runRows(runsOf(s, "alpha"))).toHaveText([run("r1")]);
+  await expect(runRow(s, run("r1"))).toHaveAttribute("aria-current", "page");
+  await expect(projectToggle(projectIn(s, "beta"), "beta")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+
+  // T's alpha row opens T2, its newest launch, though T1 was active later.
+  const t = session(page, codexLabel(keys.t1));
+  await projectOpen(projectIn(t, "alpha"), "alpha", 2).click();
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${run("t2")}(&|$)`));
+  await expect(runRows(runsOf(t, "alpha"))).toHaveText([run("t2"), run("t1")]);
+
+  // A chevron opens and closes, and chooses nothing.
+  const alpha = plainProject(page, "alpha");
+  const before = page.url();
+  await projectToggle(alpha, "alpha").click();
+  await expect(runRows(runsOf(alpha, "alpha"))).toHaveText([
+    run("q"),
+    run("w"),
+  ]);
+  expect(page.url()).toBe(before);
+  await projectToggle(alpha, "alpha").click();
+  await expect(runRows(alpha)).toHaveCount(0);
+  expect(page.url()).toBe(before);
+});
+
+test("an address naming a nested run opens every row over it, and nothing else", async ({
+  page,
+}) => {
+  await page.goto(`/?run=${run("c3")}&view=graph`);
+  const s = session(page, "claude-code");
+  const c3 = runRow(childrenOf(s, run("c2")), run("c3"));
+  await expect(c3).toBeVisible();
+  await expect(c3).toHaveAttribute("aria-current", "page");
+  for (const over of ["r2", "c2"])
+    await expect(runChevron(s, run(over))).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  // S's beta row is the one project row open.
+  await expect(
+    navigation(page).getByRole("button", { name: /^Collapse [a-z]+$/ }),
+  ).toHaveCount(1);
+  await expect(projectToggle(projectIn(s, "beta"), "beta")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
+test("every row is one line of names, and child runs nest under the run they were launched for", async ({
+  page,
+}) => {
+  await openHost(page);
+  await expandProjects(page);
+  const nav = navigation(page);
+
+  // One line each, the long title cut short rather than wrapped.
+  const buttons = await nav
+    .getByRole("group", { name: /^(Session|Project) / })
+    .getByRole("button")
+    .all();
+  expect(buttons.length).toBeGreaterThan(30);
+  for (const button of buttons) {
+    const found = await button.boundingBox();
+    if (found !== null) expect(found.height).toBeLessThan(36);
+  }
+  const long = runRow(nav, run("u1")).getByText(run("u1"), { exact: true });
+  expect(
+    await long.evaluate((name) => name.scrollWidth > name.clientWidth),
+  ).toBe(true);
+
+  // A run row is its dot and its name: no project, time, kind tag or count;
+  // its kind, state and counts are its tooltip.
+  for (const key of Object.keys(launched().runs)) {
+    const row = runRow(nav, run(key));
+    await expect(row).toHaveText(run(key));
+    await expect(row.getByRole("note")).toHaveCount(0);
+  }
+  await expect(runRow(nav, run("c2"))).toHaveAttribute("title", /^spikes · /);
+
+  // Each run is drawn once, under the run it was launched for: newest launch
+  // first, though C1 was active after C1b.
+  for (const key of ["c1", "c1b", "c2", "c3", "q_child"])
+    await expect(runRow(nav, run(key))).toHaveCount(1);
+  const s = session(page, "claude-code");
+  await expect(runRows(childrenOf(s, run("r1")))).toHaveText([
+    run("c1b"),
+    run("c1"),
+  ]);
+  await expect(runRows(childrenOf(s, run("r2")))).toHaveText([
+    run("c2"),
+    run("c3"),
+  ]);
+  await expect(runRows(childrenOf(s, run("c2")))).toHaveText([run("c3")]);
+  await expect(
+    runRows(childrenOf(plainProject(page, "alpha"), run("q"))),
+  ).toHaveText([run("q_child")]);
+  // O names a run nobody holds, so it is a root of its own project.
+  await expect(
+    runRows(runsOf(plainProject(page, "gamma"), "gamma")),
+  ).toHaveText([run("o")]);
+});
+
+test("runs with children start collapsed and open one level at a time", async ({
+  page,
+}) => {
+  await openHost(page);
+  const s = session(page, "claude-code");
+  await projectToggle(projectIn(s, "alpha"), "alpha").click();
+  await projectToggle(projectIn(s, "beta"), "beta").click();
+  const alpha = plainProject(page, "alpha");
+  await projectToggle(alpha, "alpha").click();
+  // R1, R2 and Q show a chevron and no count, and their children are closed.
+  for (const [scope, id] of [
+    [s, run("r1")],
+    [s, run("r2")],
+    [alpha, run("q")],
+  ] as const) {
+    await expect(runChevron(scope, id)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(childrenOf(scope, id)).toHaveCount(0);
+    await expect(runRow(scope, id)).toHaveText(id);
+  }
+  await runChevron(s, run("r1")).click();
+  await expect(runRows(childrenOf(s, run("r1")))).toHaveText([
+    run("c1b"),
+    run("c1"),
+  ]);
+  await runChevron(s, run("r2")).click();
+  await expect(runRows(childrenOf(s, run("r2")))).toHaveText([run("c2")]);
+  await expect(runChevron(s, run("c2"))).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await runChevron(s, run("c2")).click();
+  await expect(runRow(s, run("c3"))).toBeVisible();
+  await runChevron(s, run("r2")).click();
+  await expect(runRow(s, run("c2"))).toHaveCount(0);
+  await expect(runRow(s, run("c3"))).toHaveCount(0);
+  await s
+    .getByRole("button", { name: "Collapse session claude-code", exact: true })
+    .click();
+  await expect(s.getByRole("group")).toHaveCount(0);
+  await expect(runRows(s)).toHaveCount(0);
+});
+
+test("a hidden kind's runs give their place to their shown children, and are counted there", async ({
+  page,
+}) => {
+  await openHost(page, "&hide-kind=spikes");
+  const s = session(page, "claude-code");
+  await expandProjects(page);
+  await expect(runRow(s, run("c2"))).toHaveCount(0);
+  await expect(runRows(childrenOf(s, run("r2")))).toHaveText([run("c3")]);
+
+  await openHost(page, "&hide-kind=planning");
+  const beta = projectIn(s, "beta");
+  await expect(projectOpen(beta, "beta", 1)).toBeVisible();
+  await projectToggle(beta, "beta").click();
+  await expect(runRow(s, run("r2"))).toHaveCount(0);
+  await expect(runRows(runsOf(beta, "beta"))).toHaveText([run("c2")]);
+});
+
+for (const key of ["c1", "c3", "r2", "w"])
+  test(`choosing ${key} opens its run page`, async ({ page }) => {
+    await openHost(page);
+    await expandProjects(page);
+    await runRow(navigation(page), run(key)).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]run=${run(key)}(&|$)`));
+    await expect(runHeading(page, run(key))).toBeVisible();
+  });
+
+test("choosing a session opens its conversation, read on its newest run", async ({
+  page,
+  request,
+}) => {
+  const keys = await sessionKeys(request, ["r1", "t1"]);
+  await openHost(page);
+  const asked = page.waitForRequest((sent) =>
+    sent.url().includes("/conversations/launching-session"),
+  );
+  await sessionButton(page, "claude-code").click();
+  expect(new URL((await asked).url()).pathname).toBe(
+    `/api/v2/runs/${run("r2")}/conversations/launching-session`,
+  );
+  await expect(page).toHaveURL(new RegExp(`[?&]session=${keys.r1}(&|$)`));
+  await expect(sessionButton(page, "claude-code")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // The view a dispatch's conversation opens in, its turns in order.
+  const detail = page.getByRole("region", { name: "Timeline item detail" });
+  // Each turn's opening words, before any markdown the card renders them with.
+  const turns = [
+    launched().prompt.slice(0, 26),
+    "Large",
+    "Roughly oval, with one flat edge",
+    launched().answer.split("\n")[0] ?? "",
+  ];
+  const tops: number[] = [];
+  for (const [index, words] of turns.entries()) {
+    // The two answers are whole paragraphs of their own; the first prompt and
+    // the item's answer run on past the words matched here.
+    const exact = index === 1 || index === 2;
+    const found = detail.getByText(words, { exact }).first();
+    await expect(found).toBeVisible();
+    tops.push((await found.boundingBox())?.y ?? Number.NaN);
+  }
+  expect([...tops].sort((a, b) => a - b)).toStrictEqual(tops);
+  // And the document it read is the route's conversation document.
+  const served = dagConversationSchema.parse(
+    await (
+      await request.get(
+        `/api/v2/runs/${run("r2")}/conversations/launching-session`,
+      )
+    ).json(),
+  );
+  expect(served.conversation.turns.map((turn) => turn.user)).toStrictEqual([
+    launched().prompt,
+    "Large",
+    "Roughly oval, with one flat edge",
+    launched().answer,
+  ]);
+  expect(
+    served.conversation.turns[0]?.tools.some((tool) => tool.name === "Bash"),
+  ).toBe(true);
+
+  // T's conversation is read through T2, its newest launch.
+  const tLabel = codexLabel(keys.t1);
+  const askedT = page.waitForRequest((sent) =>
+    sent.url().includes("/conversations/launching-session"),
+  );
+  await sessionButton(page, tLabel).click();
+  expect(new URL((await askedT).url()).pathname).toBe(
+    `/api/v2/runs/${run("t2")}/conversations/launching-session`,
+  );
+});
+
+test("the long-titled run's header carries what any run's does, and no session control", async ({
+  page,
+}) => {
+  const controls = async (id: string) => {
+    await page.goto(`/?run=${id}&view=graph`);
+    const header = page.getByRole("region", { name: "Run header" });
+    await expect(runHeading(page, id)).toBeVisible();
+    await expect(header.getByRole("tab", { name: /Graph/ })).toBeVisible();
+    const named: string[] = [];
+    for (const role of [
+      "heading",
+      "button",
+      "tab",
+      "combobox",
+      "link",
+    ] as const)
+      for (const element of await header.getByRole(role).all())
+        named.push(
+          `${role}:${((await element.getAttribute("aria-label")) ?? (await element.textContent()) ?? "").replace(id, "<title>")}`,
+        );
+    return named;
+  };
+  // W was launched from a session with no history: a run's header as it was
+  // before any session could be shown.
+  const plain = await controls(run("w"));
+  const long = await controls(run("u1"));
+  expect(long).toStrictEqual(plain);
+  expect(long.join("\n")).not.toMatch(/session/i);
+  await expect(runHeading(page, run("u1"))).toHaveAttribute("title", run("u1"));
+});
