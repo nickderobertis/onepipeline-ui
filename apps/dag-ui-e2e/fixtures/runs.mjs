@@ -3626,15 +3626,19 @@ function writeLaunchedRuns(root, workspace) {
 
 /** What a journey needs to know of the launching sessions and their runs. */
 function launchedFacts() {
-  const prompt = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../../tests/fixtures/hook-payloads/claude-code-user-prompt-submit.json",
-        import.meta.url,
+  const { prompt } = z
+    .object({ prompt: z.string().min(1) })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          new URL(
+            "../../../tests/fixtures/hook-payloads/claude-code-user-prompt-submit.json",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
       ),
-      "utf8",
-    ),
-  ).prompt;
+    );
   return {
     runs: Object.fromEntries(LAUNCHED_RUNS.map((run) => [run.key, run.id])),
     started: Object.fromEntries(

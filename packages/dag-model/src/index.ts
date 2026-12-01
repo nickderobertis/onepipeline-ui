@@ -298,7 +298,10 @@ export const API_V2_FILTER_PROFILES = {
  * `message` and `reasoning` events at the index its tools are numbered on, and
  * `assistant` is the reply alone, `reasoning` `null`. The literal moves because a
  * client written against `29` shows the reply and loses what was said before it.
- * `31` is the session that launched a run: a sidebar row carries `session` and
+ * `31` is the judge's turns, transcribed and tied to the work they ruled on: a
+ * judge turn carries `judge`, a worker turn `judged_by`, and a recorded tool its
+ * `status` and `toolCallId`.
+ * `32` is the session that launched a run: a sidebar row carries `session` and
  * `parent`, and the conversation route serves `launching-session`.
  */
 export const TELEMETRY_SCHEMA_VERSION = 32;

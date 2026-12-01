@@ -256,6 +256,30 @@ test("an address naming a nested run opens every row over it, and nothing else",
   );
 });
 
+test("returning to a run after a session's page opens the rows over it again", async ({
+  page,
+}) => {
+  await page.goto(`/?run=${run("c3")}&view=graph`);
+  const s = session(page, "claude-code");
+  const c3 = runRow(childrenOf(s, run("c2")), run("c3"));
+  await expect(c3).toBeVisible();
+  // The reader closes the rows over C3, then leaves the run for S's page.
+  await projectToggle(projectIn(s, "beta"), "beta").click();
+  await expect(c3).toHaveCount(0);
+  await sessionButton(page, "claude-code").click();
+  await expect(page).toHaveURL(/[?&]session=/);
+
+  // Back on C3, its project row and the runs it is nested under open again.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`[?&]run=${run("c3")}(&|$)`));
+  await expect(c3).toBeVisible();
+  await expect(c3).toHaveAttribute("aria-current", "page");
+  await expect(projectToggle(projectIn(s, "beta"), "beta")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
 test("every row is one line of names, and child runs nest under the run they were launched for", async ({
   page,
 }) => {
@@ -333,11 +357,8 @@ test("a child whose parent label names a run id past 64 characters nests under i
     // Drawn at the same depth, as a chevron and a button holding one dot.
     return {
       left: Math.round(box?.x ?? Number.NaN),
-      ...(await row.evaluate((element) => ({
-        tag: element.tagName,
-        dots: element.querySelectorAll("[role=img]").length,
-        cells: element.parentElement?.children.length ?? 0,
-      }))),
+      dots: await row.getByRole("img").count(),
+      chevrons: await runChevron(s, id).count(),
     };
   };
   expect(await drawn(run("r1"))).toStrictEqual(await drawn(run("r2")));
@@ -544,9 +565,18 @@ test("an address naming a session the sidebar does not list lands where an addre
     "aria-current",
     "page",
   );
-  await expect(navigation(page).locator('[aria-current="page"]')).toHaveCount(
-    1,
-  );
+  await expect
+    .poll(() =>
+      navigation(page)
+        .getByRole("button")
+        .evaluateAll(
+          (buttons) =>
+            buttons.filter(
+              (button) => button.getAttribute("aria-current") === "page",
+            ).length,
+        ),
+    )
+    .toBe(1);
   expect(asked).toStrictEqual([]);
 });
 

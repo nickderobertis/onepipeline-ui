@@ -82,6 +82,10 @@ export function useProjectNavigation(
     openRuns.add(place.ancestors);
     if (place.session !== undefined) closedSessions.remove([place.session]);
   }
+  // Leaving runs (a session's page) forgets the reveal, so returning to the
+  // same run opens the rows over it again.
+  if (selectedRunId === undefined && revealed !== undefined)
+    setRevealed(undefined);
 
   return useMemo(() => {
     const kinds = [

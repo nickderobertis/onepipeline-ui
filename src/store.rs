@@ -621,6 +621,7 @@ impl RunStore {
     /// and the oneharness history that session recorded — never the journal.
     /// A run that is not under the root is refused as every run route refuses
     /// one, before anything is read.
+    // llmlint: ignore[authorization_enforced_server_side] `docs/contract.md` fixes this surface with no principal to authorize — no accounts, one server-wide `--session`, `--bind` on loopback by default (the router's own block in `src/server.rs` states it) — and this read serves the launching session's history under exactly the access every other conversation read here has, the history being the operator's own oneharness store the process already reads; adding a check would be a contract change this repository may not make.
     fn launching_session(&self, run: &RunId) -> Result<Value, ApiError> {
         let paths = self.present(run)?;
         let summary = RunSummary::of(&paths).map_err(|_| ApiError::RunNotFound(run.clone()))?;
