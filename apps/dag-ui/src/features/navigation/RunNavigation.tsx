@@ -79,7 +79,8 @@ export function RunNavigation({
   );
   const { kinds } = navigation;
   const list = useRef<HTMLDivElement>(null);
-  useRowMotion(list, navigation.tree);
+  // What is open moves rows as much as the rows themselves do.
+  useRowMotion(list, navigation);
   return (
     <nav
       aria-label="Projects"

@@ -5,7 +5,7 @@
  */
 
 import { join } from "node:path";
-import { projectListSchema } from "@onepipeline-ui/dag-model";
+import { projectListSchema, subscribedSchema } from "@onepipeline-ui/dag-model";
 import {
   type APIRequestContext,
   expect,
@@ -14,7 +14,7 @@ import {
   test,
 } from "@playwright/test";
 import { z } from "zod";
-import { runs } from "./fixture-facts";
+import { fixture, runs } from "./fixture-facts";
 import { startFixtureServer } from "./fixture-server";
 import { appendRecords } from "./load/journal";
 import { DESKTOP, PHONE } from "./viewports";
@@ -43,6 +43,18 @@ const runRows = (scope: Locator): Locator =>
 const runRow = (scope: Locator, run: string): Locator =>
   scope.getByRole("button", { name: new RegExp(run) });
 
+/** The sidebar's rows, as a subscription's snapshot serves them. */
+async function sidebarRows(request: APIRequestContext) {
+  const created = await request.post("/api/v2/subscriptions", {
+    data: { view: { type: "sidebar" } },
+  });
+  const subscribed = subscribedSchema.parse(await created.json());
+  await request.delete(`/api/v2/subscriptions/${subscribed.subscription}`);
+  if (subscribed.initial.type !== "snapshot")
+    throw new Error("a fresh subscription answers a snapshot");
+  return subscribed.initial.snapshot.sidebar ?? [];
+}
+
 /** Served projects, each with its runs newest first as the navigation lists them. */
 async function servedProjects(request: APIRequestContext) {
   return projectListSchema.parse(
@@ -56,19 +68,22 @@ async function box(locator: Locator) {
   return found;
 }
 
-/** Dot, name and tag share one line: each one's vertical centre within a pixel or two. */
+/**
+ * Dot and name share one line — each one's vertical centre within a pixel or
+ * two — the name inside the row, and nothing else on it: no kind tag, and no
+ * counts, the selected row's included.
+ */
 async function expectOneLine(row: Locator, run: string): Promise<void> {
   const dot = await box(row.getByRole("img"));
   const name = await box(row.getByText(run, { exact: true }));
-  const tag = await box(row.getByRole("note"));
   const middle = (part: { y: number; height: number }) =>
     part.y + part.height / 2;
   expect(Math.abs(middle(dot) - middle(name))).toBeLessThanOrEqual(2);
-  expect(Math.abs(middle(tag) - middle(name))).toBeLessThanOrEqual(2);
   expect(dot.x + dot.width).toBeLessThanOrEqual(name.x);
-  expect(name.x + name.width).toBeLessThanOrEqual(tag.x);
   const whole = await box(row);
-  expect(tag.x + tag.width).toBeLessThanOrEqual(whole.x + whole.width);
+  expect(name.x + name.width).toBeLessThanOrEqual(whole.x + whole.width);
+  await expect(row.getByRole("note")).toHaveCount(0);
+  await expect(row).toHaveText(run);
 }
 
 for (const size of [WIDE, PHONE] as const) {
@@ -87,14 +102,34 @@ for (const size of [WIDE, PHONE] as const) {
     const holding = projects.find((group) =>
       group.runs.some((run) => run.run_id === runs().live),
     );
+    // Another project whose runs no launching session holds, so its group is
+    // drawn whole at the top level of the list.
+    const launchedProjects: readonly string[] = Object.values(
+      fixture().launched.projects,
+    );
     const other = projects.find(
-      (group) => group !== holding && group.runs.length > 0,
+      (group) =>
+        group !== holding &&
+        group.runs.length > 0 &&
+        !launchedProjects.includes(group.project ?? ""),
     );
     if (holding === undefined || other === undefined)
       throw new Error("the fixture serves two projects with runs");
+    // One project row per project of the root runs with no recorded session,
+    // and one per project of each session's root runs.
+    const rows = await sidebarRows(request);
+    const held = new Set(rows.map((row) => row.id));
+    const rooted = rows.filter(
+      (row) => row.parent === null || !held.has(row.parent),
+    );
+    const projectRows = new Set(
+      rooted.map(
+        (row) => `${row.session?.key ?? ""}|${row.group?.project ?? ""}`,
+      ),
+    );
     await expect(
       navigation(page).getByRole("group", { name: /^Project / }),
-    ).toHaveCount(projects.length);
+    ).toHaveCount(projectRows.size);
     // Only the selected run's project lists its runs, under a row with its count.
     await expect(runRows(navigation(page))).toHaveCount(holding.runs.length);
     await expect(
@@ -310,7 +345,7 @@ test("growing past phone width closes an open drawer and leaves the main area us
 
 const longFactsSchema = z.object({ longNamedRun: z.string().min(1) });
 
-test("a long name and tag stay aligned on one line, and only the selected run's row shows its counts", async ({
+test("a long name is cut short on its one line, and no row shows its counts, the selected one included", async ({
   page,
 }) => {
   const server = await startFixtureServer("long-rows", [
@@ -322,10 +357,15 @@ test("a long name and tag stay aligned on one line, and only the selected run's 
     await page.goto(`${server.origin}/?run=${longNamedRun}&view=graph`);
     const row = runRow(navigation(page), longNamedRun);
     await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("aria-current", "page");
     await expectOneLine(row, longNamedRun);
     const name = row.getByText(longNamedRun, { exact: true });
-    // The name has the room the dot and the tag leave rather than dead space.
+    // The name has the room the dot leaves rather than dead space, and is cut
+    // short rather than wrapped.
     expect((await box(name)).width).toBeGreaterThan(60);
+    expect(
+      await name.evaluate((cut) => cut.scrollWidth > cut.clientWidth),
+    ).toBe(true);
 
     await page.setViewportSize({ width: PHONE.width, height: PHONE.height });
     await menu(page).click();
@@ -334,13 +374,10 @@ test("a long name and tag stay aligned on one line, and only the selected run's 
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: WIDE.width, height: WIDE.height });
 
-    // The selected row carries a second line with what its title says; another,
-    // only the title.
+    // The selected row's state and counts are its tooltip, as every row's are.
     const reading = await row.getAttribute("title");
     if (reading === null) throw new Error("the selected row has no title");
-    const counts = row.getByText(reading, { exact: true });
-    await expect(counts).toBeVisible();
-    expect((await box(counts)).y).toBeGreaterThan((await box(name)).y);
+    await expect(row.getByText(reading, { exact: true })).toHaveCount(0);
 
     const group = navigation(page).getByRole("group", {
       name: "Project project-centric",
@@ -411,17 +448,35 @@ for (const motion of ["no-preference", "reduce"] as const) {
       const rows = runRows(ordering);
       await expect(rows.nth(3)).toHaveText(UNDATED.first);
       await expect(rows.nth(4)).toHaveText(UNDATED.second);
+      const swapped = [UNDATED.first, UNDATED.second] as const;
+      const places = async () =>
+        Promise.all(
+          swapped.map(async (id) => (await box(runRow(ordering, id))).y),
+        );
+      const before = await places();
 
       swap(server.workspace);
       await expect(rows.nth(3)).toHaveText(UNDATED.second, { timeout: 20_000 });
       await expect(rows.nth(4)).toHaveText(UNDATED.first);
+      await expect
+        .poll(() =>
+          runRows(ordering).evaluateAll(
+            (all) => all.flatMap((row) => row.getAnimations()).length,
+          ),
+        )
+        .toBe(0);
+      const after = await places();
 
+      // Each row that changed its place on screen travels from where it was; a
+      // row its group's own move left where it was has nowhere to travel from.
       const started = await page.evaluate(() => window.startedAnimations ?? []);
+      expect(after[1]).toBeLessThan(before[1] ?? 0);
       if (motion === "reduce") expect(started).toStrictEqual([]);
-      else {
-        expect(started).toContain(`run:${UNDATED.second}`);
-        expect(started).toContain(`run:${UNDATED.first}`);
-      }
+      else
+        for (const [index, id] of swapped.entries())
+          if (after[index] === before[index])
+            expect(started).not.toContain(`run:${id}`);
+          else expect(started).toContain(`run:${id}`);
       // A project opening pushes rows without their changing places: none travels.
       const settled = started.length;
       await page.waitForTimeout(400);
