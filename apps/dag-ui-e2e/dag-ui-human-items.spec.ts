@@ -5676,12 +5676,28 @@ for (const [width, height] of [
     // The list ends where the bar starts, so what scrolls past is clipped by it.
     const listed = await box(listRegion(page));
     expect(listed.y + listed.height).toBeLessThanOrEqual(region.y + 1);
-    for (const action of await page
+    // Every shown, enabled card action, measured in one frame: the Complete just
+    // pressed takes its card out of the list when its receipt lands, so a list of
+    // positional locators read one by one ran past its own end and waited there.
+    const actions = await page
       .getByRole("article")
       .getByRole("button")
-      .all()) {
-      if (!(await action.isVisible()) || !(await action.isEnabled())) continue;
-      const button = await box(action);
+      .evaluateAll((found) =>
+        found.flatMap((action) => {
+          const at = action.getBoundingClientRect();
+          const shown =
+            at.width > 0 &&
+            at.height > 0 &&
+            getComputedStyle(action).visibility !== "hidden";
+          const enabled =
+            !(action instanceof HTMLButtonElement && action.disabled) &&
+            action.getAttribute("aria-disabled") !== "true";
+          return shown && enabled
+            ? [{ x: at.x, y: at.y, width: at.width, height: at.height }]
+            : [];
+        }),
+      );
+    for (const button of actions) {
       if (button.y + button.height <= listed.y) continue;
       if (button.y >= listed.y + listed.height) continue;
       expect(overlap(button, region), "a card action under the bar").toBe(
