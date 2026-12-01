@@ -851,9 +851,21 @@ test("follows a read segment the plot moves with nothing scrolling", async ({
     .getByRole("button", { name: /^Run-level · monitor/ });
   const at = await segment.boundingBox();
   if (at === null) throw new Error("the segment is not laid out");
-  // Over the segment's far end, so the zoom draws its start leftwards while the
-  // segment stays under the pointer and the reading stays this segment's.
-  await page.mouse.move(at.x + at.width * 0.75, at.y + at.height / 2);
+  // Over the segment's far half, so the zoom draws its start leftwards while the
+  // segment stays under the pointer and the reading stays this segment's. The line
+  // overlays every lane, and the live run's later bars come to lie over parts of
+  // this one as the suite grows it, so the point is one where this segment is what
+  // is painted: the package reads the bar under the pointer before any other.
+  const point = await segment.evaluate((bar) => {
+    const box = bar.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    for (let x = box.right - 2; x > box.left + box.width / 2; x -= 2)
+      if (bar.contains(document.elementFromPoint(x, y))) return { x, y };
+    return undefined;
+  });
+  if (point === undefined)
+    throw new Error("no point of the segment's far half is drawn uncovered");
+  await page.mouse.move(point.x, point.y);
   const reading = page.getByTestId("timeline-popover");
   await expect(reading).toContainText("Lane: monitor");
   const before = await reading.boundingBox();
