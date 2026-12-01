@@ -6,6 +6,13 @@
       "session": "claude-code-supervising-session",
       "text": "Keep them for one more release."
     },
-    { "session": "claude-code-supervising-session", "text": "eu-west" }
+    {
+      "session": "claude-code-supervising-session",
+      "text": "eu-west"
+    },
+    {
+      "session": "claude-code-supervising-session",
+      "text": "Filed as INFRA-212."
+    }
   ]
 }
