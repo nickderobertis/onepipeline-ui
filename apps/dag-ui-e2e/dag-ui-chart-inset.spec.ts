@@ -12,7 +12,8 @@ import { turnGroupToggle } from "./observatory-locators";
 /**
  * Every timeline chart in the view at one inset inside its container, its bars,
  * markers and edge tick labels inside its plot, and one moment drawn at one x in
- * the run's plot, each row's, the axis and the crosshair: the run's Graph timeline,
+ * the run's plot and each row's (its ticks and its markers), and under each
+ * chart's crosshair: the run's Graph timeline,
  * its rows, the node chart, the drawer's turns chart and the first screen's stand-in
  * for them, at a desktop's width and a phone's. Against the real
  * `onepipeline-api serve` over `fixtures/runs.mjs`'s `buildReadableToolsRuns`.
@@ -159,6 +160,52 @@ function tickPositions(frame: Locator) {
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
 }
 
+/** Each marker's name and the x its line is drawn at, in one plot. */
+function markerPositions(frame: Locator) {
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a marker's line has no role; it is read beside the marker's own button, which is found by its accessible name.
+  return frame.evaluate((plot) =>
+    [...plot.querySelectorAll('button[aria-label$=", marker"]')].map(
+      (button) => {
+        const line = button.parentElement?.querySelector(
+          '[data-testid="timeline-marker-line"]',
+        );
+        const box = line?.getBoundingClientRect();
+        return {
+          name: button.getAttribute("aria-label") ?? "",
+          x: box === undefined ? Number.NaN : box.left + box.width / 2,
+        };
+      },
+    ),
+  );
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+}
+
+/**
+ * Hover a plot on one of its centred ticks: its crosshair reads that tick's clock
+ * and is drawn on it.
+ */
+async function crosshairOnTick(
+  page: Page,
+  name: string,
+  region: Locator,
+  plot: Locator,
+) {
+  await plot.scrollIntoViewIfNeeded();
+  const middle = (await tickPositions(plot)).filter((tick) => !tick.edge)[0];
+  if (middle === undefined) throw new Error(`${name}'s axis has no tick`);
+  const frame = await plot.boundingBox();
+  if (frame === null) throw new Error(`${name}'s plot is not drawn`);
+  await page.mouse.move(middle.x, frame.y + frame.height / 2);
+  const crosshair = region.getByLabel("Timeline crosshair");
+  await expect(crosshair, name).toContainText(middle.clock);
+  const drawn = await crosshair.boundingBox();
+  expect(
+    Math.abs((drawn?.x ?? Number.NaN) + (drawn?.width ?? 0) / 2 - middle.x),
+    `${name}: the crosshair is drawn on the tick it reads`,
+  ).toBeLessThanOrEqual(1);
+  await page.mouse.move(frame.x + frame.width / 2, frame.y - 40);
+}
+
 async function hold(page: Page, pattern: string): Promise<() => void> {
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => {
@@ -219,6 +266,8 @@ for (const size of [
       await expectChart("the expanded row", row.getByLabel(APP_PLOT));
       const rows = page.getByRole("region", { name: / timeline$/u });
       const ticks = await tickPositions(line.getByLabel(APP_PLOT).first());
+      const markers = await markerPositions(line.getByLabel(APP_PLOT).first());
+      const rowMarkers: { name: string; x: number }[] = [];
       for (const each of await rows.all()) {
         const name = (await each.getAttribute("aria-label")) ?? "a row";
         if (name === "Graph timeline") continue;
@@ -243,29 +292,38 @@ for (const size of [
             ),
             `${name}: ${tick.clock} is drawn where the run draws it`,
           ).toBeLessThanOrEqual(1);
+        rowMarkers.push(...(await markerPositions(each.getByLabel(APP_PLOT))));
+      }
+      // Every moment the run marks is marked on a row, at the same x. Names repeat
+      // (a kind recurs within a turn), so a marker is held to its namesake nearest it.
+      expect(markers.length, "the run marks its moments").toBeGreaterThan(0);
+      for (const marker of markers) {
+        const nearest = Math.min(
+          ...rowMarkers
+            .filter((other) => other.name === marker.name)
+            .map((other) => Math.abs(other.x - marker.x)),
+        );
+        expect(
+          nearest,
+          `${marker.name} at ${marker.x} is drawn where a row draws it`,
+        ).toBeLessThanOrEqual(1);
       }
       // The crosshair over a tick reads that tick's clock, and is drawn on it.
-      const middle = ticks.filter((tick) => !tick.edge)[0];
-      if (middle === undefined) throw new Error("the run's axis has no tick");
-      await plot.scrollIntoViewIfNeeded();
-      const frame = await plot.boundingBox();
-      if (frame === null) throw new Error("the run's plot is not drawn");
-      await page.mouse.move(middle.x, frame.y + frame.height / 2);
-      const crosshair = line.getByLabel("Timeline crosshair");
-      await expect(crosshair).toContainText(middle.clock);
-      const drawn = await crosshair.boundingBox();
-      expect(
-        Math.abs((drawn?.x ?? Number.NaN) + (drawn?.width ?? 0) / 2 - middle.x),
-        "the crosshair is drawn on the tick it reads",
-      ).toBeLessThanOrEqual(1);
+      await crosshairOnTick(page, "the Graph timeline", line, plot);
     });
 
-    test("the node chart and the drawer's turns chart share the inset", async ({
+    test("the node chart and the drawer's turns chart share the inset, each crosshair on the tick it reads", async ({
       page,
     }) => {
       await page.goto(`${up().origin}/?run=${facts.run}&node=${facts.node}`);
       const node = page.getByRole("region", { name: "Node timeline" });
       await expectChart("the node chart", node.getByLabel(APP_PLOT));
+      await crosshairOnTick(
+        page,
+        "the node chart",
+        node,
+        node.getByLabel(APP_PLOT),
+      );
       const list = page.getByRole("region", { name: "Node transcript" });
       const turn = list
         .getByRole("region", { name: "Dispatch 1" })
@@ -280,6 +338,12 @@ for (const size of [
         .getByRole("region", { name: "Conversation timeline" });
       await expectChart(
         "the drawer's turns chart",
+        drawer.getByLabel(APP_PLOT),
+      );
+      await crosshairOnTick(
+        page,
+        "the drawer's turns chart",
+        drawer,
         drawer.getByLabel(APP_PLOT),
       );
       if (size.width > 640)
