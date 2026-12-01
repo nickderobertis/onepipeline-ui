@@ -45,12 +45,18 @@ export function DispatchCardView({
   card,
   groups,
   onOpen,
+  onOpenJudgeRow,
   register,
   selectedItemId,
 }: {
   readonly card: DispatchCard;
   readonly groups: GroupState;
   readonly onOpen: (id: string) => void;
+  /**
+   * What a row of a supervisor's or verdict judge's turn opens through, so the
+   * drawer can tell a judge's own row from every other way an item is opened.
+   */
+  readonly onOpenJudgeRow: (id: string) => void;
   readonly register: (id: string, element: HTMLElement | null) => void;
   readonly selectedItemId?: string;
 }) {
@@ -69,6 +75,7 @@ export function DispatchCardView({
           group={group}
           key={group.id}
           onOpen={onOpen}
+          onOpenJudgeRow={onOpenJudgeRow}
           open={groups.isOpen(group)}
           onToggle={groups.onToggle}
           onWiden={groups.onWiden}
@@ -97,6 +104,7 @@ function TurnGroupView({
   open,
   onToggle,
   onOpen,
+  onOpenJudgeRow,
   onWiden,
   onToggleBlock,
   openBlocks,
@@ -110,6 +118,7 @@ function TurnGroupView({
   readonly open: boolean;
   readonly onToggle: (group: TurnGroup, open: boolean) => void;
   readonly onOpen: (id: string) => void;
+  readonly onOpenJudgeRow: (id: string) => void;
   readonly onWiden: (group: TurnGroup) => void;
   readonly onToggleBlock: (id: string) => void;
   readonly openBlocks: ReadonlySet<string>;
@@ -119,6 +128,11 @@ function TurnGroupView({
 }) {
   const title = groupTitle(group);
   const Icon = ROLE_ICONS[group.role];
+  // A ruling's rows are its judge's own; the turn's header still opens as any does.
+  const openRow =
+    group.role === "supervisor" || group.role === "verdict"
+      ? onOpenJudgeRow
+      : onOpen;
   const counts = useMemo(() => kindCounts(group.rows), [group.rows]);
   // Cut by entries, and counted by the rows those entries hold: a block past the
   // cut is every row it stands for.
@@ -215,7 +229,7 @@ function TurnGroupView({
               dispatch={dispatch}
               hidden={!visible}
               key={listed.id}
-              onOpen={onOpen}
+              onOpen={openRow}
               register={register}
               row={listed}
               selected={
