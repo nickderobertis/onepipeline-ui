@@ -134,7 +134,7 @@ fn the_launching_session_is_served_turn_by_turn_as_it_was_recorded() {
     let response = launching(&serving, run);
     assert_eq!(response.status, 200, "{}", response.body);
     let body = response.json();
-    assert_eq!(body["telemetry_schema_version"], 31, "{body}");
+    assert_eq!(body["telemetry_schema_version"], 32, "{body}");
     assert_conversation_document(&body);
     let conversation = &body["conversation"];
     assert_eq!(conversation["id"], "launching-session");
