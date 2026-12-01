@@ -22,6 +22,8 @@
       "dependsOn": ["test"]
     },
     "budgets-host": {
+      "//parallelism": "Never beside another task: measure.sh seeds its private tree by copying target/debug, which the sweep's crate tiers, lints and builds write, and a copy taken while one writes it reads a half-built tree (release #910's sweep failed on a codegen unit removed mid-copy). Nx starts this only once no other task runs, and nothing beside it.",
+      "parallelism": false,
       "command": "node_modules/.bin/onebudgetspec check pool-maintenance/budgets.yaml --label host --save-results target/budget-results/pool-maintenance.json",
       "outputs": [
         "{workspaceRoot}/target/budget-results/pool-maintenance.json"
