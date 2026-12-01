@@ -511,6 +511,35 @@ test("choosing a session opens its conversation, read on its newest run", async 
   );
 });
 
+test("on a phone, choosing a session closes the drawer, and Host leaves the session", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?page=host");
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await sessionButton(page, "claude-code").click();
+  await expect(page).toHaveURL(/[?&]session=/);
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(sessionButton(page, "claude-code")).toBeHidden();
+  await expect(
+    page.getByRole("region", { name: "Timeline item detail" }),
+  ).toBeVisible();
+
+  // Host, from the drawer, is a page of its own: the session is left behind.
+  await menu.click();
+  await navigation(page)
+    .getByRole("button", { name: "Host", exact: true })
+    .click();
+  await expect(page).toHaveURL(/[?&]page=host(&|$)/);
+  expect(new URL(page.url()).searchParams.get("session")).toBeNull();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("region", { name: "Timeline item detail" }),
+  ).toHaveCount(0);
+});
+
 test("the long-titled run's header carries what any run's does, and no session control", async ({
   page,
 }) => {

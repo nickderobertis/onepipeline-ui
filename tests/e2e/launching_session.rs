@@ -342,6 +342,38 @@ fn a_line_still_being_written_is_not_a_turn() {
     );
 }
 
+#[test]
+fn a_complete_line_this_build_cannot_read_leaves_the_turns_around_it() {
+    let run = fixture_run::RUN_ID;
+    let serving = Serving::start(|root| launched(root, run, SESSION));
+    let dir = serving.history_dir();
+    record_claude_session(&dir, SESSION);
+    let file = session_file(&dir, SESSION);
+    let written = fs::read_to_string(&file).expect("the session file");
+    // A torn line and one of a type a newer oneharness writes, both whole lines,
+    // between the session's first line and the rest.
+    let (first, rest) = written.split_once('\n').expect("more than one line");
+    fs::write(
+        &file,
+        format!("{first}\n{{\"type\": \"run-st\n{{\"type\":\"a-newer-line\"}}\n{rest}"),
+    )
+    .expect("insert the unreadable lines");
+
+    let response = launching(&serving, run);
+    assert_eq!(response.status, 200, "{}", response.body);
+    let users: Vec<Value> = response.json()["conversation"]["turns"]
+        .as_array()
+        .expect("turns")
+        .iter()
+        .map(|turn| turn["user"].clone())
+        .collect();
+    assert_eq!(
+        users,
+        [CLAUDE_PROMPT, CLAUDE_ANSWERS[0], CLAUDE_ANSWERS[1]],
+        "every turn around the unreadable lines, in order"
+    );
+}
+
 /// A history file reached through a project directory that is a link out of the
 /// store is not this store's, so neither the row nor the route reads it.
 #[cfg(unix)]
