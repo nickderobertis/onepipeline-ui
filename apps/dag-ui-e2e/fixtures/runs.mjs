@@ -3408,16 +3408,16 @@ export const LAUNCH_PROJECTS = {
 };
 
 /**
- * A run whose title is longer than the sidebar has room for. A root with no
- * child runs, because a label value — `labels.parent` too — holds at most 64
- * characters, so no run can name one this long as the run it was launched for
- * (manager ruling `a12`).
+ * The root run of session S that runs are launched for, whose title is longer
+ * than the sidebar has room for: its follow-ups runs' `labels.parent` names an
+ * id of over 64 characters, which a label value holds since onepipeline 0.123.1
+ * (`op-label-cap`) and `labels.json` records at schema version 2.
  */
-const LONG_TITLED_RUN =
-  "dag-ui-session-root-run-whose-title-runs-on-past-what-one-sidebar-line-holds-so-the-row-cuts-it-short-and-the-header-keeps-it";
+const R1_RUN =
+  "dag-ui-session-r1-whose-title-runs-on-past-what-one-sidebar-line-holds-so-the-row-cuts-it-short-and-the-header-keeps-it-whole";
 
-/** The root run of session S that runs are launched for, named short enough to be. */
-const R1_RUN = "dag-ui-session-r1";
+/** The longest label value a `labels.json` at schema version 1 holds. */
+const V1_LABEL_CHARS = 64;
 
 /**
  * The runs the launching sessions launched, and the runs launched for them: each
@@ -3498,7 +3498,7 @@ const LAUNCHED_RUNS = [
   },
   {
     key: "u1",
-    id: LONG_TITLED_RUN,
+    id: "dag-ui-session-u1",
     project: LAUNCH_PROJECTS.beta,
     session: SESSION_U,
     launcher: "codex",
@@ -3609,7 +3609,13 @@ function writeLaunchedRuns(root, workspace) {
     };
     if (Object.keys(labels).length > 0)
       writeJson(join(dir, "labels.json"), {
-        schema_version: 1,
+        // Written at the lowest version that holds every value, as the
+        // engine writes it.
+        schema_version: Object.values(labels).some(
+          (value) => [...value].length > V1_LABEL_CHARS,
+        )
+          ? 2
+          : 1,
         labels,
         unlabel: [],
         set_at: "2026-10-22T00:00:00Z",

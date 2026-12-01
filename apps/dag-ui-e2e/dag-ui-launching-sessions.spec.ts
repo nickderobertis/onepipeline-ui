@@ -7,9 +7,10 @@
  *
  * The corpus (`fixtures/runs.mjs`): session S (`claude-code`) launched R1 in
  * alpha and R2, a planning run, in beta; R2's spikes run C2, in gamma, has a
- * child C3, and R1's follow-ups runs C1 and C1b are in delta. Sessions T and U
- * (both `codex`) launched T1 then T2 in alpha, and U1 in beta, U1 carrying a
- * title longer than a sidebar line (manager ruling `a12`). W in alpha names a
+ * child C3, and R1's follow-ups runs C1 and C1b are in delta. R1 carries a
+ * title longer than a sidebar line, so C1's and C1b's `labels.parent` names a
+ * run id of over 64 characters. Sessions T and U (both `codex`) launched T1
+ * then T2 in alpha, and U1 in beta. W in alpha names a
  * session with no recorded history, Q in alpha names none and has a child, and
  * O's parent is a run that does not exist.
  */
@@ -272,7 +273,7 @@ test("every row is one line of names, and child runs nest under the run they wer
     const found = await button.boundingBox();
     if (found !== null) expect(found.height).toBeLessThan(36);
   }
-  const long = runRow(nav, run("u1")).getByText(run("u1"), { exact: true });
+  const long = runRow(nav, run("r1")).getByText(run("r1"), { exact: true });
   expect(
     await long.evaluate((name) => name.scrollWidth > name.clientWidth),
   ).toBe(true);
@@ -307,6 +308,48 @@ test("every row is one line of names, and child runs nest under the run they wer
   await expect(
     runRows(runsOf(plainProject(page, "gamma"), "gamma")),
   ).toHaveText([run("o")]);
+});
+
+test("a child whose parent label names a run id past 64 characters nests under it, drawn as a short id's parent is", async ({
+  page,
+}) => {
+  // R1's id is past what a label value held before onepipeline 0.123.1, and
+  // C1 and C1b name it as the run they were launched for; R2's is short.
+  expect(run("r1").length).toBeGreaterThanOrEqual(99);
+  expect(run("r2").length).toBeLessThanOrEqual(64);
+  await openHost(page);
+  const s = session(page, "claude-code");
+  await projectToggle(projectIn(s, "alpha"), "alpha").click();
+  await projectToggle(projectIn(s, "beta"), "beta").click();
+
+  // Each parent's row: its chevron, then its dot and name, collapsed, one line.
+  const drawn = async (id: string) => {
+    const row = runRow(s, id);
+    await expect(row).toHaveText(id);
+    await expect(runChevron(s, id)).toHaveAttribute("aria-expanded", "false");
+    const box = await row.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.height ?? Number.POSITIVE_INFINITY).toBeLessThan(36);
+    // Drawn at the same depth, as a chevron and a button holding one dot.
+    return {
+      left: Math.round(box?.x ?? Number.NaN),
+      ...(await row.evaluate((element) => ({
+        tag: element.tagName,
+        dots: element.querySelectorAll("[role=img]").length,
+        cells: element.parentElement?.children.length ?? 0,
+      }))),
+    };
+  };
+  expect(await drawn(run("r1"))).toStrictEqual(await drawn(run("r2")));
+
+  // Opened, the long id's children are under it, and only there.
+  await runChevron(s, run("r1")).click();
+  await expect(runRows(childrenOf(s, run("r1")))).toHaveText([
+    run("c1b"),
+    run("c1"),
+  ]);
+  for (const key of ["c1", "c1b"])
+    await expect(runRow(navigation(page), run(key))).toHaveCount(1);
 });
 
 test("runs with children start collapsed and open one level at a time", async ({
@@ -472,10 +515,11 @@ test("the long-titled run's header carries what any run's does, and no session c
   // W was launched from a session with no history: a run's header as it was
   // before any session could be shown.
   const plain = await controls(run("w"));
-  const long = await controls(run("u1"));
+  expect(run("r1").length).toBeGreaterThanOrEqual(120);
+  const long = await controls(run("r1"));
   expect(long).toStrictEqual(plain);
   expect(long.join("\n")).not.toMatch(/session/i);
-  await expect(runHeading(page, run("u1"))).toHaveAttribute("title", run("u1"));
+  await expect(runHeading(page, run("r1"))).toHaveAttribute("title", run("r1"));
 });
 
 test("an address naming a session the sidebar does not list lands where an address naming nothing does", async ({
