@@ -494,8 +494,9 @@ test-cost:
 # `check` or `gate`, and no per-change run reaches it: the host budgets measure
 # this machine rather than a diff — `pool-maintenance:budgets-host` builds the
 # crate twice to time one pool-maintenance pass — so only `test-linux`'s sweep
-# runs them, on the release pull request alone. Its private target directory
-# lets other Nx tasks build concurrently.
+# runs them, on the release pull request alone. Nx runs that measurement with no
+# other task beside it (`parallelism: false`): it seeds its private target
+# directory from `target/debug`, which the sweep's other tasks write.
 # Check every project's budgets, host-labelled ones included.
 budgets:
     @bash scripts/nx.sh run-many -t budgets budgets-host
