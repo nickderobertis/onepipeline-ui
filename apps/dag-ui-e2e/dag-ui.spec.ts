@@ -573,11 +573,13 @@ test("lists a run the strict fold cannot read at all", async ({ page }) => {
 test("counts a run's own nodes on the row that opens it", async ({ page }) => {
   await openObservatory(page);
   // The row and the graph it opens are counted from one derivation on the server:
-  // the trimmed row carries the running, done and failed counts the sidebar shows.
+  // the trimmed row carries the running, done and failed counts the sidebar shows
+  // in the row's tooltip, the selected row's too, never on its one line.
   const liveRow = page.getByRole("button", { name: RegExp(runs().live) });
-  await expect(liveRow).toContainText("1 running");
-  await expect(liveRow).toContainText("3 done");
-  await expect(liveRow).toContainText("2 failed");
+  for (const count of ["1 running", "3 done", "2 failed"]) {
+    await expect(liveRow).toHaveAttribute("title", new RegExp(count));
+    await expect(liveRow).not.toContainText(count);
+  }
 });
 
 test("opens a node's timeline, reads one recorded moment, and returns", async ({
@@ -2667,7 +2669,7 @@ test("navigates historical DAGs from the project sidebar", async ({ page }) => {
   await expandProjects(page);
   const liveRow = page.getByRole("button", { name: RegExp(runs().live) });
   const historyRow = page.getByRole("button", { name: RegExp(runs().history) });
-  await expect(liveRow).toContainText("active");
+  await expect(liveRow).toHaveAttribute("title", /active/);
   await expect(historyRow).toHaveAttribute("title", /settled/);
 
   // The state is carried a second time by the colour of the row's mark, and never
@@ -3836,7 +3838,7 @@ test("tells each outcome apart by the palette's semantic tones", async ({
     "color",
     await tokenColor(page, "--success"),
   );
-  await expect(runRow(runs().live)).toContainText("active");
+  await expect(runRow(runs().live)).toHaveAttribute("title", /active/);
   await expect(runMark(runs().live)).toHaveCSS(
     "color",
     await tokenColor(page, "--info"),

@@ -27,6 +27,8 @@ const row = (state: string) => ({
   state,
   nodes: { total: 1, done: 0, failed: 0, running: 1 },
   updated_at: "2026-07-26T12:00:00.000Z",
+  session: null,
+  parent: null,
 });
 
 const snapshot = (seq: number, state = "running") => ({

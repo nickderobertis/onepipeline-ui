@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.94.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.93.0...v0.94.0) - 2026-12-01
+
+### Added
+
+- *(dag-ui)* put each launching session at the top of the sidebar and open its conversation ([#912](https://github.com/nickderobertis/onepipeline-ui/pull/912))
+- *(dag-ui)* serve and link judge turns, group events by turn with the judge's own events, and fix drawer and run badge ([#902](https://github.com/nickderobertis/onepipeline-ui/pull/902))
+
+### Fixed
+
+- *(deps)* [**breaking**] announce that the read API surface follows onepipeline 0.123.1 ([#915](https://github.com/nickderobertis/onepipeline-ui/pull/915))
+
 ## [0.93.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.92.0...v0.93.0) - 2026-11-30
 
 ### Fixed

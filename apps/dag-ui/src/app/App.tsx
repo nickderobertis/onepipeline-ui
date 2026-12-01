@@ -51,12 +51,13 @@ import {
 import { ShutdownStatus } from "../features/shutdown/ShutdownStatus";
 import { NodeTimelineView } from "../features/timeline/NodeTimelineView";
 import { OverallView } from "../features/timeline/OverallView";
+import { ConversationDetail } from "../features/timeline/TimelineItemDetail";
 import { TimelinePopoverLayer } from "../features/timeline/TimelinePopover";
 import { runPageKind } from "../first-screen/address";
 import { useHumanItemsRoute } from "../lib/humanItemsRoute";
 import { HISTORY_LOADING_TEXT, loaded } from "../lib/loading";
 import { graphOf, nodeViews, openedNode, runState } from "../lib/run-model";
-import { sidebarGroups } from "../lib/sidebar-model";
+import { navigationTree, sidebarGroups } from "../lib/sidebar-model";
 import { Timestamp } from "../lib/Timestamp";
 import { UpdateSetting } from "../lib/UpdateSetting";
 import { useUpdateSettings } from "../lib/update-settings";
@@ -74,6 +75,9 @@ function useChangeCount(value: unknown): number {
     held.current = { value, count: held.current.count + 1 };
   return held.current.count;
 }
+
+/** The conversation id the read API reserves for the session that launched a run. */
+const LAUNCHING_SESSION_CONVERSATION = "launching-session";
 
 /** The Host page's listing is read whole, so there is never another page. */
 const noMorePages = () => Promise.resolve();
@@ -94,7 +98,11 @@ export function App({
   // run, so while it is open nothing picks a run: its subscription carries the
   // sidebar and the items, and nothing of any run.
   const humanItems = useHumanItemsRoute();
-  const runless = selection.host || humanItems.active;
+  // A launching session's conversation is a page of its own, as the Host page
+  // is: nothing beneath it picks a run.
+  const sessionPage =
+    !selection.host && !humanItems.active && selection.sessionKey !== undefined;
+  const runless = selection.host || humanItems.active || sessionPage;
   const humanItemsSelection = useHumanItemsSelection(humanItems.active);
   const updates = useUpdateSettings();
   const drawer = useNavigationDrawer();
@@ -112,7 +120,30 @@ export function App({
     ...(first === undefined ? {} : { first }),
   });
   const rows = telemetry.rows;
-  const selectedRunId = telemetry.runId;
+  const launching = useMemo(
+    () =>
+      selection.sessionKey === undefined || rows === undefined
+        ? undefined
+        : navigationTree(rows, []).sessions.find(
+            (session) => session.key === selection.sessionKey,
+          ),
+    [selection.sessionKey, rows],
+  );
+  // A session the sidebar does not list has no recorded history to show, so an
+  // address naming one is not a page: it lands where an address naming nothing
+  // does.
+  useEffect(() => {
+    if (!sessionPage || rows === undefined || launching !== undefined) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete("session");
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}?${params}`,
+    );
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, [sessionPage, rows, launching]);
+  const selectedRunId = sessionPage ? undefined : telemetry.runId;
   const lastActivity = telemetry.activity.at(-1);
   const detail = telemetry.detail;
   const nodes = useMemo(() => (detail ? nodeViews(detail) : []), [detail]);
@@ -214,7 +245,9 @@ export function App({
     ? "Action items"
     : selection.host
       ? "Host"
-      : (selectedRunId ?? "No DAG selected");
+      : sessionPage
+        ? `Launching session ${launching?.label ?? ""}`.trim()
+        : (selectedRunId ?? "No DAG selected");
   /**
    * The one bar above every view: the title, the run's state and actions, its last
    * activity, the run's views where there are any, and the update setting.
@@ -378,6 +411,13 @@ export function App({
               drawer.close();
             }}
             onOpenProject={selection.selectRun}
+            onOpenSession={(key) => {
+              selection.selectSession(key);
+              drawer.close();
+            }}
+            {...(sessionPage && selection.sessionKey !== undefined
+              ? { sessionCurrent: selection.sessionKey }
+              : {})}
             onHost={() => {
               selection.selectHost();
               drawer.close();
@@ -415,7 +455,23 @@ export function App({
               <>
                 {header(undefined)}
                 {notices}
-                {humanItems.active ? (
+                {sessionPage ? (
+                  launching === undefined ? (
+                    <div aria-live="polite" className="loading-state">
+                      <Skeleton className="h-2 w-48" />
+                      Loading the launching session…
+                    </div>
+                  ) : (
+                    // Read on the run the sidebar orders first among the
+                    // session's, in the view a dispatch's conversation opens in.
+                    <ConversationDetail
+                      client={client}
+                      conversationId={LAUNCHING_SESSION_CONVERSATION}
+                      key={launching.newest.id}
+                      runId={launching.newest.id}
+                    />
+                  )
+                ) : humanItems.active ? (
                   <HumanItemsPage
                     client={client}
                     live={telemetry.humanItems}

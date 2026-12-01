@@ -4090,3 +4090,52 @@ fn a_refused_expiry_sweep_is_said_and_made_again_once_the_store_reads() {
         .iter()
         .any(|record| expires(record, &id)));
 }
+
+/// **An answer in the user's words is a turn of the session that asked, under the
+/// labels the browser corpus copies.** The engine keeps its item and answer label
+/// keys private, so `launching_sessions::ITEM_LABEL` and `ANSWER_LABEL` spell them
+/// again to seed stores; this is their drift gate: an answer pressed in the
+/// browser, which the engine records as the user's and appends to the asker's
+/// recorded history itself, carries exactly those labels.
+#[test]
+fn an_answer_in_the_users_words_is_a_turn_of_the_asking_session_under_the_copied_labels() {
+    let world = World::new();
+    let owner = "5e550000-0000-4000-8000-0000000000aa";
+    let id = world.raise(
+        owner,
+        &input(
+            owner,
+            "recorded",
+            "question",
+            "low",
+            json!({"scope": "nothing"}),
+        ),
+    );
+    let server = world.serve(Some(owner));
+    let history = server.history_dir();
+    crate::launching_sessions::record_claude_session(&history, owner);
+    let before = oneharness_core::io::history::read_user_turns(&history, owner)
+        .expect("the asker's turns")
+        .len();
+
+    let response = http::post(
+        server.address,
+        &format!("/api/human-items/{id}/answer"),
+        &json!({"choice": null, "text": "Ship the smaller one first"}).to_string(),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+
+    let turns =
+        oneharness_core::io::history::read_user_turns(&history, owner).expect("the asker's turns");
+    assert_eq!(turns.len(), before + 1, "one turn for the answer's words");
+    let answered = turns.last().expect("the answer's turn");
+    assert_eq!(answered.text, "Ship the smaller one first");
+    assert_eq!(
+        serde_json::to_value(&answered.labels).expect("serialize"),
+        json!({
+            crate::launching_sessions::ANSWER_LABEL: "text",
+            crate::launching_sessions::ITEM_LABEL: id,
+        }),
+        "the engine's own labels are the ones the corpus copies"
+    );
+}

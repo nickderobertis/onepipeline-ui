@@ -1,0 +1,7 @@
+{
+  "session_id": "00000000-0000-4000-8000-00000000c0de",
+  "turn_id": "00000000-0000-4000-8000-0000000000b1",
+  "cwd": "/home/operator/project",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Plan the next release."
+}

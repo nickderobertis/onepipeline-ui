@@ -238,19 +238,36 @@ const OWN_SERVERS = [
 ];
 
 /**
- * The conversation-focus journeys start one server of their own for the whole file,
- * as the own-servers specs do per journey, so they share nothing with either lane.
- * They are a lane of their own because the own-servers lane was this tier's longest:
- * appended to it, they took the tier past test-linux's step, and beside it they end
- * inside the shared-server lane (docs/linux-cold-cache-timing.md).
+ * More specs that read only servers they start themselves, never the shared server,
+ * in a lane of their own. Each lane is one worker and the tier ends on its longest,
+ * so a spec belongs in whichever of these two lanes keeps the three even. The specs
+ * from `dag-ui-header` on left the shared-server lane, which the tier had come to
+ * end on (docs/linux-cold-cache-timing.md).
  */
-const CONVERSATION_FOCUS = [
+const OWN_SERVERS_SECOND = [
   "**/dag-ui-conversation-focus.spec.ts",
   "**/dag-ui-judge-events.spec.ts",
   "**/dag-ui-judge-turns.spec.ts",
   "**/dag-ui-readable-tools.spec.ts",
   "**/dag-ui-chart-inset.spec.ts",
   "**/dag-ui-ruling-row-chart.spec.ts",
+  "**/dag-ui-header.spec.ts",
+  "**/dag-ui-live-updates.spec.ts",
+  "**/dag-ui-shutdown.spec.ts",
+  "**/dag-ui-held-rest.spec.ts",
+  "**/dag-ui-transcripts.spec.ts",
+  "**/dag-ui-check-visibility.spec.ts",
+  "**/dag-ui-node-timeline-load.spec.ts",
+  "**/dag-ui-run-state.spec.ts",
+  "**/dag-ui-readability.spec.ts",
+  "**/dag-ui-command-steps.spec.ts",
+  "**/dag-ui-timeline-hover.spec.ts",
+  "**/dag-ui-timeline-axis.spec.ts",
+  "**/dag-ui-large-run-views.spec.ts",
+  "**/dag-ui-project-centric.spec.ts",
+  "**/dag-ui-refusals.spec.ts",
+  "**/dag-ui-review-loop.spec.ts",
+  "**/dag-ui-preserve.spec.ts",
 ];
 
 export default defineConfig({
@@ -273,20 +290,20 @@ export default defineConfig({
   // live-update journeys change what it is serving, so every journey against that
   // server shares that state and must not run against another. The specs in
   // `OWN_SERVERS` start a server per journey over a directory of their own, so they
-  // share nothing with that lane and take their own, and `CONVERSATION_FOCUS` starts
-  // one for its file and takes a third (docs/linux-cold-cache-timing.md).
+  // share nothing with that lane and take their own, and `OWN_SERVERS_SECOND` start
+  // theirs too and take a third (docs/linux-cold-cache-timing.md).
   workers: 3,
   fullyParallel: false,
   projects: [
     {
       name: "shared-server",
-      testIgnore: [...NOT_THIS_TIER, ...OWN_SERVERS, ...CONVERSATION_FOCUS],
+      testIgnore: [...NOT_THIS_TIER, ...OWN_SERVERS, ...OWN_SERVERS_SECOND],
       workers: 1,
     },
     { name: "own-servers", testMatch: OWN_SERVERS, workers: 1 },
     {
-      name: "conversation-focus",
-      testMatch: CONVERSATION_FOCUS,
+      name: "own-servers-second",
+      testMatch: OWN_SERVERS_SECOND,
       workers: 1,
     },
   ],

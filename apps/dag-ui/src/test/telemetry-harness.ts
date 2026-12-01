@@ -4,6 +4,7 @@ import {
   projectListSchema,
   type SidebarRow,
   type SubscriptionView,
+  sidebarRowSchema,
   subscriptionViewSchema,
 } from "@onepipeline-ui/dag-model";
 import { TelemetryClient } from "@onepipeline-ui/telemetry-client";
@@ -340,6 +341,11 @@ export function sidebarRowOf(run: {
   node_counts?: Record<string, number>;
   last_progress_at?: number | null;
   launch?: { started_at?: string } | null;
+  /**
+   * The launching session whose history the server holds, which no listing row
+   * carries: a responder standing in for a recorded session adds it.
+   */
+  session?: unknown;
 }): SidebarRow {
   const counts = run.node_counts ?? {};
   const count = (word: string) => counts[word] ?? 0;
@@ -362,6 +368,8 @@ export function sidebarRowOf(run: {
     ...(run.launch?.started_at === undefined
       ? {}
       : { started_at: run.launch.started_at }),
+    session: sidebarRowSchema.shape.session.catch(null).parse(run.session),
+    parent: run.labels?.parent ?? null,
   };
 }
 

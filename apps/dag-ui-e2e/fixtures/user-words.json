@@ -1,0 +1,18 @@
+{
+  "//": "The session the action-item worlds' CLI relays the user's words from (runs.mjs's SUPERVISOR_SESSION), and the words the user said in it, which tests/e2e/launching_session.rs records through oneharness_core into user-words-history/.",
+  "codex": ["claude-code-supervising-session"],
+  "turns": [
+    {
+      "session": "claude-code-supervising-session",
+      "text": "Keep them for one more release."
+    },
+    {
+      "session": "claude-code-supervising-session",
+      "text": "eu-west"
+    },
+    {
+      "session": "claude-code-supervising-session",
+      "text": "Filed as INFRA-212."
+    }
+  ]
+}

@@ -87,7 +87,16 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
       exact: true,
     });
     await expect(group.getByRole("button")).toHaveCount(8);
-    await expect(group.getByRole("note")).toHaveText([
+    // A run's kind is its tooltip's first word, never a tag on its one line.
+    await expect(group.getByRole("note")).toHaveCount(0);
+    expect(
+      (
+        await group
+          .getByRole("list")
+          .getByRole("button")
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute("title")))
+      ).map((title) => title?.split(" · ")[0]),
+    ).toEqual([
       "follow-ups",
       "design",
       "finalize",
@@ -100,17 +109,17 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
       .getByRole("button", { name: "Collapse project-centric", exact: true })
       .click();
     await expect(
-      group.getByRole("button", { name: /project-main main/ }),
+      group.getByRole("button", { name: /project-main$/ }),
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(
-      group.getByRole("button", { name: /project-main main/ }),
+      group.getByRole("button", { name: /project-main$/ }),
     ).toHaveCount(0);
     await group
       .getByRole("button", { name: "Expand project-centric", exact: true })
       .click();
     await expect(
-      group.getByRole("button", { name: /project-main main/ }),
+      group.getByRole("button", { name: /project-main$/ }),
     ).toBeVisible();
     const rows = await group
       .getByRole("list")
@@ -164,7 +173,7 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
       ).not.toBeChecked();
       await expect(
         nav.getByRole("button", {
-          name: new RegExp(`project-${kind} ${kind}`),
+          name: new RegExp(`project-${kind}$`),
         }),
       ).toHaveCount(0);
     }
@@ -182,7 +191,7 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
         .getByRole("note"),
     ).toHaveCount(0);
     await expect(
-      nav.getByRole("button", { name: /project-before-labels spike-brief/ }),
+      nav.getByRole("button", { name: /project-before-labels$/ }),
     ).toBeVisible();
     for (const kind of ["main", "finalize", "design"])
       await nav.getByRole("checkbox", { name: kind, exact: true }).uncheck();

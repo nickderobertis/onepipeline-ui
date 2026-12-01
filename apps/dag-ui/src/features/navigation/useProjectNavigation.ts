@@ -1,62 +1,114 @@
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { useCallback, useMemo, useState } from "react";
-import { sidebarGroups } from "../../lib/sidebar-model";
+import {
+  type NavigationTree,
+  navigationTree,
+  placeOf,
+} from "../../lib/sidebar-model";
+
+/** A set of keys a reader toggles one at a time. */
+function useToggles() {
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const add = useCallback((keys: readonly string[]) => {
+    setHeld((current) =>
+      keys.every((key) => current.has(key))
+        ? current
+        : new Set([...current, ...keys]),
+    );
+  }, []);
+  const remove = useCallback((keys: readonly string[]) => {
+    setHeld((current) =>
+      keys.some((key) => current.has(key))
+        ? new Set([...current].filter((key) => !keys.includes(key)))
+        : current,
+    );
+  }, []);
+  const toggle = useCallback((key: string) => {
+    setHeld((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }, []);
+  return useMemo(
+    () => ({ held, add, remove, toggle }),
+    [held, add, remove, toggle],
+  );
+}
+
+/** The sidebar as drawn, and what a reader has opened and closed of it. */
+export interface ProjectNavigation {
+  readonly kinds: readonly string[];
+  readonly tree: NavigationTree;
+  /** Sessions start expanded: these are the ones a reader closed. */
+  readonly sessionOpen: (key: string) => boolean;
+  readonly toggleSession: (key: string) => void;
+  /** Project rows start collapsed: these are the ones opened. */
+  readonly projectOpen: (key: string) => boolean;
+  readonly toggleProject: (key: string) => void;
+  /** Expand a project row and open the run it draws first. */
+  readonly openProject: (key: string) => void;
+  /** Runs with children start collapsed: these are the ones opened. */
+  readonly runOpen: (id: string) => boolean;
+  readonly toggleRun: (id: string) => void;
+}
 
 /**
- * Discover open-ended kinds, resolve the project rows and their opening run, and
- * hold which projects are open: none but the selected run's, until a reader
- * opens another.
+ * Discover open-ended kinds, draw the sidebar's tree, and hold what is open:
+ * every session, no project row and no run's children, until a reader opens
+ * them — except the selected run's, whose project row, session and the runs it
+ * is nested under open once when it is selected, so its row is in view.
  */
 export function useProjectNavigation(
   rows: readonly SidebarRow[] | undefined,
   hiddenKinds: readonly string[],
   selectedRunId: string | undefined,
   onOpenProject: (runId: string) => void,
-) {
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const expand = useCallback((key: string) => {
-    setExpanded((held) => (held.has(key) ? held : new Set(held).add(key)));
-  }, []);
-  const toggle = useCallback((key: string) => {
-    setExpanded((held) => {
-      const next = new Set(held);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  }, []);
+): ProjectNavigation {
+  const closedSessions = useToggles();
+  const openProjects = useToggles();
+  const openRuns = useToggles();
 
-  const all = useMemo(() => sidebarGroups(rows ?? []), [rows]);
-  // Selecting a run opens its project once; a reader may still close it after.
-  const selectedKey = all.find((group) =>
-    group.rows.some((row) => row.id === selectedRunId),
-  )?.key;
-  const [opened, setOpened] = useState<string>();
-  if (selectedKey !== opened) {
-    setOpened(selectedKey);
-    if (selectedKey !== undefined) expand(selectedKey);
+  const tree = useMemo(
+    () => navigationTree(rows ?? [], hiddenKinds),
+    [rows, hiddenKinds],
+  );
+  // Selecting a run opens the rows over it once; a reader may still close them.
+  const place = placeOf(tree, selectedRunId);
+  const [revealed, setRevealed] = useState<string>();
+  if (place !== undefined && selectedRunId !== revealed) {
+    setRevealed(selectedRunId);
+    openProjects.add([place.project]);
+    openRuns.add(place.ancestors);
+    if (place.session !== undefined) closedSessions.remove([place.session]);
   }
+  // Leaving runs (a session's page) forgets the reveal, so returning to the
+  // same run opens the rows over it again.
+  if (selectedRunId === undefined && revealed !== undefined)
+    setRevealed(undefined);
 
   return useMemo(() => {
     const kinds = [
       ...new Set(rows?.flatMap((row) => (row.kind ? [row.kind] : [])) ?? []),
     ].sort();
-    const groups = all.map((group) => {
-      const runs = group.rows.filter(
-        (row) => !row.kind || !hiddenKinds.includes(row.kind),
-      );
-      const newest = runs[0];
-      return {
-        key: group.key,
-        label: group.label,
-        runs,
-        expanded: expanded.has(group.key),
-        toggle: () => toggle(group.key),
-        open: () => {
-          expand(group.key);
-          if (newest) onOpenProject(newest.id);
-        },
-      };
-    });
-    return { kinds, groups };
-  }, [rows, all, hiddenKinds, expanded, expand, toggle, onOpenProject]);
+    const projects = [
+      ...tree.sessions.flatMap((session) => session.projects),
+      ...tree.groups,
+    ];
+    return {
+      kinds,
+      tree,
+      sessionOpen: (key) => !closedSessions.held.has(key),
+      toggleSession: closedSessions.toggle,
+      projectOpen: (key) => openProjects.held.has(key),
+      toggleProject: openProjects.toggle,
+      openProject: (key) => {
+        openProjects.add([key]);
+        const first = projects.find((project) => project.key === key)?.runs[0];
+        if (first) onOpenProject(first.row.id);
+      },
+      runOpen: (id) => openRuns.held.has(id),
+      toggleRun: openRuns.toggle,
+    };
+  }, [rows, tree, closedSessions, openProjects, openRuns, onOpenProject]);
 }

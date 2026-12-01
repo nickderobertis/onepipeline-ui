@@ -280,3 +280,51 @@ CPU contention is an unverified hypothesis: Nx's ordering should start it soon a
 `dag-ui:build`, and no shared build lock was found, but neither was observed in that run.
 `NODE_COMPILE_CACHE` was tried on the suite's slowest
 nested-Nx test, and it did not move (64–66 s against 62–65 s).
+
+## The browser tier's shared-server lane (run 46612177402)
+
+Run 46612177402 (d7f2cde, job 142519959802) was cancelled at the cap. Its gate step
+ran from 09:02:03 to 09:36:28, and `dag-ui-e2e:test` was the one task still running.
+The branch moved the linked engine (`onepipeline` 0.122.0 to 0.123.1, with
+`oneharness-core`, `onejudge` and `oneagentgraph`), so the Rust cache restored
+`main`'s build inexactly (`full match: false`). It also changed the app, so the four
+vitest suites ran rather than replayed. These completion times come from the job's
+own log. Nx's static output gives none for starts.
+
+| Task | This run | Run 46431157073 (the 0.122 move, 29.6 min) | Warm runs |
+| --- | ---: | ---: | ---: |
+| `onepipeline-ui:test` done, into Nx | 13.5 min | 13.0 min | 1.6–6 min |
+| Release build (`compile-release-server`) | 9 m 14 s | 8 m 09 s | 4–7 min |
+| `onepipeline-ui-release:test-staged` | 1078 s | 726 s | 175–270 s |
+| `onepipeline-ui-repo-tooling:test` journeys | 447 s | 290 s | 339–525 s |
+| `onepipeline-ui-e2e:test` journeys | 490 s | 329 s | 358–359 s |
+| `dag-ui-e2e:test` | over 31.5 min, unfinished | 22.4 min | 16.9–23.4 min |
+
+Nx's scheduler (`tasks-schedule.js`: most direct dependents first) puts
+`dag-ui-e2e:test` (two dependents) ahead of every ready task but the release chain.
+The completion order fits it starting when `dag-ui:build-api-server` ended, at
+09:04:56. So it started on time and ran slowly. It shared the four cores with the
+cold compile for its first ten minutes and with the rest of the pool after. Run
+46533225009 shows the same pool on a warm cache, with the app changed, at 32.8
+minutes for the tier and 35.5 for the job.
+
+The tier ends on its longest lane, and that is the shared-server lane. In every
+recent CI log the last fixture servers to start belong to it (`target-space`,
+`port-held`, `port-kept`, `restamped-world`), after the own-servers lane's last
+file. Each of the 17 specs from `dag-ui-header` to `dag-ui-preserve` in
+`playwright.config.ts`'s `OWN_SERVERS_SECOND` reads only servers it starts itself,
+so those specs now run in the third lane beside conversation-focus. The same 488
+journeys run. Both runs below are the whole tier, back to back on this shared host.
+They are a profile, not a CI measurement:
+
+| Lane | Before: journeys | After: journeys |
+| --- | ---: | ---: |
+| shared-server | 702 s | 502 s |
+| own-servers | 558 s | 584 s |
+| conversation-focus, then own-servers-second | 245 s | 492 s |
+| The tier, wall | 728 s | 595 s |
+
+The release chain is the job's other long one. In this run it is projected to end
+about when the cap did: `test-staged` ended at 09:34:12, and `onepipeline-ui-release:test`
+takes 123–148 s after it. This change leaves the chain as it is, so the next run on
+this branch measures both chains.

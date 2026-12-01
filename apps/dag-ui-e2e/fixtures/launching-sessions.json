@@ -1,0 +1,16 @@
+{
+  "//": "The launching sessions the shared corpus's history store records, which runs.mjs's session runs name and tests/e2e/launching_session.rs records through oneharness_core into launching-history/.",
+  "claude-code": ["5e550000-0000-4000-8000-00000000000a"],
+  "codex": [
+    "5e550000-0000-4000-8000-00000000000b",
+    "5e550000-0000-4000-8000-00000000000c"
+  ],
+  "unrecorded": "5e550000-0000-4000-8000-00000000000d",
+  "answers": [
+    {
+      "session": "5e550000-0000-4000-8000-00000000000a",
+      "item": "a7c3e9",
+      "text": "Ship the smaller one first,\nthen the rest."
+    }
+  ]
+}
