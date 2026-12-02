@@ -284,6 +284,28 @@ export function TimelinePopoverLayer({
       window.removeEventListener("resize", place);
     };
   }, [anchor, place]);
+  // A plot also moves what it draws with nothing scrolling or resizing: a zoom
+  // reframes every bar around the pointer, and rows laid out as their reads land push
+  // every plot below them down. No event says so, so while a reading is shown it reads
+  // where its anchor stands once a frame and is placed again when that moved — or it
+  // stays where the anchor was, pointing at nothing until the next scroll snaps it back.
+  useEffect(() => {
+    if (anchor === undefined) return;
+    const where = () => {
+      const at = anchor.element.getBoundingClientRect();
+      return `${at.left},${at.top},${at.width},${at.height}`;
+    };
+    let last = where();
+    let frame = requestAnimationFrame(function follow() {
+      const now = where();
+      if (now !== last) {
+        last = now;
+        place();
+      }
+      frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [anchor, place]);
 
   return (
     <HoverReport.Provider value={report}>

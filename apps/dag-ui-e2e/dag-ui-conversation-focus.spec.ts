@@ -246,14 +246,16 @@ function matches(mark: FocusFrame["mark"], expected: Expected): boolean {
  * the conversation view, from the first frame the drawer drew; exactly one item
  * marked, the one the table names, open where it was collapsed; wholly inside the
  * scroll viewport and below the pinned card — or, for an item taller than the
- * space, its top at the card's edge and filling the rest — what a tap at its top
- * edge hits; and still, from the first painted frame of the loaded transcript on.
+ * space, its top at the card's edge and filling the rest; or, for a prompt the
+ * package clamps, its top at the card's edge and its clamped box wholly in view —
+ * what a tap at its top edge hits; and still, from the first painted frame of the
+ * loaded transcript on.
  */
 async function expectPlaced(
   page: Page,
   frames: readonly FocusFrame[],
   expected: Expected,
-  { oversized = false, harness = false } = {},
+  { oversized = false, clamped = false, harness = false } = {},
 ): Promise<number> {
   const opened = frames.findIndex((frame) => frame.drawer);
   expect(opened, "the drawer opened").toBeGreaterThanOrEqual(0);
@@ -299,6 +301,15 @@ async function expectPlaced(
         mark.bottom,
         `${where}: it fills the visible area`,
       ).toBeGreaterThan(viewport.bottom);
+    } else if (clamped) {
+      expect(
+        Math.abs(mark.top - edge),
+        `${where}: its top is at the card's edge`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        mark.bottom,
+        `${where}: its clamped box ends inside the viewport`,
+      ).toBeLessThanOrEqual(viewport.bottom + 0.5);
     } else {
       expect(
         mark.top,
@@ -350,7 +361,7 @@ async function openAt(
   node: string,
   wanted: Wanted,
   expected: (event: TimelineEvent) => Expected,
-  options: { oversized?: boolean } = {},
+  options: { oversized?: boolean; clamped?: boolean } = {},
 ): Promise<void> {
   const event = await served(page, node, wanted);
   await clickRow(page, event.record_id ?? event.id, event.seq);
@@ -363,7 +374,7 @@ async function opensAt(
   node: string,
   wanted: Wanted,
   expected: (event: TimelineEvent) => Expected,
-  options: { oversized?: boolean } = {},
+  options: { oversized?: boolean; clamped?: boolean } = {},
 ): Promise<void> {
   // The record is looked up before the page loads, as a reader's list is read
   // before they click: the click then waits on the list's reads as it always has.
@@ -535,6 +546,10 @@ const PANELS_ACTIVITY: readonly Opening[] = [
         (event) => ({ turn: event.tool?.turn ?? "", part: "answer" }),
       ),
   ],
+];
+
+/** The reasoning items of panels' worker turns. */
+const PANELS_REASONING: readonly Opening[] = [
   [
     "a reasoning item past index 80 in a turn of fifty calls opens at it, open",
     (page) =>
@@ -607,10 +622,46 @@ const PANELS_TURNS: readonly Opening[] = [
         ),
     ],
   ),
+];
+
+/**
+ * The marked prompt, clamped to the package's first lines, shows the rest in
+ * place from its own "Show full prompt": its top stays where the opening put it
+ * and the whole prompt then runs past the visible area.
+ */
+async function expandsInPlace(page: Page): Promise<void> {
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] `aria-current` on a turn's part is the package's only mark of the opened prompt, and the toggle under test is the one inside that prompt, not another turn's.
+  const prompt = page
+    .getByRole("region", { name: "Timeline item detail" })
+    .locator(MARKED);
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  const show = prompt.getByRole("button", { name: "Show full prompt" });
+  await expect(show).toBeInViewport();
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  const clamped = await prompt.boundingBox();
+  if (clamped === null) throw new Error("the marked prompt is not drawn");
+  await show.click();
+  await expect(
+    prompt.getByRole("button", { name: "Show less" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const whole = await prompt.boundingBox();
+  if (whole === null) throw new Error("the marked prompt is not drawn");
+  expect(
+    Math.abs(whole.y - clamped.y),
+    "the prompt's top stays where it opened",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    whole.y + whole.height,
+    "the whole prompt runs past the visible area",
+  ).toBeGreaterThan(page.viewportSize()?.height ?? Number.POSITIVE_INFINITY);
+}
+
+/** Panels' long prompt, and the supervisor's message a prompt became. */
+const PANELS_PROMPTS: readonly Opening[] = [
   [
     // Clamped by the package to twelve lines behind "Show full prompt", so the
     // whole of what was opened lies below the card rather than past the fold.
-    "a prompt of several screens opens clamped, whole below the card",
+    "a prompt of several screens opens clamped at the card's edge, and shows whole in place",
     async (page) => {
       await openAt(
         page,
@@ -625,12 +676,9 @@ const PANELS_TURNS: readonly Opening[] = [
           turn: turnId(facts.sessions.panels, facts.longPromptTurn),
           part: "prompt",
         }),
+        { clamped: true },
       );
-      await expect(
-        page
-          .getByRole("region", { name: "Timeline item detail" })
-          .getByRole("button", { name: "Show full prompt" }),
-      ).toBeInViewport();
+      await expandsInPlace(page);
     },
   ],
   [
@@ -742,6 +790,21 @@ const DRAFTED: readonly Opening[] = [
 ];
 
 /**
+ * Wait until `target` is drawn, then hold that it is visible.
+ *
+ * Counted first because of what a miss costs the page. Each attempt of
+ * `toBeVisible` whose locator matches nothing has Playwright build the whole
+ * document's accessibility tree, in the page, for its failure message; over
+ * panels' event list that held the main thread about 0.45 s an attempt on an idle
+ * host and several times that on a loaded runner, while the transcript the wait is
+ * for sat answered and undrawn. A count takes no such snapshot.
+ */
+async function drawn(target: Locator): Promise<void> {
+  await expect(target).toHaveCount(1);
+  await expect(target).toBeVisible();
+}
+
+/**
  * Open `node`'s record — `conversation`'s span, or the node's dispatch where it
  * names none — from the list on screen, and hold that the drawer's Close lies
  * inside it and over nothing of it, and closes it.
@@ -764,7 +827,7 @@ async function closesFromInside(
     if (dispatched === undefined)
       throw new Error(`the corpus dispatches no ${node}`);
     await clickRow(page, dispatched.record_id ?? dispatched.id);
-    await expect(detail.getByRole("heading", { level: 2 })).toBeVisible();
+    await drawn(detail.getByRole("heading", { level: 2 }));
   } else {
     const span = await servedSpan(page, node, conversation());
     await clickRow(page, span.id);
@@ -773,7 +836,7 @@ async function closesFromInside(
     // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
     const badge = detail.locator('.transcript-header [data-slot="badge"]');
     // llmlint: ignore-end[e2e_uses_accessible_selectors]
-    await expect(badge).toBeVisible();
+    await drawn(badge);
     // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
     await expect(detail.locator(MARKED)).toHaveCount(1);
   }
@@ -855,10 +918,20 @@ for (const size of [
   test.describe(`at ${size.width}x${size.height}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test("each of panels' activity rows opens at its own item", async ({
+    // Panels' openings are six journeys rather than three: each opening draws a
+    // drawer over a node page of thousands of rows and samples it for two
+    // seconds, and five of them with their page load ran past a journey's limit
+    // on a loaded runner. Each journey loads the page once for the few it opens.
+    test("each of panels' tool call and message rows opens at its own item", async ({
       page,
     }) => {
       await openEach(page, "panels", PANELS_ACTIVITY);
+    });
+
+    test("each of panels' reasoning rows opens at its own item", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_REASONING);
     });
 
     test("each of panels' turn records opens at its turn's part", async ({
@@ -867,10 +940,21 @@ for (const size of [
       await openEach(page, "panels", PANELS_TURNS);
     });
 
-    test("panels' worker span and supervisor records open in place, and its drawers close from inside", async ({
+    test("panels' long prompt and supervisor's message open at their turn's prompt", async ({
+      page,
+    }) => {
+      await openEach(page, "panels", PANELS_PROMPTS);
+    });
+
+    test("panels' worker span and supervisor records open in place", async ({
       page,
     }) => {
       await openEach(page, "panels", PANELS_SUPERVISED);
+    });
+
+    test("panels' drawers close from inside", async ({ page }) => {
+      await nodeTimeline(page, "panels");
+      await openNode(page, "panels");
       await test.step("a worker's conversation closes from a Close inside the panel that lies over nothing of it", () =>
         closesFromInside(page, "panels", () => facts.sessions.panels));
       await test.step("a record that is no conversation closes from a Close inside the panel that lies over nothing of it", () =>

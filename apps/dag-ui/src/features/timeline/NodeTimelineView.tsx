@@ -99,6 +99,7 @@ import {
   judgeConversationId,
   useJudgeConversations,
 } from "./useJudgeConversations";
+import { useStableEntries } from "./useStableEntries";
 import { useTimelineHistory } from "./useTimelineHistory";
 
 /**
@@ -691,7 +692,7 @@ function NodeExecution({
     }),
     [toggled, defaultOpen, widened, selectedGroup, openNow],
   );
-  const entries = useMemo(
+  const derived = useMemo(
     () =>
       readings.flatMap((segment) =>
         segment.kind === "rows"
@@ -712,6 +713,8 @@ function NodeExecution({
       ),
     [readings, groupState],
   );
+  // Opening a row re-derives the readings without changing the rows they list.
+  const entries = useStableEntries(derived);
   useNodeLoadProbe(projection, reading, dispatches.held);
   // The reading cursor measures every row it is given each time the rows change and
   // each time the list scrolls, which a node's read does once per batch it draws:

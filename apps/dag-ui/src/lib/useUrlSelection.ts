@@ -3,7 +3,7 @@ import {
   type EventType,
   eventTypesNamed,
 } from "@onepipeline-ui/timeline-categories";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import { isOpaqueId } from "../first-screen/address";
 import { appRootPath } from "./humanItemsRoute";
 
@@ -175,10 +175,34 @@ export function useUrlSelection(): UrlSelection {
     [],
   );
 
+  // The kinds and the run selector are held across renders that leave them as
+  // they were: the navigation rebuilds its project rows when either changes, and
+  // each rebuild has its rows measured for movement — on every selection, live
+  // update and drawer opened, over every row of the run list.
+  const kinds = params.getAll("hide-kind");
+  const heldKinds = useRef(kinds);
+  if (
+    heldKinds.current.length !== kinds.length ||
+    heldKinds.current.some((kind, index) => kind !== kinds[index])
+  )
+    heldKinds.current = kinds;
+  const selectRun = useCallback(
+    (id: string) =>
+      update((next) => {
+        next.set("run", id);
+        next.delete("page");
+        next.delete("session");
+        next.delete("node");
+        next.delete("event");
+        next.delete("tab");
+      }),
+    [update],
+  );
+
   return {
     list,
     host: params.get("page") === "host",
-    hiddenKinds: params.getAll("hide-kind"),
+    hiddenKinds: heldKinds.current,
     hiddenEventTypes: eventTypesNamed(params.getAll("hide-event")),
     selectEventTypes: (hidden) =>
       update((next) => {
@@ -228,15 +252,7 @@ export function useUrlSelection(): UrlSelection {
     // view is not asking to be moved to the graph by picking the second one. The
     // project stays too, so a run opened from a project page is still linkable as
     // that project's run and the page is one step back.
-    selectRun: (id) =>
-      update((next) => {
-        next.set("run", id);
-        next.delete("page");
-        next.delete("session");
-        next.delete("node");
-        next.delete("event");
-        next.delete("tab");
-      }),
+    selectRun,
     // A session's conversation is a page of its own, as the Host page is: no run
     // is open beneath it, and choosing one leaves it.
     selectSession: (key) =>

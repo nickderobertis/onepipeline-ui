@@ -837,6 +837,58 @@ test("reads a segment of the graph timeline, and follows it as the view scrolls"
   await expectThePageItselfDoesNotScroll(page);
 });
 
+test("follows a read segment the plot moves with nothing scrolling", async ({
+  page,
+}) => {
+  // A zoom reframes every bar around the pointer, and rows laid out as their reads
+  // land push the plots below them down: either moves a segment under its open
+  // reading without a scroll or a resize. The zoom is the one a reader causes on
+  // purpose, so it is the one driven here — at the top of the view, where the wheel
+  // that zooms has nothing to scroll.
+  await open(page, DESKTOP, `/?run=${runs().live}&view=overall`);
+  const segment = page
+    .getByRole("region", { name: "Graph timeline" })
+    .getByRole("button", { name: /^Run-level · monitor/ });
+  const at = await segment.boundingBox();
+  if (at === null) throw new Error("the segment is not laid out");
+  // Right of the segment's start, so the zoom draws its start leftwards while the
+  // segment stays under the pointer and the reading stays this segment's: the
+  // farthest point where this segment is what is painted, since the package reads
+  // the bar under the pointer before any other. The line overlays every lane, and
+  // the live run's open bars reach its last record, so how much of this segment
+  // they cover grows with whatever the shared server's lane wrote before this
+  // journey: by its last records, all of its far half.
+  const point = await segment.evaluate((bar) => {
+    const box = bar.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    for (let x = box.right - 2; x > box.left + 8; x -= 2)
+      if (bar.contains(document.elementFromPoint(x, y))) return { x, y };
+    return undefined;
+  });
+  if (point === undefined)
+    throw new Error("no point right of the segment's start is drawn uncovered");
+  await page.mouse.move(point.x, point.y);
+  const reading = page.getByTestId("timeline-popover");
+  await expect(reading).toContainText("Lane: monitor");
+  const before = await reading.boundingBox();
+  expect(Math.round(before?.x ?? 0)).toBe(Math.round(at.x));
+
+  await page.mouse.wheel(0, -100);
+  await expect
+    .poll(async () => (await segment.boundingBox())?.x)
+    .not.toBe(at.x);
+  const zoomed = await segment.boundingBox();
+  // Nothing scrolled: the segment moved along its own row and no further.
+  expect(zoomed?.y).toBe(at.y);
+  await expect(reading).toContainText("Lane: monitor");
+  await expect
+    .poll(async () => Math.round((await reading.boundingBox())?.x ?? 0), {
+      message: "the reading follows the segment the zoom moved",
+    })
+    .toBe(Math.round(zoomed?.x ?? 0));
+  await expect(reading).toBeInViewport({ ratio: 1 });
+});
+
 test("expands the run's graph timeline into its rows and collapses it back to the line it was", async ({
   page,
 }) => {

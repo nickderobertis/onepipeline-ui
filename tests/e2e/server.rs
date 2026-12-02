@@ -17635,12 +17635,17 @@ fn a_settlement_leaves_a_stored_term_and_is_read_through_the_status_and_node_rou
         ]),
     );
     // The driver writes the approval's `waiting` settlement back to its task
-    // before it waits; a person's edit is one made after that write.
+    // before it waits; a person's edit is one made after that write. It is two
+    // writes: the settlement beside the word `queued`, then the waiting word
+    // `todo`, which reads the task and writes it whole — so an edit landing
+    // while that second write is under way was written over. The edit waits
+    // for both.
     eventually("the waiting settlement reached the task", || {
-        stored_task(&dir, &approval.to_string())
-            .metadata
+        let metadata = stored_task(&dir, &approval.to_string()).metadata;
+        metadata
             .get("onepipeline.settlement")
             .is_some_and(|settlement| settlement["status"] == "waiting")
+            && metadata.get("onepipeline.projected_status") == Some(&json!("todo"))
     });
     // A person edits the board while approval waits. The settlement's narrow
     // write adds its metadata without re-reading the body to screen it.

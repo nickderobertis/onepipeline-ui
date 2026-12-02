@@ -251,13 +251,23 @@ async function serveLive(
 /**
  * Open `path` under a browser clock this journey moves, with every project open.
  * Paused before anything is chosen, so an interval starts exactly when it is chosen.
+ *
+ * The clock runs in real time until the pause reaches the page, and a pause aimed
+ * at a moment its clock has already passed is refused ("Cannot fast-forward to the
+ * past"): a target taken before a loaded host delivered it was. So the page's date
+ * is first held at the target, which `pauseAt` then measures from, and released
+ * once the clock is paused there. Its timers run throughout, animation frames
+ * included.
  */
 async function openClocked(page: Page, origin: string, path: string) {
   await page.clock.install();
   await page.goto(`${origin}${path}`);
   await expect(setting(page, NAVIGATION)).toBeVisible();
   await expect(navigation(page).getByRole("status")).toHaveCount(0);
-  await page.clock.pauseAt(Date.now() + 1_000);
+  const at = (await page.evaluate(() => Date.now())) + 1_000;
+  await page.clock.setFixedTime(at);
+  await page.clock.pauseAt(at);
+  await page.clock.setSystemTime(at);
   await expandProjects(page);
 }
 
@@ -729,7 +739,6 @@ test("a person's write shows at once while changes nobody made here stay held un
   await answer.fill("eu-west");
   await answer.press("Enter");
   await page.getByRole("button", { name: "Send 1 answer" }).click();
-  const wrote = Date.now();
   await expect(answer).toHaveCount(0);
   await expect(pane.getByRole("region", { name: "Answer" })).toContainText(
     "eu-west",
@@ -737,6 +746,10 @@ test("a person's write shows at once while changes nobody made here stay held un
   await expect(itemCard(page, question)).toHaveCount(0);
   await page.getByRole("button", { name: "Close detail" }).click();
 
+  // The later of the two writes, so the window it opens is the one the changes
+  // below fall in: timed from the first, the pane, the list and the second write
+  // between them used up the ten seconds on a loaded host before anything changed.
+  const wrote = Date.now();
   await page.getByRole("button", { name: `Complete: ${title}` }).click();
   await expect(itemCard(page, title)).toHaveCount(0);
 

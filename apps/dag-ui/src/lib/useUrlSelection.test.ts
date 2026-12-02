@@ -183,3 +183,20 @@ test("the event types a reader hid are kept in the address, and an unknown word 
   act(() => result.current.selectEventTypes([]));
   expect(window.location.search).toBe("?run=r");
 });
+
+test("a selection that leaves the kinds as they were hands the navigation the same kinds and run selector", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/?run=run-1&node=build&hide-kind=nightly",
+  );
+  const { result } = renderHook(() => useUrlSelection());
+  const { hiddenKinds, selectRun } = result.current;
+  act(() => result.current.selectItem("dispatch-worker"));
+  expect(result.current.itemId).toBe("dispatch-worker");
+  expect(result.current.hiddenKinds).toBe(hiddenKinds);
+  expect(result.current.selectRun).toBe(selectRun);
+  act(() => result.current.selectKinds(["nightly", "release"]));
+  expect(result.current.hiddenKinds).toEqual(["nightly", "release"]);
+  expect(result.current.hiddenKinds).not.toBe(hiddenKinds);
+});
