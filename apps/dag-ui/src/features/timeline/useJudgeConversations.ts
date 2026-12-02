@@ -25,6 +25,11 @@ export function judgeConversationId(conversation: string): string {
   return `${conversation}.judge`;
 }
 
+/** Whether `conversation` is a judge's own, as {@link judgeConversationId} names one. */
+export function isJudgeConversation(conversation: string): boolean {
+  return conversation.endsWith(judgeConversationId(""));
+}
+
 /**
  * Each shown dispatch's served judge conversation, read once and again only when
  * its stamp moves — when the stream records one more supervisor turn ending, the

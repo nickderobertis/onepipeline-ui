@@ -35,6 +35,21 @@
 
 :root {
   font-synthesis: none;
+  /* The one horizontal inset every timeline chart's card sits at inside its
+     container's content box: the run's Graph timeline, each graph row's, the node
+     chart, the drawer's turns chart and the first screen's stand-in for them. It is
+     the event list's own side padding, so the node chart's card lines up with the
+     rows below it. The plot inside each card keeps the package's own
+     `--timeline-plot-inset-x`, which nothing here sets. */
+  --chart-inset: 16px;
+}
+
+.graph-timeline > .timeline,
+.graph-row > .timeline,
+.node-timeline-sticky > .timeline,
+.conversation-timeline-sticky .timeline,
+.conversation-timeline-placeholder > * {
+  margin-inline: var(--chart-inset);
 }
 
 * {
@@ -600,7 +615,7 @@ p {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
   width: 100%;
-  padding: 12px 18px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border);
   background: var(--background);
 }
@@ -1274,7 +1289,10 @@ p {
    the note standing in a missing turn's place). */
 .conversation-turns article[aria-current="true"],
 .conversation-turns [data-turn-id] [aria-current="true"] {
-  scroll-margin-top: var(--conversation-focus-offset, 0px);
+  scroll-margin-top: calc(
+    var(--conversation-focus-offset, 0px) +
+    var(--conversation-heading-room, 0px)
+  );
 }
 /* Held at the height the loaded timeline takes, so the turns arriving under it
    move nothing above them. */
@@ -1614,10 +1632,16 @@ pre {
   border-top: 1px solid var(--border);
 }
 
-/* A dozen rows of a graph are read as a stack, so each plot gives back the padding it
-   takes as a card of its own. */
-.graph-row .timeline {
-  padding: 10px 12px;
+/* A dozen rows of a graph are read as a stack, so each plot gives back the height it
+   takes as a card of its own — and keeps the card's side padding, so a row's plot
+   spans exactly the run's plot above it and one moment is drawn at one x in all. */
+.graph-row > .timeline {
+  padding-block: 10px;
+}
+
+/* A row's name and facts start where its card does. */
+.graph-row-head {
+  padding-inline: var(--chart-inset);
 }
 
 /* The plot's own two controls sit in a row that does not wrap, and below about 200px
@@ -1633,8 +1657,9 @@ div:has(> [aria-label="Reset timeline zoom"]) {
 /* The run's own driving sessions are not one of the graph's nodes, and the row that
    holds them says so before its plot is read rather than by its name alone. */
 .graph-row[data-row-kind="run"] {
-  border-left: 2px solid var(--primary);
-  padding-left: 10px;
+  /* Drawn over the row's edge rather than beside it: a border would push its plot
+     2px off the others'. */
+  box-shadow: inset 2px 0 0 var(--primary);
 }
 
 .graph-row-head {
@@ -3700,7 +3725,12 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   font-variant-numeric: tabular-nums;
 }
 
-/* The frame is the app's plot's own classes; a bar sits where the app's span does. */
+/* The frame is the app's plot's own classes, inset as the package insets its plot,
+   so a bar sits where the app's span does and nothing moves when the app arrives. */
+.first-plot {
+  padding-inline: var(--timeline-plot-inset-x, 12px);
+}
+
 .first-plot-bar {
   position: absolute;
   top: 0;

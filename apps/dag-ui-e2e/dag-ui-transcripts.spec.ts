@@ -253,6 +253,7 @@ test("a tool call recorded while the reader watches is described in a line and o
   await openNode(page, facts.run, "live");
   const listed = page.getByRole("region", { name: "Node transcript" });
   const command = "just check --affected-by the-live-call";
+  const description = "Check what the live call touched";
   const toolCallId = "toolu_01LiveCallRecordedMidJourney";
   await expect(
     listed.getByRole("button", { name: `Open ${command}` }),
@@ -277,7 +278,7 @@ test("a tool call recorded while the reader watches is described in a line and o
       event: {
         kind: "tool_call",
         name: "Bash",
-        input: { command, description: "Check what the live call touched" },
+        input: { command, description },
         output: null,
         index,
         tool_call_id: toolCallId,
@@ -341,9 +342,10 @@ test("a tool call recorded while the reader watches is described in a line and o
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
   await expect(details(command)).toHaveAttribute("aria-expanded", "true");
   await expect.poll(() => marked(command)).toBe("true");
-  await expect(
-    detail(page).getByLabel("Bash tool input").first(),
-  ).toContainText(command);
+  // Its row reads the call's own description, then the command itself.
+  await expect(details(command)).toHaveAccessibleDescription(
+    `${description} ${command}`,
+  );
 
   // A call the harness minted no identity for is found by the index the
   // producer gave it, and opens focused the same way.

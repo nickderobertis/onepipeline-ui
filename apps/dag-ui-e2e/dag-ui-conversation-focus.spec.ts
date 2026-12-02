@@ -636,6 +636,7 @@ async function expandsInPlace(page: Page): Promise<void> {
     .locator(MARKED);
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
   const show = prompt.getByRole("button", { name: "Show full prompt" });
+  await expect(show).toBeInViewport();
   await expect(show).toHaveAttribute("aria-expanded", "false");
   const clamped = await prompt.boundingBox();
   if (clamped === null) throw new Error("the marked prompt is not drawn");
@@ -658,6 +659,8 @@ async function expandsInPlace(page: Page): Promise<void> {
 /** Panels' long prompt, and the supervisor's message a prompt became. */
 const PANELS_PROMPTS: readonly Opening[] = [
   [
+    // Clamped by the package to twelve lines behind "Show full prompt", so the
+    // whole of what was opened lies below the card rather than past the fold.
     "a prompt of several screens opens clamped at the card's edge, and shows whole in place",
     async (page) => {
       await openAt(

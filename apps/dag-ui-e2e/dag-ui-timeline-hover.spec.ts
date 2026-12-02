@@ -126,8 +126,22 @@ async function settledLayout(plot: Locator, markers: number): Promise<Laid> {
           const entries = [
             ...element.querySelectorAll("[data-timeline-entry]"),
           ];
+          // Horizontally, the plot is its track: the frame less its border and
+          // the package's `--timeline-plot-inset-x`, where no moment is drawn.
+          const frame = box(element);
+          const style = getComputedStyle(element);
+          const start =
+            Number.parseFloat(style.borderLeftWidth) +
+            Number.parseFloat(style.paddingLeft);
+          const end =
+            Number.parseFloat(style.borderRightWidth) +
+            Number.parseFloat(style.paddingRight);
           return {
-            plot: box(element),
+            plot: {
+              ...frame,
+              x: frame.x + start,
+              width: frame.width - start - end,
+            },
             bars: entries
               .filter((entry) => entry.hasAttribute("aria-describedby"))
               .map((entry) => ({

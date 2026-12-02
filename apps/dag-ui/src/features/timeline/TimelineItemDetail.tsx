@@ -35,7 +35,7 @@ import type {
 import { readRuling } from "@onepipeline-ui/dag-model/ruling";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { ExternalLink, ListTree, TriangleAlert } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { changeRequestId } from "../../lib/change-request";
 import { argvOf, commandLine } from "../../lib/command-line";
 import { HarnessConversation } from "../../lib/HarnessConversation";
@@ -57,6 +57,8 @@ import {
   type TimelineRow,
 } from "./timeline-model";
 import { useConversation } from "./useConversation";
+import { useHeadingRoom } from "./useHeadingRoom";
+import { isJudgeConversation } from "./useJudgeConversations";
 import { usePinnedHeight } from "./usePinnedHeight";
 import { usePlacedBelowPinned } from "./usePlacedBelowPinned";
 import { useStableEntries } from "./useStableEntries";
@@ -85,10 +87,18 @@ export function TimelineItemDetail({
   runId,
   node,
   onOpenItem,
+  openedFromJudgeRow = false,
   row,
 }: {
   readonly client: TelemetryClient;
   readonly runId: string;
+  /**
+   * Whether the item was opened from a judge's own row of the event list. Its
+   * conversation's turns chart then opens collapsed to its one overlay row, so the
+   * judge's heading, the call and the ruling are read without scrolling past the
+   * lanes; Expand still expands it. Every other way in keeps the chart's default.
+   */
+  readonly openedFromJudgeRow?: boolean;
   /**
    * The node whose record this is. Absent for a run-level session, which the graph
    * view opens here too: those belong to the run rather than to any node, and the
@@ -150,6 +160,13 @@ export function TimelineItemDetail({
             // its transcript loads.
             <Session
               conversationId={reference?.value ?? ""}
+              // A ruling's row whose history is gone is the journal's own
+              // message, and opens the worker's conversation: that one keeps the
+              // chart's default, as every other way into it does.
+              fromJudgeRow={
+                openedFromJudgeRow &&
+                isJudgeConversation(reference?.value ?? "")
+              }
               {...(node === undefined ? {} : { node })}
               {...(onOpenItem === undefined ? {} : { onOpenItem })}
               row={row}
@@ -209,7 +226,11 @@ export function ConversationDetail({
     <section aria-label="Timeline item detail" className="timeline-detail">
       <ScrollArea className="h-full">
         <div className="p-[22px] max-sm:p-3">
-          <Session conversationId={conversationId} transcript={transcript} />
+          <Session
+            conversationId={conversationId}
+            fromJudgeRow={false}
+            transcript={transcript}
+          />
         </div>
       </ScrollArea>
     </section>
@@ -506,12 +527,18 @@ function RecorderCut({ turn }: { readonly turn: Turn }) {
  */
 function Session({
   conversationId,
+  fromJudgeRow,
   node,
   onOpenItem,
   row,
   transcript,
 }: {
   readonly conversationId: string;
+  /**
+   * Opened from a judge's own row: the turns chart stays folded under the focus,
+   * and the judge's heading is placed in view with the item it opened.
+   */
+  readonly fromJudgeRow: boolean;
   readonly node?: NodeView;
   readonly onOpenItem?: (id: string) => void;
   /** The timeline item it was opened from; absent for a conversation opened whole. */
@@ -542,6 +569,18 @@ function Session({
     ),
   );
   const pinned = usePinnedHeight("--conversation-focus-offset");
+  const turnsArea = useRef<HTMLDivElement | null>(null);
+  useHeadingRoom(turnsArea, fromJudgeRow);
+  // One ref across renders: a new one would detach and attach the scroll sync's
+  // listener on every render.
+  const { containerRef } = sync;
+  const turnsRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      turnsArea.current = element;
+      containerRef(element);
+    },
+    [containerRef],
+  );
   const focus = row === undefined ? undefined : focusOf(row, plotted);
   // The turn whose place the note stands in, when the transcript lacks it.
   const missing = absence === undefined ? undefined : (opened ?? focus?.turnId);
@@ -622,15 +661,16 @@ function Session({
                     ? {}
                     : absence === undefined
                       ? { focus }
-                      : // Expanded as a focus draws it, so the card keeps its
-                        // height when the turn arrives and takes the focus.
-                        { expanded: true })}
+                      : // Drawn as the focus will draw it, so the card keeps
+                        // its height when the turn arrives and takes the focus.
+                        { expanded: !fromJudgeRow })}
+                  focusExpands={!fromJudgeRow}
                   onSelectTurn={sync.scrollTo}
                   turns={[...plotted]}
                 />
               </ConversationPlotHover>
             </div>
-            <div className="conversation-turns" ref={sync.containerRef}>
+            <div className="conversation-turns" ref={turnsRef}>
               {absence !== undefined && missing !== undefined && (
                 <AbsentTurn absence={absence} turnId={missing} />
               )}
