@@ -17,6 +17,9 @@ node_modules/
 /apps/*/test-results
 # Read fresh by dag-ui-read-latency:budgets from what its :test just recorded.
 /apps/dag-ui-e2e/read-latency/telemetry/
+# Recorded by the conversation-focus journeys on every run of dag-ui-e2e:test, and
+# read by dag-ui-e2e:budgets for dag-ui-drawer-open-thread-ms.
+/apps/dag-ui-e2e/telemetry/drawer-open/
 /apps/*/playwright-report
 /packages/*/dist
 # Assembled by scripts/npm-build.mjs and by maturin; the committed sources are

@@ -938,11 +938,14 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
     render(<App client={client} />);
     await screen.findByRole("region", { name: "Timeline for archive" });
     // Thirty recorded turns: the reader is shown a page and told what is left,
-    // rather than handed the whole session on selection.
+    // rather than handed the whole session on selection. The first turn lands
+    // first, and the rest of the page follows it.
     expect(
       await within(await openedDetail()).findByText("Archive step 0"),
     ).toBeVisible();
-    expect(within(detail()).getByText("Archive step 24")).toBeInTheDocument();
+    expect(
+      await within(detail()).findByText("Archive step 24"),
+    ).toBeInTheDocument();
     expect(within(detail()).queryByText("Archive step 25")).toBeNull();
 
     await userEvent.click(

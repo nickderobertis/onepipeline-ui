@@ -73,9 +73,9 @@ interface Fetched {
  *
  * A read already asked is never thrown away because the record moved while it was in
  * flight: it still answers for the same transcript, and the newer read lands after it.
- * Opening a session pages the rest of its span in, and every page moves the record,
- * so discarding the read in flight made the first paint of a long transcript wait for
- * every page and then one more whole read. Answers land in the order they were asked
+ * A busy session's record moves while its first read is in flight, so discarding that
+ * read would make the first paint wait for the record to hold still and then one more
+ * whole read. Answers land in the order they were asked
  * instead — one asked before an answer already shown is dropped, so an older reading
  * never replaces a newer one — and an answer for another transcript never lands.
  *
