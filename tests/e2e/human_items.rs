@@ -4060,10 +4060,24 @@ fn without_a_human_items_view_the_poller_sweeps_nothing() {
 #[test]
 fn a_refused_expiry_sweep_is_said_and_made_again_once_the_store_reads() {
     let world = World::new();
-    let at = instant_from_now(2);
-    let id = raised_expiring(&world, "refused-sweep", &at);
+    // Up before the item's clock starts, as in
+    // `a_held_human_items_view_sweeps_a_due_expiry_and_patches_it_out`: a server's
+    // start under load outlasted the item's wait, and the view opened on it
+    // already expired.
     let server = world.serve_logged("manager-of-items");
     let mut tab = HumanItemsTab::open(&server, json!({ "type": "human-items" }));
+    assert_eq!(tab.state["visible"]["items"], json!([]));
+    let at = instant_from_now(2);
+    let id = raised_expiring(&world, "refused-sweep", &at);
+    while tab.state["visible"]["items"]
+        .as_array()
+        .is_some_and(Vec::is_empty)
+    {
+        assert!(
+            tab.receive(PATIENCE).is_some(),
+            "the stream went quiet before {id} was shown open"
+        );
+    }
     assert_eq!(
         ids(tab.state["visible"]["items"].as_array().expect("items")),
         std::slice::from_ref(&id)
