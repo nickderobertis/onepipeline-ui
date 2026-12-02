@@ -6,6 +6,8 @@
  */
 
 import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { expect, test } from "@playwright/test";
 import { treeCpuSeconds } from "./load/cpu";
 import { VARIANTS } from "./load/telemetry";
@@ -23,26 +25,37 @@ const burn = (ms: number) =>
 
 test("a tree's CPU counts the process and its descendants, live and reaped", async () => {
   // The parent burns a second, then starts a child that burns a second while
-  // the parent waits on it, then lingers until it is stopped so the tree can be
-  // read however long the host takes to schedule the burning.
-  const parent = spawn(process.execPath, [
-    "-e",
-    `${burn(1_000)};
+  // the parent waits on it, says so once it has reaped it, then lingers until it
+  // is stopped so the tree can be read however long the host took to schedule
+  // the burning.
+  const parent = spawn(
+    process.execPath,
+    [
+      "-e",
+      `${burn(1_000)};
      const { spawnSync } = require("node:child_process");
      spawnSync(process.execPath, ["-e", ${JSON.stringify(burn(1_000))}]);
+     process.stdout.write("reaped\\n");
      setInterval(() => {}, 60_000);`,
-  ]);
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
   try {
     const pid = parent.pid ?? 0;
     const first = treeCpuSeconds(pid);
+    // Read once the burning is done rather than within a wall-clock window: the
+    // burn is counted in CPU, which a contended host hands out at its own pace.
+    const [said] = await once(
+      createInterface({ input: parent.stdout }),
+      "line",
+    );
+    expect(said).toBe("reaped");
     // Two seconds of CPU between them, the second second in a child the
     // parent has reaped by the time it lingers.
-    await expect
-      .poll(() => treeCpuSeconds(pid), {
-        message: "the tree's CPU never reached what it burned",
-        timeout: 15_000,
-      })
-      .toBeGreaterThan(1.6);
+    expect(
+      treeCpuSeconds(pid),
+      "the tree's CPU is what it burned",
+    ).toBeGreaterThan(1.6);
     expect(treeCpuSeconds(pid)).toBeGreaterThanOrEqual(first);
     // And not much more than it burned: nothing outside the tree is counted.
     expect(treeCpuSeconds(pid)).toBeLessThan(4);
