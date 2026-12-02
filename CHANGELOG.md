@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.95.1](https://github.com/nickderobertis/onepipeline-ui/compare/v0.95.0...v0.95.1) - 2026-12-02
+
+### Fixed
+
+- *(dag-ui-e2e)* remove the causes of two intermittent browser journey failures ([#925](https://github.com/nickderobertis/onepipeline-ui/pull/925))
+
 ## [0.95.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.94.1...v0.95.0) - 2026-12-01
 
 ### Fixed
