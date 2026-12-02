@@ -36,6 +36,17 @@ after the click, recorded by `focus-recorder.ts` on every frame and mutation. A
 helper that scrolls the item into view before measuring, or that checks only its
 top edge, passes on exactly the view a reader cannot use.
 
+## What opening a worker's drawer costs is measured by the journeys that open it
+
+`dag-ui-drawer-open-thread-ms` is the one budget here a pull request measures: the
+journeys that open panels' worker span record each opening's main-thread time, from
+the click to the transcript rendered, into `telemetry/drawer-open/` (`drawer-open.ts`),
+and `budgets` depends on `test` to read them. A change that makes the drawer's first
+frame draw more, or read its transcript again, shows there before it shows as a
+journey timing out on a loaded runner. Profile an opening before cutting anything:
+its cost has had no single hotspot, and a cost inside `@oneharness/ui` is raised
+upstream, never worked around here.
+
 ## `read-latency/`: a project of its own, for timings
 
 `dag-ui-read-latency` records what its budgets read, so nothing may time beside it and
