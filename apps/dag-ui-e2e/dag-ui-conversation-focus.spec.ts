@@ -246,14 +246,16 @@ function matches(mark: FocusFrame["mark"], expected: Expected): boolean {
  * the conversation view, from the first frame the drawer drew; exactly one item
  * marked, the one the table names, open where it was collapsed; wholly inside the
  * scroll viewport and below the pinned card — or, for an item taller than the
- * space, its top at the card's edge and filling the rest — what a tap at its top
- * edge hits; and still, from the first painted frame of the loaded transcript on.
+ * space, its top at the card's edge and filling the rest; or, for a prompt the
+ * package clamps, its top at the card's edge and its clamped box wholly in view —
+ * what a tap at its top edge hits; and still, from the first painted frame of the
+ * loaded transcript on.
  */
 async function expectPlaced(
   page: Page,
   frames: readonly FocusFrame[],
   expected: Expected,
-  { oversized = false, harness = false } = {},
+  { oversized = false, clamped = false, harness = false } = {},
 ): Promise<number> {
   const opened = frames.findIndex((frame) => frame.drawer);
   expect(opened, "the drawer opened").toBeGreaterThanOrEqual(0);
@@ -299,6 +301,15 @@ async function expectPlaced(
         mark.bottom,
         `${where}: it fills the visible area`,
       ).toBeGreaterThan(viewport.bottom);
+    } else if (clamped) {
+      expect(
+        Math.abs(mark.top - edge),
+        `${where}: its top is at the card's edge`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        mark.bottom,
+        `${where}: its clamped box ends inside the viewport`,
+      ).toBeLessThanOrEqual(viewport.bottom + 0.5);
     } else {
       expect(
         mark.top,
@@ -350,7 +361,7 @@ async function openAt(
   node: string,
   wanted: Wanted,
   expected: (event: TimelineEvent) => Expected,
-  options: { oversized?: boolean } = {},
+  options: { oversized?: boolean; clamped?: boolean } = {},
 ): Promise<void> {
   const event = await served(page, node, wanted);
   await clickRow(page, event.record_id ?? event.id, event.seq);
@@ -363,7 +374,7 @@ async function opensAt(
   node: string,
   wanted: Wanted,
   expected: (event: TimelineEvent) => Expected,
-  options: { oversized?: boolean } = {},
+  options: { oversized?: boolean; clamped?: boolean } = {},
 ): Promise<void> {
   // The record is looked up before the page loads, as a reader's list is read
   // before they click: the click then waits on the list's reads as it always has.
@@ -613,12 +624,43 @@ const PANELS_TURNS: readonly Opening[] = [
   ),
 ];
 
+/**
+ * The marked prompt, clamped to the package's first lines, shows the rest in
+ * place from its own "Show full prompt": its top stays where the opening put it
+ * and the whole prompt then runs past the visible area.
+ */
+async function expandsInPlace(page: Page): Promise<void> {
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] `aria-current` on a turn's part is the package's only mark of the opened prompt, and the toggle under test is the one inside that prompt, not another turn's.
+  const prompt = page
+    .getByRole("region", { name: "Timeline item detail" })
+    .locator(MARKED);
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  const show = prompt.getByRole("button", { name: "Show full prompt" });
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  const clamped = await prompt.boundingBox();
+  if (clamped === null) throw new Error("the marked prompt is not drawn");
+  await show.click();
+  await expect(
+    prompt.getByRole("button", { name: "Show less" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const whole = await prompt.boundingBox();
+  if (whole === null) throw new Error("the marked prompt is not drawn");
+  expect(
+    Math.abs(whole.y - clamped.y),
+    "the prompt's top stays where it opened",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    whole.y + whole.height,
+    "the whole prompt runs past the visible area",
+  ).toBeGreaterThan(page.viewportSize()?.height ?? Number.POSITIVE_INFINITY);
+}
+
 /** Panels' long prompt, and the supervisor's message a prompt became. */
 const PANELS_PROMPTS: readonly Opening[] = [
   [
-    "a prompt of several screens fills the view from the card's edge",
-    (page) =>
-      openAt(
+    "a prompt of several screens opens clamped at the card's edge, and shows whole in place",
+    async (page) => {
+      await openAt(
         page,
         "panels",
         {
@@ -631,8 +673,10 @@ const PANELS_PROMPTS: readonly Opening[] = [
           turn: turnId(facts.sessions.panels, facts.longPromptTurn),
           part: "prompt",
         }),
-        { oversized: true },
-      ),
+        { clamped: true },
+      );
+      await expandsInPlace(page);
+    },
   ],
   [
     "a supervisor's message opens at the prompt it became",
