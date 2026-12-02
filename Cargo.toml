@@ -173,8 +173,8 @@ onejudge = "0.24.1"
 # it cannot notice, because both sides' rustdoc still spells the path
 # `onepipeline::Error` while the type behind it changed identity, so
 # `scripts/semver-check.sh` refuses a release that moved this line while the
-# commits release-plz versions from announce no break. At `=0.124.0` this crate's
-# surface follows onepipeline 0.124.0's: `error::ApiError::from_engine` takes that
+# commits release-plz versions from announce no break. At `=0.124.1` this crate's
+# surface follows onepipeline 0.124.1's: `error::ApiError::from_engine` takes that
 # release's `onepipeline::Error`, which 0.123's is not. Since 0.117
 # `human_items::HumanItemList.items` holds its `HumanItemView`, which gains the
 # `checks` field and whose item gains `expiry` and the `expired` state. 0.110 is the release
@@ -188,7 +188,7 @@ onejudge = "0.24.1"
 # The test-only sibling requirements follow its lock so the reader and fixture
 # producer share one resolution. Its native TLS requires OpenSSL's build tools (make and a C compiler).
 # Historical upgrade reasons: docs/engine-dependency-history.md.
-onepipeline = "=0.124.0"
+onepipeline = "=0.124.1"
 serde = { version = "1", features = ["derive"] }
 # `preserve_order` keeps JSON object keys in insertion order, which is what lets
 # a served payload round-trip byte for byte against the checked-in fixtures the
