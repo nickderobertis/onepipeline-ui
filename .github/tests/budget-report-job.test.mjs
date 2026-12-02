@@ -455,6 +455,7 @@ test("each target that test-linux runs saves its results under the directory it 
     [".github/project.json", "budgets", "github-workflows"],
     [".github/reporting/project.json", "budgets", "report-job"],
     ["pool-maintenance/project.json", "budgets-host", "pool-maintenance"],
+    ["apps/dag-ui-e2e/project.json", "budgets", "dag-ui-e2e"],
   ]) {
     const declared = JSON.parse(readFileSync(project, "utf8")).targets[target];
     const file = `target/budget-results/${saved}.json`;
@@ -533,6 +534,16 @@ const DAG_UI = [
   ],
 ];
 
+// The one figure of that target its browser journeys record on every run, raised
+// across every opening they recorded.
+const DRAWER_OPEN = "dag-ui-drawer-open-thread-ms";
+const DRAWER_OPENINGS = [
+  "open-in-place-1440x900",
+  "open-in-place-390x844",
+  "close-from-inside-1440x900",
+  "close-from-inside-390x844",
+];
+
 test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
   const scratch = mkdtempSync(
     join(process.env.ONEPIPELINE_NODE_SCRATCH_DIR || tmpdir(), "dag-ui-over-"),
@@ -540,9 +551,14 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
   const tree = join(scratch, "apps/dag-ui-e2e");
   try {
     cpSync("apps/dag-ui-e2e/load", join(tree, "load"), { recursive: true });
-    for (const file of ["budgets.yaml", "request-load-budget.mjs"])
+    for (const file of [
+      "budgets.yaml",
+      "request-load-budget.mjs",
+      "drawer-open-budget.mjs",
+      "drawer-open.ts",
+    ])
       cpSync(`apps/dag-ui-e2e/${file}`, join(tree, file));
-    mkdirSync(join(tree, "telemetry"));
+    mkdirSync(join(tree, "telemetry/drawer-open"), { recursive: true });
     symlinkSync(resolve("node_modules"), join(scratch, "node_modules"), "dir");
     const { command } = JSON.parse(
       readFileSync("apps/dag-ui-e2e/project.json", "utf8"),
@@ -551,6 +567,25 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
       "apps/dag-ui-e2e/telemetry/request-load.json",
       "utf8",
     );
+    const opened = (thread_ms) => {
+      for (const opening of DRAWER_OPENINGS)
+        writeFileSync(
+          join(tree, `telemetry/drawer-open/${opening}.json`),
+          JSON.stringify({
+            opening,
+            recorded_at: "2026-12-02T00:00:00.000Z",
+            thread_ms,
+            wall_ms: thread_ms,
+            script_ms: thread_ms / 2,
+            layout_ms: 0,
+            style_ms: 0,
+            other_ms: 0,
+            layouts: 0,
+            style_recalcs: 0,
+          }),
+        );
+    };
+    opened(1);
     const check = (record) => {
       writeFileSync(join(tree, "telemetry/request-load.json"), record);
       return spawnSync("bash", ["-c", `${command} --json`], {
@@ -564,9 +599,10 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
     );
     assert.deepEqual(
       Object.keys(before).sort(),
-      DAG_UI.map(([id]) => id).sort(),
+      [...DAG_UI.map(([id]) => id), DRAWER_OPEN].sort(),
       held.stderr,
     );
+    assert.equal(before[DRAWER_OPEN].verdict, "within", held.stderr);
     for (const [id, raise] of DAG_UI) {
       const record = JSON.parse(committed);
       const of = (kind) =>
@@ -585,6 +621,14 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
         id,
       );
     }
+    opened(100000);
+    const slow = check(committed);
+    assert.equal(slow.status, 1, slow.stderr);
+    assert.equal(
+      JSON.parse(slow.stdout).results.find((result) => result.id === DRAWER_OPEN)
+        .verdict,
+      "over",
+    );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

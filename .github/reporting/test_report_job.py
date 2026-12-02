@@ -43,7 +43,7 @@ TARGETS = {('Linux', 'x86_64'): 'x86_64-unknown-linux-gnu', ('Linux', 'aarch64')
 
 # The workload of the job's own budget: this repository's catalog, one rolling file, and one
 # results artifact of a size real runs produced.
-ROWS = 27
+ROWS = 28
 COMMITS = 20
 SAVED_ARTIFACT_BYTES = (2619, 11350)
 PROVISIONAL_REQUESTS = 20
@@ -66,6 +66,9 @@ READ_LATENCY = ('dag-ui-human-items-requests-per-minute', 'dag-ui-human-items-up
 LARGE_RUN = ('dag-ui-run-first-view-seconds', 'dag-ui-run-rest-arrived-seconds',
              'dag-ui-run-history-page-seconds', 'dag-ui-node-timeline-complete-seconds',
              'dag-ui-run-status-read-seconds', 'dag-ui-refusal-detail-seconds')
+# Recorded by the browser journeys whenever the tier selects their project, so here, as nothing
+# selects it, none is.
+DRAWER_OPEN = ('dag-ui-drawer-open-thread-ms',)
 # Its command runs in this job: nothing saves it, and a pull request's job measures the live listing.
 HEADROOM = 'onepipeline-ui-cache-headroom'
 # A push reads no saved results, so a row its merged run holds no figure for keeps its catalog reason.
@@ -76,6 +79,8 @@ PUSH_REASON = {
        for budget in READ_LATENCY},
     **{budget: 'its command reads apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json, which is not available in this job'
        for budget in LARGE_RUN},
+    **{budget: 'its command reads apps/dag-ui-e2e/telemetry/drawer-open, which is not available in this job'
+       for budget in DRAWER_OPEN},
 }
 OMITTED = {
     'onepipeline-ui-cd-job-time': 'actions-budget-figures.sh longest-job --stage cd',
@@ -93,7 +98,7 @@ OMITTED = {
 }
 OMITTED_LINE = (f'{len(OMITTED)} budgets are left out because a pull request cannot measure them '
                 '(label not-measured-on-pr).')
-SHOWN = {OWN_BUDGET, *CI_TIME, *SAVED, *READ_LATENCY, *LARGE_RUN, POOL, HEADROOM}
+SHOWN = {OWN_BUDGET, *CI_TIME, *SAVED, *READ_LATENCY, *LARGE_RUN, *DRAWER_OPEN, POOL, HEADROOM}
 CI_TIME_ID = 'onepipeline-ui-ci-check-time'
 # The targets the tier selects for these journeys' changes, and the one only a release pull request adds.
 SAVING_TARGETS = {'.github/project.json': 'budgets', '.github/reporting/project.json': 'budgets'}
@@ -527,7 +532,7 @@ class ProductionCatalog(unittest.TestCase):
         self.assertEqual(job.exit_code, 0, job.stdout)
         self.assertEqual(sorted(rows), sorted(SHOWN))
         self.assertEqual([r['id'] for r in verdicts(job).values() if r['verdict'] == 'error'], [])
-        for budget in (*SAVED, *READ_LATENCY, *LARGE_RUN, POOL):
+        for budget in (*SAVED, *READ_LATENCY, *LARGE_RUN, *DRAWER_OPEN, POOL):
             self.assertEqual(unavailable(job)[budget], reason(budget), budget)
             self.assertNotIn('verdict', rows[budget], budget)
         self.assertIn(rows[OWN_BUDGET].get('verdict'), (None, 'within', 'over'))

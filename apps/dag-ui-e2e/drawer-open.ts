@@ -39,6 +39,8 @@ const ms = z.number().finite().nonnegative();
  */
 export const drawerOpenSchema = z.object({
   opening: z.enum(DRAWER_OPENINGS),
+  /** When the opening was measured: a figure left from an earlier run says so. */
+  recorded_at: z.iso.datetime(),
   /** The main thread's CPU time (`ThreadTime`). */
   thread_ms: ms,
   /** Wall-clock time from the click to the render being seen. */
@@ -111,6 +113,7 @@ export async function startDrawerOpen(
     await session.detach();
     return drawerOpenSchema.parse({
       opening,
+      recorded_at: new Date().toISOString(),
       wall_ms,
       ...Object.fromEntries(
         Object.keys(COUNTERS).map((key) => {

@@ -19,7 +19,14 @@
       "outputs": []
     },
     "test": {
+      "//": "Its conversation-focus journeys record what each opening of panels' worker conversation cost the page, which `budgets` reads (drawer-open.ts).",
       "command": "npx playwright test --config apps/dag-ui-e2e/playwright.config.ts",
+      "outputs": [
+        "{projectRoot}/telemetry/drawer-open/open-in-place-1440x900.json",
+        "{projectRoot}/telemetry/drawer-open/open-in-place-390x844.json",
+        "{projectRoot}/telemetry/drawer-open/close-from-inside-1440x900.json",
+        "{projectRoot}/telemetry/drawer-open/close-from-inside-390x844.json"
+      ],
       "inputs": [
         "default",
         "apiServerSurface",
@@ -80,14 +87,21 @@
       ]
     },
     "budgets": {
-      "//": "Telemetry-only: the budgets read what test-load recorded and measure nothing themselves.",
-      "command": "node_modules/.bin/onebudgetspec check apps/dag-ui-e2e/budgets.yaml",
+      "//": "Telemetry-only: the budgets read what test-load recorded and committed, and what `test`'s conversation-focus journeys just recorded, and measure nothing themselves.",
+      "command": "node_modules/.bin/onebudgetspec check apps/dag-ui-e2e/budgets.yaml --save-results target/budget-results/dag-ui-e2e.json",
       "inputs": [
         "{projectRoot}/budgets.yaml",
         "{projectRoot}/request-load-budget.mjs",
         "{projectRoot}/telemetry/request-load.json",
+        "{projectRoot}/drawer-open-budget.mjs",
+        "{projectRoot}/drawer-open.ts",
+        {
+          "dependentTasksOutputFiles": "**/telemetry/drawer-open/*.json"
+        },
         "platform"
       ],
+      "outputs": ["{workspaceRoot}/target/budget-results/dag-ui-e2e.json"],
+      "dependsOn": ["test"],
       "cache": true
     },
     "lint": {
