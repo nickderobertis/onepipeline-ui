@@ -26,7 +26,7 @@ const REPO = resolve(import.meta.dirname, "../..");
 const RUNNER = join(import.meta.dirname, "drawer-open-budget.mjs");
 const CHECK = join(REPO, "node_modules/.bin/onebudgetspec");
 
-/** One opening whose every figure is `thread` scaled. */
+/** One opening whose times are `thread` scaled; its counts are fixed. */
 function opening(name: DrawerOpen["opening"], thread: number): DrawerOpen {
   return {
     opening: name,
@@ -42,7 +42,7 @@ function opening(name: DrawerOpen["opening"], thread: number): DrawerOpen {
   };
 }
 
-/** A whole run's openings, the slowest twice the fastest. */
+/** A whole run's openings, 800 to 2000 ms of thread time. */
 function run(): Record<string, unknown> {
   return Object.fromEntries(
     DRAWER_OPENINGS.map((name, at) => [name, opening(name, 400 * (at + 2))]),
@@ -115,7 +115,6 @@ test("the median opening's main-thread time is the figure, each opening and phas
     other_ms: 350,
     wall_ms: 2800,
   });
-  // The same openings over a lower line are over it.
   expect(check(run(), 1300).verdict).toBe("over");
 });
 

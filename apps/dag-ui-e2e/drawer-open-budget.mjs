@@ -14,6 +14,10 @@
  *
  * Paths are read from the repository root, wherever it is run from. An opening
  * the directory lacks is refused rather than read as one that cost nothing.
+ *
+ * Exits 0 once the figure is reported, 1 when the recorded openings cannot be
+ * read (missing, malformed, or under another opening's name), and 2 on a usage
+ * error (an unknown option or no `--telemetry`).
  */
 
 import { readFileSync } from "node:fs";
