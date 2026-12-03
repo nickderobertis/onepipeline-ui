@@ -8,6 +8,12 @@ import {
 } from "@onepipeline-ui/dag-model";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
+import {
+  type DrawerOpen,
+  drawerOpenSchema,
+  recordDrawerOpen,
+  startDrawerOpen,
+} from "./drawer-open";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import {
   type FocusFrame,
@@ -178,8 +184,37 @@ async function openNode(page: Page, node: string): Promise<void> {
   await expect(list(page).getByRole("article").first()).toBeVisible();
 }
 
-/** Click a row of the event list, the way a reader opens it. */
-async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
+/** Which journey a measured opening of panels' worker conversation is. */
+type Measured = "open-in-place" | "close-from-inside";
+
+/**
+ * Count the page's main-thread time from here, for the opening `measured` names
+ * at this page's viewport: `dag-ui-drawer-open-thread-ms` is the median of them.
+ */
+async function startOpening(
+  page: Page,
+  measured: Measured,
+): Promise<() => Promise<DrawerOpen>> {
+  const size = page.viewportSize();
+  if (size === null) throw new Error("the page has no viewport");
+  return startDrawerOpen(
+    page,
+    drawerOpenSchema.shape.opening.parse(
+      `${measured}-${size.width}x${size.height}`,
+    ),
+  );
+}
+
+/**
+ * Click a row of the event list, the way a reader opens it; `measured` names an
+ * opening whose cost to the page is counted from the click, and answers it.
+ */
+async function clickRow(
+  page: Page,
+  id: string,
+  seq?: number,
+  measured?: Measured,
+): Promise<(() => Promise<DrawerOpen>) | undefined> {
   // llmlint: ignore-block[e2e_uses_accessible_selectors] a turn's start and close, and every activity of it, are read under the same few words, so the one record a journey opens is told apart only by the ids the list puts on its row — the record's own id and journal place, which are what the served timeline names it by.
   const row = list(page).locator(
     seq === undefined
@@ -198,6 +233,8 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
     // a row of it: the record is opened by its address, as a link to it opens
     // it — pushed in place, so the recorder samples from before it opens.
     await startRecording(page);
+    const cost =
+      measured === undefined ? undefined : await startOpening(page, measured);
     // llmlint: ignore[tests_mirror_real_usage] the record has no row and no control in the list links to it, so its address is how a reader reaches it; a browser's history moving to that address is a `popstate` the app reads it from, and a reload would start a page the recorder has not sampled.
     await page.evaluate((record) => {
       const next = new URLSearchParams(window.location.search);
@@ -205,12 +242,15 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
       window.history.pushState(null, "", `?${next}`);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }, id);
-    return;
+    return cost;
   }
   // A row of a folded turn is shown by opening its turn, as a reader does.
   await revealRow(row);
   await startRecording(page);
+  const cost =
+    measured === undefined ? undefined : await startOpening(page, measured);
   await row.getByRole("button").first().click();
+  return cost;
 }
 
 /**
@@ -220,14 +260,21 @@ async function clickRow(page: Page, id: string, seq?: number): Promise<void> {
  */
 const POLL = [100];
 
-/** Every sample until two seconds after the drawer's transcript rendered. */
-async function settledFrames(page: Page): Promise<FocusFrame[]> {
+/**
+ * Every sample until two seconds after the drawer's transcript rendered;
+ * `rendered` is told the moment it is seen to have.
+ */
+async function settledFrames(
+  page: Page,
+  rendered?: () => Promise<void>,
+): Promise<FocusFrame[]> {
   await expect
     .poll(async () => (await recorded(page)).some((frame) => frame.loaded), {
       message: "the drawer's transcript renders",
       intervals: POLL,
     })
     .toBe(true);
+  await rendered?.();
   await page.waitForTimeout(2_000);
   return stopRecording(page);
 }
@@ -489,17 +536,24 @@ async function openEach(
     });
 }
 
-/** `conversation`'s span on `node` opens at its first turn's prompt. */
+/**
+ * `conversation`'s span on `node` opens at its first turn's prompt; where it is
+ * `measured`, what the opening cost the page is recorded under that name.
+ */
 const spanOpening = (
   name: string,
   node: string,
   conversation: () => string,
+  measured?: Measured,
 ): Opening => [
   `${name}'s conversation span opens at its first turn's prompt`,
   async (page) => {
     const span = await servedSpan(page, node, conversation());
-    await clickRow(page, span.id);
-    await expectPlaced(page, await settledFrames(page), {
+    const cost = await clickRow(page, span.id, undefined, measured);
+    const frames = await settledFrames(page, async () => {
+      if (cost !== undefined) recordDrawerOpen(await cost());
+    });
+    await expectPlaced(page, frames, {
       turn: `${conversation()}.0`,
       part: "prompt",
     });
@@ -704,7 +758,12 @@ const PANELS_PROMPTS: readonly Opening[] = [
  * opened it: its pages are still arriving then, which is the opening it holds.
  */
 const PANELS_SUPERVISED: readonly Opening[] = [
-  spanOpening("a worker", "panels", () => facts.sessions.panels),
+  spanOpening(
+    "a worker",
+    "panels",
+    () => facts.sessions.panels,
+    "open-in-place",
+  ),
   ...(["turn-started", "turn-completed"] as const).map(
     (kind): Opening => [
       `a running dispatch's supervisor ${kind} opens at the reply it judges`,
@@ -830,13 +889,14 @@ async function closesFromInside(
     await drawn(detail.getByRole("heading", { level: 2 }));
   } else {
     const span = await servedSpan(page, node, conversation());
-    await clickRow(page, span.id);
+    const cost = await clickRow(page, span.id, undefined, "close-from-inside");
     // The conversation's own header, its state badge drawn: the one
     // element that sat under Close while Close floated over the reading.
     // llmlint: ignore-block[e2e_uses_accessible_selectors] the state badge is the package's `StatusBadge`, a styled span with no role or name of its own; it is reached inside the transcript header it is drawn in, and only measured.
     const badge = detail.locator('.transcript-header [data-slot="badge"]');
     // llmlint: ignore-end[e2e_uses_accessible_selectors]
     await drawn(badge);
+    if (cost !== undefined) recordDrawerOpen(await cost());
     // llmlint: ignore[e2e_uses_accessible_selectors] `aria-current` on a turn or inside one is the package's only mark of the opened item, and no role or name says which item is marked.
     await expect(detail.locator(MARKED)).toHaveCount(1);
   }
@@ -1151,13 +1211,15 @@ for (const size of [
       await page.unroute(transcript);
     });
 
-    test("a long session's span is drawn from the read asked when it opened, while its own pages ask for another", async ({
+    test("a long session's span is drawn from the read asked when it opened: its own pages ask for no other, and a turn recorded meanwhile asks for one it does not wait on", async ({
       page,
     }) => {
       const session = facts.sessions.panels;
       const span = await servedSpan(page, "panels", session);
       await openNode(page, "panels");
       let reads = 0;
+      let relayed = false;
+      let askedBeforeRelay = false;
       let reread = () => {};
       const rereadAsked = new Promise<void>((resolve) => {
         reread = resolve;
@@ -1170,11 +1232,23 @@ for (const size of [
       const restReleased = new Promise<void>((resolve) => {
         releaseRest = resolve;
       });
-      // llmlint: ignore-block[e2e_not_mocked] the defect is a race between the transcript read and the span's own pages, which no corpus can order on demand: every read is held at the network boundary until the pages have asked for another, then the real server's answers pass through unchanged — the first one alone, so only a view that keeps the read it asked can draw.
+      // The span's own pages, which opening it asks for: they bring its earlier
+      // records, never a turn, so they are no reason to read the transcript again.
+      const pages = { asked: 0, landed: 0 };
+      const ofSpan = (url: string) =>
+        new URL(url).searchParams.get("span") === span.id;
+      page.on("request", (request) => {
+        if (ofSpan(request.url())) pages.asked += 1;
+      });
+      page.on("requestfinished", (request) => {
+        if (ofSpan(request.url())) pages.landed += 1;
+      });
+      // llmlint: ignore-block[e2e_not_mocked] the defect is a race between the transcript read and the record moving under it, which no corpus can order on demand: every read is held at the network boundary until a recorded turn has asked for another, then the real server's answers pass through unchanged — the first one alone, so only a view that keeps the read it asked can draw.
       await page.route(readOf(session), async (route) => {
         reads += 1;
         if (reads === 1) await firstReleased;
         else {
+          if (!relayed) askedBeforeRelay = true;
           reread();
           await restReleased;
         }
@@ -1182,7 +1256,20 @@ for (const size of [
       });
       // llmlint: ignore-end[e2e_not_mocked]
       await clickRow(page, span.id);
+      await expect
+        .poll(() => pages.asked > 0 && pages.landed === pages.asked, {
+          message: "the span's own pages are read",
+          intervals: POLL,
+        })
+        .toBe(true);
+      // The turn the dispatch had not relayed lands while the first read is held.
+      relayed = true;
+      relay("next");
       await rereadAsked;
+      expect(
+        askedBeforeRelay,
+        "the span's own pages asked for the transcript again",
+      ).toBe(false);
       releaseFirst();
       await expectPlaced(page, await settledFrames(page), {
         turn: `${session}.0`,
@@ -1190,6 +1277,11 @@ for (const size of [
       });
       releaseRest();
       await page.unrouteAll({ behavior: "wait" });
+      // The appended records would stay appended; the next journey reads the
+      // corpus fresh, which only a restart writes.
+      await up().stopServing();
+      await up().serveRebuilt();
+      timelines.clear();
     });
   });
 }

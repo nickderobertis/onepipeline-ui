@@ -1,5 +1,5 @@
 schema_version: 1
-# Every figure here is read from telemetry/request-load.json, which
+# Every figure but the last is read from telemetry/request-load.json, which
 # `dag-ui-e2e:test-load` records over the workload each description states; the
 # one runner reports the figure and its breakdown and compares nothing. The
 # workload: 150 run directories across 30 projects (1 open run, 10 other live
@@ -8,6 +8,9 @@ schema_version: 1
 # 120 s after load; a fresh corpus and a fresh server for every variant.
 # `not-measured-on-pr`: the record is committed from a load test run by hand, so a pull
 # request's report cannot move a figure; `dag-ui-e2e:budgets` still enforces each.
+# The last, dag-ui-drawer-open-thread-ms, is read from telemetry/drawer-open/, which
+# the conversation-focus journeys of `dag-ui-e2e:test` record on every run, so a
+# pull request's own run measures it.
 budgets:
   - id: dag-ui-settled-requests-per-minute
     description: >-
@@ -89,3 +92,30 @@ budgets:
     direction: max
     threshold: 0.5
     labels: [host, not-measured-on-pr]
+  - id: dag-ui-drawer-open-thread-ms
+    description: >-
+      Main-thread time opening a worker's conversation drawer on a node page.
+      Milliseconds of the page's main thread (Chromium's ThreadTime, through CDP
+      Performance.getMetrics) from clicking the panels page's worker span to its
+      conversation transcript being rendered, the median over the
+      conversation-focus journeys' four openings ("worker span and supervisor
+      records open in place" and "drawers close from inside", each at 1440x900
+      and 390x844), unthrottled; detail reports each opening's thread, script,
+      layout, style-recalculation, other-task and wall-clock time with its
+      layout and style-recalculation counts, and the median of each phase. The
+      workload: the `panels` worker conversation `fixtures/runs.mjs`'s
+      buildConversationFocusRuns builds, 32 completed turns (each with its
+      supervisor turn) plus one held turn, one a busy turn of 50 tool calls with
+      their results, the rest a reasoning item, one tool call and result, and a
+      message each, opened from its node page while the span's own pages are
+      still arriving. Measured: on @oneharness/ui 0.18.2, interleaved on one
+      host, a median of 928 ms (n=16, 788-1359) before the drawer stopped
+      re-reading its transcript per span page and drawing a page of turns in
+      its first frame, and 528.5 ms (n=16, 449-717) after; an earlier reading
+      over a wider window from the click was 2053 ms (n=10, 1570-2952).
+      Telemetry analysis only, approximately 2 seconds.
+    measure: reported
+    command: [node, drawer-open-budget.mjs, --telemetry, apps/dag-ui-e2e/telemetry/drawer-open]
+    unit: ms
+    direction: max
+    threshold: 1600

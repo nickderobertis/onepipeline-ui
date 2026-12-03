@@ -35,7 +35,15 @@ import type {
 import { readRuling } from "@onepipeline-ui/dag-model/ruling";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { ExternalLink, ListTree, TriangleAlert } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { changeRequestId } from "../../lib/change-request";
 import { argvOf, commandLine } from "../../lib/command-line";
 import { HarnessConversation } from "../../lib/HarnessConversation";
@@ -59,6 +67,7 @@ import {
 import { useConversation } from "./useConversation";
 import { useHeadingRoom } from "./useHeadingRoom";
 import { isJudgeConversation } from "./useJudgeConversations";
+import { useLandingRoom } from "./useLandingRoom";
 import { usePinnedHeight } from "./usePinnedHeight";
 import { usePlacedBelowPinned } from "./usePlacedBelowPinned";
 import { useStableEntries } from "./useStableEntries";
@@ -66,6 +75,16 @@ import { useStickyBottom } from "./useStickyBottom";
 
 /** How many turns of a long transcript are handed to the reader at once. */
 const PAGE_SIZE = 25;
+
+/**
+ * How many turns a page must hold before its first turn is drawn alone.
+ *
+ * Fewer cost little drawn at once, and may not fill the drawer below the first
+ * one: the room that stands in for them would then be kept to hold the opened
+ * item where it was placed, scrolling a transcript that fits to a place it never
+ * stands when drawn whole.
+ */
+const FIRST_TURN_ALONE_FROM = 8;
 
 /**
  * How often an open transcript is re-read while the turn the reader opened is not
@@ -582,6 +601,20 @@ function Session({
     [containerRef],
   );
   const focus = row === undefined ? undefined : focusOf(row, plotted);
+  // The frame a transcript lands in draws its first turn alone where nothing
+  // further down is marked — every span opens at its first turn's prompt — and
+  // the rest of the page's turns follow in a render the browser can interrupt.
+  // Each turn is the design system's whole card, and drawing a page of them
+  // before the reader saw the one they opened held the main thread long past the
+  // click. A mark further down draws every turn above and below it at once, so
+  // the item is placed among the turns it is read with, and so does a page too
+  // short to need it (`FIRST_TURN_ALONE_FROM`).
+  const landed = useDeferredValue(served === undefined ? 1 : visible);
+  const marksLater =
+    focus !== undefined && turns.findIndex(({ id }) => id === focus.turnId) > 0;
+  const short = Math.min(visible, turns.length) < FIRST_TURN_ALONE_FROM;
+  const drawn = marksLater || short ? visible : landed;
+  const room = useLandingRoom(drawn === 1 && !short);
   // The turn whose place the note stands in, when the transcript lacks it.
   const missing = absence === undefined ? undefined : (opened ?? focus?.turnId);
   const author =
@@ -674,7 +707,7 @@ function Session({
               {absence !== undefined && missing !== undefined && (
                 <AbsentTurn absence={absence} turnId={missing} />
               )}
-              {turns.slice(0, visible).map((turn) => (
+              {turns.slice(0, drawn).map((turn) => (
                 <div
                   key={turn.id}
                   ref={(element) => sync.register(turn.id, element)}
@@ -692,6 +725,17 @@ function Session({
                   stays where it was placed when the turn replaces its note. */}
               {opened !== undefined && (
                 <div aria-hidden="true" className="conversation-focus-room" />
+              )}
+              {/* Room below the first turn while the rest of the page is still
+                  to be drawn, so the item it opened on is placed from its first
+                  frame and stays where it was placed when the rest arrives. */}
+              {opened === undefined && room.shown && (
+                <div
+                  aria-hidden="true"
+                  className="conversation-focus-room"
+                  ref={room.ref}
+                  {...(room.style === undefined ? {} : { style: room.style })}
+                />
               )}
             </div>
             {turns.length > visible && (
@@ -1434,6 +1478,12 @@ function Reference({
  * re-read at all: a session that has stopped recording keeps one value forever, and no
  * amount of activity elsewhere in the run costs a read of it.
  *
+ * It counts the span's events as the server does (`events_total`), never the ones the
+ * page holds: opening a span pages its earlier events in, and those pages record
+ * nothing new — counted, each one re-read and re-drew the whole transcript the drawer
+ * was opening. The newest event stays the last one held whatever is paged in before
+ * it, so an appended turn still moves this.
+ *
  * A row that is one recorded turn cannot grow, so its own identity is its record.
  */
 function transcriptFingerprint(row: TimelineRow): string {
@@ -1443,7 +1493,7 @@ function transcriptFingerprint(row: TimelineRow): string {
     row.span.id,
     row.span.status ?? "",
     row.span.ended_at ?? "",
-    row.span.events.length,
+    row.span.events_total ?? row.span.events.length,
     last?.id ?? "",
     last?.at ?? "",
     last?.status ?? "",

@@ -1076,3 +1076,9 @@ browser files both under its sessions by their `conversation` word, and the ever
 carries a `conversation-fresh` in the engine's own shape. Its oneharness-core, onejudge and
 onemessagebus requirements are the ones 0.123.1 resolved. The move is announced as a break: it
 carries this crate from onepipeline 0.123 to 0.124, whose re-exported engine types change.
+
+0.124.1 is the engine that adds `onepipeline plan review`, which offers each open record of a plan
+lacking a valid attestation to the plan-edit hook (`op: "review"`) and records each pass as that
+attestation. It journals no new kind and changes nothing this crate serves. This crate moves to it
+so a host can hold its engine pin equal to the one this read API links; it is a patch within 0.124,
+whose re-exported engine types are unchanged, and every other library its lock resolves stays put.
