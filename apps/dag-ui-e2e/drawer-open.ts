@@ -111,16 +111,19 @@ export async function startDrawerOpen(
     const after = await read();
     const wall_ms = performance.now() - started;
     await session.detach();
+    const spent = (name: keyof Counted): number =>
+      Math.max(0, after[name] - before[name]);
     return drawerOpenSchema.parse({
       opening,
       recorded_at: new Date().toISOString(),
       wall_ms,
-      ...Object.fromEntries(
-        Object.keys(COUNTERS).map((key) => {
-          const name = key as keyof Counted;
-          return [name, Math.max(0, after[name] - before[name])];
-        }),
-      ),
+      thread_ms: spent("thread_ms"),
+      script_ms: spent("script_ms"),
+      layout_ms: spent("layout_ms"),
+      style_ms: spent("style_ms"),
+      other_ms: spent("other_ms"),
+      layouts: spent("layouts"),
+      style_recalcs: spent("style_recalcs"),
     });
   };
 }
