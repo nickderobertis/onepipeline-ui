@@ -809,8 +809,24 @@ test("shows each node in the engine's one status word across the graph, its node
       ).toHaveCount(1);
     }
 
+    // Each node is opened from that list and left by the breadcrumb, the
+    // keyboard path a reader walks: a page load per node ran this journey past
+    // its time on a loaded runner.
+    const back = page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("button", { name: /Graph/ });
     for (const task of tasks) {
-      const view = await openNode(page, runId, task.id);
+      const label = typeof task.name === "string" ? task.name : task.id;
+      await list
+        .getByRole("button", {
+          name: new RegExp(`^${label}: ${engine[task.id]}\\b`, "u"),
+        })
+        .press("Enter");
+      const view = page.getByRole("region", {
+        name: `Timeline for ${label}`,
+        exact: true,
+      });
+      await expect(view).toBeVisible();
       await expect(
         view.getByText(String(engine[task.id]), { exact: true }).first(),
       ).toBeVisible();
@@ -825,6 +841,8 @@ test("shows each node in the engine's one status word across the graph, its node
         await expect(dependencies).toContainText(
           engine[dep] === undefined ? dep : `${dep} (${engine[dep]})`,
         );
+      await back.press("Enter");
+      await expect(view).toHaveCount(0);
     }
   }
   // The recorded words the engine's reading replaced, still shown as outcomes.

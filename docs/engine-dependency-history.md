@@ -1079,6 +1079,11 @@ carries this crate from onepipeline 0.123 to 0.124, whose re-exported engine typ
 
 0.124.1 is the engine that adds `onepipeline plan review`, which offers each open record of a plan
 lacking a valid attestation to the plan-edit hook (`op: "review"`) and records each pass as that
-attestation. It journals no new kind and changes nothing this crate serves. This crate moves to it
-so a host can hold its engine pin equal to the one this read API links; it is a patch within 0.124,
+attestation. It also lets a manager retitle a running node whose change request is not yet on the
+run's record (onepipeline#1166), carrying the accepted title into the local squash subject or the
+hosted change request, and lets the read commands accept the public id a run's launch recorded
+as well as its run id (onepipeline#1659). Neither reaches what this crate serves: such a retitle is
+journalled as the `change-retitled` record 0.124.0 already wrote, and this crate's routes still
+name a run by its run id. It journals no new kind and changes nothing this crate serves. This
+crate moves to it so a host can hold its engine pin equal to the one this read API links; it is a patch within 0.124,
 whose re-exported engine types are unchanged, and every other library its lock resolves stays put.
