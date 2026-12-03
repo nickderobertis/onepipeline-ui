@@ -77,6 +77,16 @@ import { useStickyBottom } from "./useStickyBottom";
 const PAGE_SIZE = 25;
 
 /**
+ * How many turns a page must hold before its first turn is drawn alone.
+ *
+ * Fewer cost little drawn at once, and may not fill the drawer below the first
+ * one: the room that stands in for them would then be kept to hold the opened
+ * item where it was placed, scrolling a transcript that fits to a place it never
+ * stands when drawn whole.
+ */
+const FIRST_TURN_ALONE_FROM = 8;
+
+/**
  * How often an open transcript is re-read while the turn the reader opened is not
  * in it yet: the row names a turn the history store has not written, and nothing
  * else the panel holds moves when it is.
@@ -597,14 +607,14 @@ function Session({
   // Each turn is the design system's whole card, and drawing a page of them
   // before the reader saw the one they opened held the main thread long past the
   // click. A mark further down draws every turn above and below it at once, so
-  // the item is placed among the turns it is read with.
+  // the item is placed among the turns it is read with, and so does a page too
+  // short to need it (`FIRST_TURN_ALONE_FROM`).
   const landed = useDeferredValue(served === undefined ? 1 : visible);
   const marksLater =
     focus !== undefined && turns.findIndex(({ id }) => id === focus.turnId) > 0;
-  const drawn = marksLater ? visible : landed;
-  const room = useLandingRoom(
-    drawn === 1 && Math.min(visible, turns.length) > 1,
-  );
+  const short = Math.min(visible, turns.length) < FIRST_TURN_ALONE_FROM;
+  const drawn = marksLater || short ? visible : landed;
+  const room = useLandingRoom(drawn === 1 && !short);
   // The turn whose place the note stands in, when the transcript lacks it.
   const missing = absence === undefined ? undefined : (opened ?? focus?.turnId);
   const author =
