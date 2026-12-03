@@ -625,8 +625,9 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
     const slow = check(committed);
     assert.equal(slow.status, 1, slow.stderr);
     assert.equal(
-      JSON.parse(slow.stdout).results.find((result) => result.id === DRAWER_OPEN)
-        .verdict,
+      JSON.parse(slow.stdout).results.find(
+        (result) => result.id === DRAWER_OPEN,
+      ).verdict,
       "over",
     );
   } finally {
