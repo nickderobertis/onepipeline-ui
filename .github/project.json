@@ -40,6 +40,7 @@
       "{workspaceRoot}/scripts/workspace-install.sh",
       "{workspaceRoot}/scripts/nx.sh",
       "{workspaceRoot}/tests/e2e/linked_report.rs",
+      "{workspaceRoot}/apps/dag-ui-e2e/playwright.config.ts",
       "cargoVersionFree"
     ]
   },

@@ -500,11 +500,9 @@ jobs:
           path: target/budget-results/
           if-no-files-found: ignore
           retention-days: 7
-      # The release build the rehearsal compiled, which the `budgets` job's
-      # read-latency timings serve (`scripts/ci-job.sh read-latency`); absent when
-      # this change compiled none, and then that job's selection runs none either.
       # A failed browser journey's trace and error context (apps/dag-ui-e2e's
-      # `trace: retain-on-failure`), for reading what a page waited on.
+      # `trace: retain-on-failure`), for reading what a page waited on; the
+      # directory is the Playwright config's (.github/tests/browser-artifacts.test.mjs).
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -512,6 +510,9 @@ jobs:
           path: apps/dag-ui-e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7
+      # The release build the rehearsal compiled, which the `budgets` job's
+      # read-latency timings serve (`scripts/ci-job.sh read-latency`); absent when
+      # this change compiled none, and then that job's selection runs none either.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
