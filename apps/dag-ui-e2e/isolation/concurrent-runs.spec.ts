@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -13,6 +13,8 @@ import { expect, test } from "@playwright/test";
  */
 const TIER_DIR = join(import.meta.dirname, "..");
 const TIER_CONFIG = join(TIER_DIR, "playwright.config.ts");
+/** The tier's config running one journey that fails with its page open. */
+const FAILING_CONFIG = join(import.meta.dirname, "forced-failure.config.ts");
 
 /**
  * What one run of the browser tier owes another, proven by running the tier itself.
@@ -46,19 +48,28 @@ interface TierRun {
 }
 
 /** One real run of `playwright.config.ts`, reported rather than thrown. */
-function runTier(...extra: string[]): Promise<TierRun> {
+function runTier(): Promise<TierRun> {
+  return run(["--config", TIER_CONFIG, "--grep", JOURNEYS], {});
+}
+
+/**
+ * One real run of the tier's config over a journey that fails, as attempt `attempt`
+ * of a CI job: `GITHUB_RUN_ATTEMPT` is what the tier reads to decide whether a
+ * failing journey keeps its trace, and it is named here rather than inherited so a
+ * re-run of the CI job running this spec does not change what the spec asks.
+ */
+function runFailing(attempt: number): Promise<TierRun> {
+  return run(["--config", FAILING_CONFIG], {
+    GITHUB_RUN_ATTEMPT: String(attempt),
+  });
+}
+
+function run(args: string[], env: NodeJS.ProcessEnv): Promise<TierRun> {
   return new Promise((resolve) => {
     execFile(
       "npx",
-      [
-        "playwright",
-        "test",
-        "--config",
-        TIER_CONFIG,
-        "--grep",
-        JOURNEYS,
-        ...extra,
-      ],
+      ["playwright", "test", ...args],
+      { env: { ...process.env, ...env } },
       (error, stdout, stderr) => {
         resolve({ ok: error === null, output: stdout + stderr });
       },
@@ -103,22 +114,53 @@ test("two runs of the browser tier at once stay out of each other's way", async 
   }
 });
 
-test("a run that fails still gives its fixture directory back", async () => {
-  // One millisecond is less than any journey takes, so every selected test fails and
-  // none of them fails for a reason of its own. What has to survive that is the
-  // teardown: a tier that only cleans up after a green run leaks a directory per red
-  // one, and red is exactly when a run is repeated.
-  const failed = await runTier("--timeout", "1");
+/**
+ * The files Playwright wrote for each journey of a run, by name, relative to the
+ * run's own directory under `test-results/` — the directory ci.yml's `test-linux`
+ * uploads when it fails (`.github/tests/browser-artifacts.test.mjs`).
+ */
+function artifactsOf(output: string): string[] {
+  return readdirSync(output, { recursive: true, encoding: "utf8" })
+    .filter((path) => /(^|[\\/])(error-context\.md|trace\.zip)$/.test(path))
+    .map((path) => basename(path))
+    .sort();
+}
 
-  // The run's own output rides every assertion: a run that never reached its
-  // teardown says why only there.
-  expect(failed.ok, failed.output).toBe(false);
-  const [directory, ...extra] = workspacesOf(failed);
-  expect(extra, failed.output).toEqual([]);
-  expect(directory, failed.output).toBeDefined();
-  expect(existsSync(String(directory)), failed.output).toBe(false);
-  rmSync(join(TIER_DIR, "test-results", basename(String(directory))), {
-    recursive: true,
-    force: true,
-  });
+test("a run that fails still gives its fixture directory back", async () => {
+  // A journey that fails after its page drew, run as a first attempt and as a re-run
+  // at once: the two runs share nothing (the test above), and a failed run is the
+  // one a reader has to diagnose, from what CI kept, once the runner is gone. What
+  // has to survive that is the teardown too: a tier that only cleans up after a
+  // green run leaks a directory per red one, and red is exactly when a run is
+  // repeated.
+  const [first, rerun] = await Promise.all([runFailing(1), runFailing(2)]);
+
+  const outputs: string[] = [];
+  try {
+    for (const [failed, expected] of [
+      // A first attempt records no trace: snapshots cost every journey on a loaded
+      // runner, and a first attempt that passes should pay nothing.
+      [first, ["error-context.md"]],
+      [rerun, ["error-context.md", "trace.zip"]],
+    ] as const) {
+      // The run's own output rides every assertion: a run that never reached its
+      // teardown says why only there.
+      expect(failed.ok, failed.output).toBe(false);
+      const [directory, ...extra] = workspacesOf(failed);
+      expect(extra, failed.output).toEqual([]);
+      expect(directory, failed.output).toBeDefined();
+      expect(existsSync(String(directory)), failed.output).toBe(false);
+      const output = join(
+        TIER_DIR,
+        "test-results",
+        basename(String(directory)),
+      );
+      outputs.push(output);
+      expect(artifactsOf(output), failed.output).toEqual(expected);
+    }
+  } finally {
+    for (const output of outputs) {
+      rmSync(output, { recursive: true, force: true });
+    }
+  }
 });
