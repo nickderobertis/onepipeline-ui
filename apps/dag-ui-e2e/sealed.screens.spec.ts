@@ -62,7 +62,7 @@ async function openDrawer(page: Page): Promise<void> {
   await open(page, `/?run=${RUN}&node=${NODE}`);
   await page
     .getByRole("region", { name: "Node transcript" })
-    .getByRole("button", { name: /^Open .*worker/u })
+    .getByRole("button", { name: "Open Worker turn 1" })
     .first()
     .click();
   await expect(
