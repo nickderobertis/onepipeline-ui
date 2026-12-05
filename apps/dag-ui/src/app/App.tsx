@@ -43,6 +43,7 @@ import { HumanItemsPage } from "../features/human-items/HumanItemsPage";
 import { useHumanItemsSelection } from "../features/human-items/useHumanItems";
 import { RunNavigation } from "../features/navigation/RunNavigation";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
+import { sealedDomain } from "../features/sealed/sealed-mock";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
   HostShutdownButtons,
@@ -303,13 +304,16 @@ export function App({
           <button
             className="last-activity connection"
             type="button"
-            title={`${lastActivity.node}: ${activityLine(lastActivity)}`}
+            title={`${lastActivity.node}: ${sealedDomain(lastActivity.node) === undefined ? activityLine(lastActivity) : `message · sealed in ${sealedDomain(lastActivity.node)}`}`}
             onClick={() => {
               selection.selectNode(lastActivity.node);
               selection.selectItem(lastActivity.event_id);
             }}
           >
-            {lastActivity.node}: {activityLine(lastActivity)}
+            {lastActivity.node}:{" "}
+            {sealedDomain(lastActivity.node) === undefined
+              ? activityLine(lastActivity)
+              : `message · sealed in ${sealedDomain(lastActivity.node)}`}
           </button>
         )}
       </div>

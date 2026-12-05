@@ -18,6 +18,11 @@ import {
 } from "./dispatch-list";
 import { CycleBlock } from "./EventList";
 import { RowLabel, RowLabelIcon, type RowLabelKind } from "./event-category";
+import {
+  SEALED_TURN_USAGE,
+  sealedShape,
+  useSealedDomain,
+} from "../sealed/sealed-mock";
 
 const ROLE_ICONS = {
   session: Power,
@@ -128,6 +133,7 @@ function TurnGroupView({
 }) {
   const title = groupTitle(group);
   const Icon = ROLE_ICONS[group.role];
+  const sealed = useSealedDomain();
   // A ruling's rows are its judge's own; the turn's header still opens as any does.
   const openRow =
     group.role === "supervisor" || group.role === "verdict"
@@ -198,6 +204,9 @@ function TurnGroupView({
             {duration !== undefined &&
               !Number.isNaN(duration) &&
               ` · ${formatDuration(Math.max(0, duration))}`}
+            {sealed !== undefined &&
+              group.role === "worker" &&
+              ` · ${SEALED_TURN_USAGE}`}
           </span>
         </button>
         {/* The turn itself, opened at its start: what a turn with no row of its
@@ -296,6 +305,12 @@ const GroupRow = memo(function GroupRow({
   readonly register: (id: string, element: HTMLElement | null) => void;
   readonly onOpen: (id: string) => void;
 }) {
+  const sealedIn = useSealedDomain();
+  if (sealedIn !== undefined && row.row.rowKind === "event") {
+    const shape = sealedShape(row.tool, row.title);
+    const { lead: _lead, command: _command, tool: _tool, ...bare } = row;
+    row = { ...bare, title: shape };
+  }
   const { id } = row;
   // Only a shown row is a place the reading cursor can stand.
   const registered = useCallback(

@@ -101,6 +101,13 @@ import {
 } from "./useJudgeConversations";
 import { useStableEntries } from "./useStableEntries";
 import { useTimelineHistory } from "./useTimelineHistory";
+import {
+  DomainBadge,
+  SealedDomain,
+  SealedDrawer,
+  sealedDomain,
+  UnlockedBar,
+} from "../sealed/sealed-mock";
 
 /**
  * One node, read as what it did rather than as a column of stacked blocks.
@@ -796,6 +803,8 @@ function NodeExecution({
   // The item last opened from a judge's own row of the event list, which the
   // drawer reads with its turns chart collapsed; any other way in clears it.
   const [judgeRowOpened, setJudgeRowOpened] = useState<string>();
+  const domain = sealedDomain(node.id);
+  const [unlocked, setUnlocked] = useState(false);
   const openRow = useCallback((id: string) => {
     setJudgeRowOpened(undefined);
     selectNow.current(id);
@@ -839,6 +848,7 @@ function NodeExecution({
     }
   }, [selectedItemId, scrollTo]);
   return (
+    <SealedDomain.Provider value={unlocked ? undefined : domain}>
     <div className="node-execution" data-expanded={expanded}>
       <section
         aria-busy={nodeLoading}
@@ -899,6 +909,13 @@ function NodeExecution({
             failure={history.failure}
             what="This node's timeline"
           />
+        )}
+        {domain !== undefined && !unlocked && (
+          <p className="sealed-banner" role="note">
+            <DomainBadge domain={domain} /> Content sealed: this node&apos;s
+            activity is shown by its shape only — kinds, lengths, tokens and
+            timing.
+          </p>
         )}
         <EventListHeader
           counts={counts}
@@ -975,6 +992,11 @@ function NodeExecution({
               <X />
             </Button>
           </div>
+          {domain !== undefined && !unlocked ? (
+            <SealedDrawer domain={domain} onUnlock={() => setUnlocked(true)} />
+          ) : (
+          <>
+          {domain !== undefined && <UnlockedBar domain={domain} />}
           <TimelineItemDetail
             client={client}
             node={node}
@@ -985,10 +1007,13 @@ function NodeExecution({
             row={selected}
             runId={runId}
           />
+          </>
+          )}
           {spanFailure !== undefined && <HistoryFailed failure={spanFailure} />}
         </aside>
       )}
     </div>
+    </SealedDomain.Provider>
   );
 }
 
