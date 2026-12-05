@@ -2,12 +2,22 @@
 // node and the shape a sealed node's activity would be served as. The real build
 // reads both from the SDK; nothing here lands.
 import { Badge, Button } from "@oneharness/ui";
-import { KeyRound, Lock, LockOpen } from "lucide-react";
+import { KeyRound, Lock, LockOpen, Trash2 } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 
 const SEALED: Readonly<Record<string, string>> = { "phi-reconcile": "phi" };
 
 export const sealedDomain = (node: string): string | undefined => SEALED[node];
+
+// The browser holds a domain's key once; every sealed node of that domain then
+// unlocks by itself, across reloads and tabs, until the key is forgotten.
+const keyName = (domain: string) => `onepipeline.domain-key.${domain}`;
+export const heldKey = (domain: string): boolean =>
+  window.localStorage.getItem(keyName(domain)) !== null;
+export const rememberKey = (domain: string, key: string): void =>
+  window.localStorage.setItem(keyName(domain), key);
+export const forgetKey = (domain: string): void =>
+  window.localStorage.removeItem(keyName(domain));
 
 export const SealedDomain = createContext<string | undefined>(undefined);
 export const useSealedDomain = () => useContext(SealedDomain);
@@ -86,12 +96,14 @@ export function SealedDrawer({
         className="sealed-unlock"
         onSubmit={(event) => {
           event.preventDefault();
-          if (key.trim() !== "") onUnlock();
+          if (key.trim() === "") return;
+          rememberKey(domain, key.trim());
+          onUnlock();
         }}
       >
         <label htmlFor="sealed-key">
-          <KeyRound aria-hidden="true" size={14} /> Paste the {domain} domain
-          key to read this conversation
+          <KeyRound aria-hidden="true" size={14} /> Set the {domain} domain key
+          in this browser to read this node and every other {domain} node
         </label>
         <div>
           <input
@@ -103,21 +115,42 @@ export function SealedDrawer({
             type="password"
             value={key}
           />
-          <Button aria-label={`Unlock ${domain}`} type="submit">
-            <LockOpen aria-hidden="true" /> Unlock
+          <Button type="submit">
+            <KeyRound aria-hidden="true" /> Remember key
           </Button>
         </div>
-        <small>The key stays in this tab; nothing is written to disk.</small>
+        <small>
+          Set once: this browser keeps the key and opens every {domain} node by
+          itself, across reloads and tabs, until you forget it.
+        </small>
       </form>
     </section>
   );
 }
 
-export function UnlockedBar({ domain }: { readonly domain: string }) {
+export function UnlockedBar({
+  domain,
+  onForget,
+}: {
+  readonly domain: string;
+  readonly onForget: () => void;
+}) {
   return (
-    <p className="sealed-unlocked" role="status">
-      <LockOpen aria-hidden="true" size={14} /> Unlocked with the {domain}{" "}
-      domain key · this tab only
-    </p>
+    <div className="sealed-unlocked" role="status">
+      <LockOpen aria-hidden="true" size={14} />
+      <span>
+        Unlocked automatically with the {domain} key this browser holds
+      </span>
+      <Button
+        onClick={() => {
+          forgetKey(domain);
+          onForget();
+        }}
+        size="sm"
+        variant="ghost"
+      >
+        <Trash2 aria-hidden="true" /> Forget key
+      </Button>
+    </div>
   );
 }

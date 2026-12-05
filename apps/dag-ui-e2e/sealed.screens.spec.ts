@@ -1,7 +1,7 @@
 // MOCK (spike-visual, confidentiality domains): throwaway captures of a run with one
 // node sealed in the domain `phi`, for the design document. Nothing lands from this.
 // Re-capture with:
-//   SHOTS_OUT=shots/local/sealed just dag-ui-screens sealed.screens.spec.ts
+//   SHOTS_OUT=shots/local/sealed2 just dag-ui-screens sealed.screens.spec.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -87,14 +87,16 @@ const SHOTS: readonly {
   },
   { name: "sealed-drawer", go: openDrawer },
   {
-    name: "sealed-drawer-unlocked",
+    name: "sealed-drawer-auto-unlocked",
     go: async (page) => {
+      // The browser already holds the phi key, set once earlier.
+      await page.addInitScript(() =>
+        window.localStorage.setItem(
+          "onepipeline.domain-key.phi",
+          "AGE-SECRET-KEY-1PHIDOMAINKEYEXAMPLE0000000000000000000",
+        ),
+      );
       await openDrawer(page);
-      const key = page.getByRole("textbox", { name: "Domain key for phi" });
-      // On the base there is no lock to open: the drawer already shows everything.
-      if ((await key.count()) === 0) return;
-      await key.fill("AGE-SECRET-KEY-1PHIDOMAINKEYEXAMPLE0000000000000000000");
-      await page.getByRole("button", { name: "Unlock phi" }).click();
       await expect(
         page
           .getByRole("complementary", { name: "Item detail panel" })

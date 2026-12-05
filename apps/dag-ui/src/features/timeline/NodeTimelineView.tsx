@@ -104,6 +104,7 @@ import { useTimelineHistory } from "./useTimelineHistory";
 import {
   DomainBadge,
   SealedDomain,
+  heldKey,
   SealedDrawer,
   sealedDomain,
   UnlockedBar,
@@ -804,7 +805,9 @@ function NodeExecution({
   // drawer reads with its turns chart collapsed; any other way in clears it.
   const [judgeRowOpened, setJudgeRowOpened] = useState<string>();
   const domain = sealedDomain(node.id);
-  const [unlocked, setUnlocked] = useState(false);
+  const [unlocked, setUnlocked] = useState(
+    () => domain !== undefined && heldKey(domain),
+  );
   const openRow = useCallback((id: string) => {
     setJudgeRowOpened(undefined);
     selectNow.current(id);
@@ -996,7 +999,7 @@ function NodeExecution({
             <SealedDrawer domain={domain} onUnlock={() => setUnlocked(true)} />
           ) : (
           <>
-          {domain !== undefined && <UnlockedBar domain={domain} />}
+          {domain !== undefined && <UnlockedBar domain={domain} onForget={() => setUnlocked(false)} />}
           <TimelineItemDetail
             client={client}
             node={node}
