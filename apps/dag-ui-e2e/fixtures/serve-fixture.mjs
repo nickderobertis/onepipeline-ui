@@ -117,6 +117,7 @@ import {
   buildRunStateRuns,
   buildRuns,
   buildShutdownRuns,
+  buildSealedRuns,
   buildTranscriptRuns,
   churnLive,
   commandStepsFacts,
@@ -148,6 +149,7 @@ import {
   SUPERVISOR_SESSION,
   settleDashboard,
   shutdownFacts,
+  sealedFacts,
   transcriptFacts,
 } from "./runs.mjs";
 import { thisHost } from "./this-host.mjs";
@@ -557,6 +559,7 @@ function parseArgs(argv) {
     "--parent-loop-corpus",
     "--live-updates-corpus",
     "--transcripts-corpus",
+    "--sealed-corpus",
     "--review-corpus",
     "--review-loop-corpus",
     "--command-steps-corpus",
@@ -955,6 +958,9 @@ if (args.stall) {
         // Turns read whole from their transcripts: a history store beside the
         // runs root, built from sessions recorded on a real host.
         corpus = { build: buildTranscriptRuns, facts: transcriptFacts };
+      } else if (args["sealed-corpus"]) {
+        // MOCK (spike-visual): one node sealed in the domain `phi`.
+        corpus = { build: buildSealedRuns, facts: sealedFacts };
       } else if (args["live-updates-corpus"]) {
         // The load corpus's shapes at the journeys' size: a live run, other
         // live runs, stopped and settled runs, as `load/corpus.mjs` writes them.

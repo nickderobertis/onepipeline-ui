@@ -6459,6 +6459,165 @@ export function transcriptFacts() {
 }
 
 /**
+ * MOCK (spike-visual, confidentiality domains): a run of three nodes, the middle
+ * one sealed in the domain `phi`. Throwaway corpus for the design document's
+ * screenshots; nothing reads it but `sealed.screens.spec.ts`.
+ */
+export const SEALED_RUN = "dag-ui-sealed";
+const SEALED_STREAM = "node-scope-1792900000009-4400";
+const SEALED_SESSION = {
+  session: "node-scope-1792900000009-4400-worker-skill-20261024T000900Z-4409",
+  historyId: "01a17000-0000-7000-8000-000000000009",
+};
+const SEALED_WORDS = {
+  0: "Reading the intake export for the three referral records in scope.",
+  3: "Patient MRN 448-21-907 (Jane Q. Doe, DOB 1961-03-14) has two referrals; merging them.",
+  6: "The diagnosis codes map cleanly; writing only the de-identified schema change.",
+  8: "Done: the migration adds referral_source and drops nothing. No PHI is in the diff.",
+};
+
+export function buildSealedRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const store = join(root, "..", "transcript-history");
+  const start = now() - 10 * 60 * 1000;
+  const events = narratedEvents().map((event) =>
+    SEALED_WORDS[event.index] === undefined
+      ? event
+      : { ...event, output: SEALED_WORDS[event.index] },
+  );
+  const close = recordedLines(RECORDED_JUDGE).find(
+    (line) => line.type === "run",
+  );
+  const sample = recordedLines(RECORDED_JUDGE).find(
+    (line) => line.type === "event",
+  );
+  const prompt =
+    "Reconcile the referral records in the intake export and write the schema change they need, without PHI in the branch.";
+  const lines = [
+    {
+      type: "run-started",
+      schema_version: "1.11",
+      history_id: SEALED_SESSION.historyId,
+      harness_id: close.harness_id,
+      prompt,
+      started: stamp(start),
+    },
+    ...events.map((event) => ({
+      ...sample,
+      run_id: SEALED_SESSION.historyId,
+      event,
+    })),
+    {
+      ...close,
+      history_id: SEALED_SESSION.historyId,
+      session: SEALED_SESSION.session,
+      prompt,
+    },
+  ];
+  const historyDir = join(store, RECORDED_JUDGE.project);
+  mkdirSync(historyDir, { recursive: true });
+  writeFileSync(
+    join(historyDir, `${SEALED_SESSION.session}.jsonl`),
+    `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
+  );
+
+  const dir = runDir(root, SEALED_RUN);
+  const task = (id, what, deps) => ({
+    id,
+    persona: "worker",
+    ...(deps === undefined ? {} : { deps }),
+    task: `## What\n${what}\n\n## Acceptance criteria\nIt lands`,
+  });
+  const plan = {
+    schema_version: 2,
+    goal: { text: "Add the referral source to the intake schema" },
+    name: SEALED_RUN,
+    concurrency: 1,
+    tasks: [
+      task("plan-schema", "Plan the schema change."),
+      task("phi-reconcile", "Reconcile the referral records.", ["plan-schema"]),
+      task("publish-docs", "Document the new column.", ["phi-reconcile"]),
+    ],
+  };
+  writeJson(join(dir, "plan.json"), plan);
+  writeJson(
+    join(dir, "launch.json"),
+    launch(SEALED_RUN, "claude-code", CLAUDE_SESSION, stamp(start), 4243),
+  );
+  const journal = new Journal(dir, streamOf(SEALED_RUN), start);
+  journal.runId = SEALED_RUN;
+  const run = { run_id: SEALED_RUN };
+  journal.emit("pipeline", "run-started", run, { plan });
+  journal
+    .advance(1)
+    .emit("pipeline", "node-dispatched", { ...run, node: "plan-schema", persona: "worker" });
+  journal
+    .advance(40)
+    .emit("pipeline", "node-settled", { ...run, node: "plan-schema" }, {
+      status: "done",
+      outcome: "merged",
+    });
+  journal.advance(1).emit("pipeline", "node-dispatched", {
+    ...run,
+    node: "phi-reconcile",
+    persona: "worker",
+  });
+  const graph = new Journal(dir, SEALED_STREAM, journal.at);
+  const labels = {
+    ...run,
+    node: "phi-reconcile",
+    member: "worker",
+    persona: "worker",
+    session: `${SEALED_STREAM}.worker`,
+  };
+  graph.advance(1).emit("agentgraph", "member-started", labels, {});
+  const startedAt = stamp(graph.at);
+  graph.advance(1).emit("agentgraph", "turn-started", labels, {
+    transcript: transcriptAt(store, SEALED_SESSION.session, SEALED_SESSION.historyId),
+    turn: 1,
+    role: "assistant",
+    started_at: startedAt,
+    model: "a-model",
+  });
+  for (const event of events) {
+    graph.advance(7).emit("agentgraph", "turn-activity", labels, {
+      transcript: transcriptAt(store, SEALED_SESSION.session, SEALED_SESSION.historyId, {
+        index: event.index,
+        ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+      }),
+      kind: event.kind,
+      name: event.name,
+      ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+      index: event.index,
+    });
+  }
+  graph.advance(2).emit("agentgraph", "turn-completed", labels, {
+    turn: 1,
+    role: "assistant",
+    usage: { input_tokens: 18_400, output_tokens: 2_310 },
+    started_at: startedAt,
+    completed_at: stamp(graph.at),
+  });
+  journal.at = graph.at;
+  journal
+    .advance(2)
+    .emit("pipeline", "node-settled", { ...run, node: "phi-reconcile" }, {
+      status: "done",
+      outcome: "merged",
+    });
+  journal.advance(1).emit("pipeline", "node-dispatched", {
+    ...run,
+    node: "publish-docs",
+    persona: "worker",
+  });
+  Journal.writeMerged(journal.path, [journal, graph]);
+}
+
+export function sealedFacts() {
+  return { run: SEALED_RUN, node: "phi-reconcile", domain: "phi" };
+}
+
+/**
  * The readability journeys' corpus: one run for each of the eight words a run's
  * state is shown in, each reached the way the engine reaches it, and a run whose
  * nodes cover every kind a card's pill names, a reason line, a change request on
