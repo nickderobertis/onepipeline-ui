@@ -19836,6 +19836,7 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
     assert_eq!(recorded["max_turns"], json!(7), "{recorded}");
     assert_eq!(recorded["sets"], json!([set]), "{recorded}");
 }
+// llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
 
 /// A oneharness config naming one harness stand-in, as its own program: which
 /// config a dispatch was composed with is read back off the program it ran.
