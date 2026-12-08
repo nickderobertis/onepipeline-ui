@@ -19620,10 +19620,6 @@ fn a_dispatch_whose_config_names_a_parent_that_is_not_there_settles_the_node() {
     serving.stop_on(Stop::Terminate);
 }
 
-/// Where the engine is told which `oneagentgraph` a dispatch runs.
-#[cfg(unix)]
-const ONEAGENTGRAPH_BIN_ENV: &str = "ONEPIPELINE_ONEAGENTGRAPH_BIN";
-
 /// A node-scope graph shaped as the engine's shipped one is: one two-party member
 /// at the graph schema a member's `required_skills` begins at, so the node's
 /// `skills` — and the turn ceiling beside them — are overrides it can apply.
@@ -19641,7 +19637,7 @@ fn write_skilled_node_scope_graph(dir: &Path) -> PathBuf {
     )
     .expect("the conversation's base configuration");
     let graph = dir.join("node-scope.yaml");
-    // llmlint: ignore[least_privilege_grants] `mode` is a required field of a two-party member and `bypass` the one approval mode oneagentgraph's contract names; no turn opens here at all, because the journey names a `oneagentgraph` that refuses.
+    // llmlint: ignore[least_privilege_grants] `mode` is a required field of a two-party member and `bypass` the one approval mode oneagentgraph's contract names; no turn opens under it here, because the one node this graph could dispatch waits behind an approval nobody gives.
     fs::write(
         &graph,
         "version: 13\nname: node-scope\nmembers:\n  worker:\n    kind: onejudge\n    base_config: \
@@ -19657,75 +19653,66 @@ fn write_skilled_node_scope_graph(dir: &Path) -> PathBuf {
 #[cfg(unix)]
 const NODE_SKILLS: [&str; 2] = ["ship-change", "review-change"];
 
-/// Write the repository skill `name` under `repository`, where the linked
-/// `oneharness` looks one up: a directory of that name holding the one file that
-/// makes it a skill.
+/// What the skilled node's task asks for.
 #[cfg(unix)]
-fn write_repository_skill(repository: &Path, name: &str) {
-    let skill = oneharness_core::skills::SKILL_ROOTS[0]
-        .split('/')
-        .fold(repository.to_path_buf(), |path, part| path.join(part))
-        .join(name);
-    fs::create_dir_all(&skill).expect("the skill's directory");
-    fs::write(
-        skill.join(oneharness_core::skills::SKILL_FILE),
-        format!("---\nname: {name}\ndescription: How this repository does {name}.\n---\n\nDo it this way.\n"),
-    )
-    .expect("the skill");
-}
+const SKILLED_TASK: &str = "## What\n\nShip the change the way this repository ships one.\n\n## \
+                            Acceptance criteria\n\n- The change is shipped.\n";
 
-/// **A run whose plan node names the skills its worker must use is read back
-/// without loss.** The store task carries `onepipeline.skills`, the pinned engine
-/// launches it, and the read API — linking that engine — serves the run: the
-/// graph's plan task with every field it promised for such a node, the control
-/// beside `skills` included, and the journal's `run-started` record with the node's
-/// `skills` exactly as the task stated them, in their order.
-///
-/// The graph's plan task gains no `skills` key of its own: the wire's plan-task
-/// shape names its fields, and that one is not among them.
-///
-/// A skill the repository does not carry is the failure a planner can cause: the
-/// engine refuses that launch before it mints a run, so the read API has no run
-/// to serve for it.
-// llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] this read journey produces its run with the pinned engine CLI already provisioned by this tier, then queries the real read API. It dispatches nothing — the node waits behind an approval — so it needs only that existing setup and a loopback socket.
+/// The one graph override the skilled node's task states beside its skills.
 #[cfg(unix)]
-#[test]
-fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
-    let (workspace, root) = fixture_run::workspace();
-    let dir = workspace.path().to_path_buf();
-    let graph = write_skilled_node_scope_graph(&dir);
-    fixture_run::configure_current_local_md_store(&dir);
-    let prose = "## What\n\nShip the change the way this repository ships one.\n\n## Acceptance \
-                 criteria\n\n- The change is shipped.\n";
-    let set = "members.worker.agent.oneharness_config=./oneharness.toml";
-    let shipped = create_store_task(
-        &dir,
-        "Ship the change",
-        onetaskgraph_core::Body::plain(prose),
-        &[
-            ("onepipeline.id", json!(fixture_run::DISPATCH_NODE_ID)),
-            ("onepipeline.persona", json!("engineer")),
-            ("onepipeline.max_turns", json!(7)),
-            ("onepipeline.sets", json!([set])),
-            ("onepipeline.skills", json!(NODE_SKILLS)),
-        ],
-        &[],
-    );
-    create_store_task(
-        &dir,
+const SKILLED_NODE_SET: &str = "members.worker.agent.oneharness_config=./oneharness.toml";
+
+/// A `local-md` plan under `dir` whose agent node names `skills` and waits behind
+/// an approval, so launching it dispatches nothing: the store's project at the
+/// plan schema a node's `skills` begins at, the approval, and the node with a turn
+/// ceiling and a graph override of its own beside the skills. Answers the
+/// node-scope graph the launch is given.
+#[cfg(unix)]
+fn write_skilled_plan(dir: &Path, skills: &[&str]) -> PathBuf {
+    let graph = write_skilled_node_scope_graph(dir);
+    fixture_run::configure_current_local_md_store(dir);
+    let approval = create_store_task(
+        dir,
         "Approve the change",
         onetaskgraph_core::Body::plain("Approve the change."),
         &[
             ("onepipeline.id", json!(fixture_run::APPROVAL_NODE_ID)),
             ("onepipeline.kind", json!("human")),
         ],
-        &[&shipped],
+        &[],
     );
-    let project_dir = dir.display().to_string();
-    let environment = [
-        ("ONEPIPELINE_PROJECT_DIR", project_dir.as_str()),
-        (ONEAGENTGRAPH_BIN_ENV, "false"),
-    ];
+    create_store_task(
+        dir,
+        "Ship the change",
+        onetaskgraph_core::Body::plain(SKILLED_TASK),
+        &[
+            ("onepipeline.id", json!(fixture_run::DISPATCH_NODE_ID)),
+            ("onepipeline.persona", json!("engineer")),
+            ("onepipeline.max_turns", json!(7)),
+            ("onepipeline.sets", json!([SKILLED_NODE_SET])),
+            ("onepipeline.skills", json!(skills)),
+        ],
+        &[&approval],
+    );
+    graph
+}
+
+/// **A run whose plan node names the skills its worker must use is read back
+/// without loss.** The store task carries `onepipeline.skills`, the pinned engine
+/// launches it, and the read API — linking that engine — serves the run: the
+/// graph's plan task with every field it promised for such a node, the controls
+/// beside `skills` included, and the journal's `run-started` record with the node's
+/// `skills` exactly as the task stated them, in their order.
+///
+/// The graph's plan task gains no `skills` key of its own: the wire's plan-task
+/// shape names its fields, and that one is not among them.
+///
+/// A skill named twice is the failure a planner can cause: the engine refuses
+/// that plan where it is read, so no run is minted and the read API lists none.
+// llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] this read journey produces its run with the pinned engine CLI already provisioned by this tier, then queries the real read API. It dispatches nothing — the node waits behind an approval — so it needs only that existing setup and a loopback socket.
+#[cfg(unix)]
+#[test]
+fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
     let project = format!(
         "{}:{}",
         fixture_run::LOCAL_MD_SOURCE,
@@ -19733,49 +19720,31 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
     );
     let start = ["start", project.as_str(), "--detach"];
 
-    // The repository carries only the first of the two skills: the engine
-    // refuses the launch, naming the node and the skill it could not find, and
-    // mints no run.
-    write_repository_skill(&dir, NODE_SKILLS[0]);
-    let refused = provisioned_onepipeline_output(&root, &dir, &graph, &environment, &start);
-    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
-    assert!(
-        !refused.status.success(),
-        "a node naming a skill its repository lacks was launched: {said}"
-    );
-    for named in [fixture_run::DISPATCH_NODE_ID, NODE_SKILLS[1]] {
-        assert!(said.contains(named), "the refusal names {named:?}: {said}");
+    // A plan naming one skill twice: refused by name where it is read, and the
+    // read API over that runs root has no run to list.
+    {
+        let (workspace, root) = fixture_run::workspace();
+        let dir = workspace.path().to_path_buf();
+        let graph = write_skilled_plan(&dir, &[NODE_SKILLS[0], NODE_SKILLS[0]]);
+        let refused = provisioned_onepipeline_output(&root, &dir, &graph, &[], &start);
+        let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            !refused.status.success(),
+            "a node naming one skill twice was launched: {said}"
+        );
+        for named in [fixture_run::DISPATCH_NODE_ID, NODE_SKILLS[0]] {
+            assert!(said.contains(named), "the refusal names {named:?}: {said}");
+        }
+        let serving = Serving::start_in_as_with_env(workspace, fixture_run::SESSION, &[]);
+        let listed = http::get(serving.address, "/api/v2/runs?include_settled=true").json();
+        assert_eq!(listed["runs"], json!([]), "{listed}");
     }
 
-    // With both skills in the repository the same plan launches. The run's
-    // `run-started` is written by the launch itself, so the driver it leaves is
-    // ended at once, as a host that loses it ends it: what is read below is the
-    // plan the launch recorded, which no later record of the run rewrites.
-    write_repository_skill(&dir, NODE_SKILLS[1]);
-    let launched: Value = serde_json::from_slice(&provisioned_onepipeline_with_env(
-        &root,
-        &dir,
-        &graph,
-        &environment,
-        &start,
-    ))
-    .expect("start prints its launch");
-    let run = launched["run_id"].as_str().expect("a run id").to_owned();
-    lose(RetainedDriver(
-        u32::try_from(launched["pid"].as_u64().expect("the driver's pid")).expect("a pid"),
-    ));
-
-    let serving = Serving::start_in_as_with_env(workspace, fixture_run::SESSION, &environment);
-    // The refused launch left the read API nothing to serve: the one run listed
-    // is the one that launched.
-    let listed = http::get(serving.address, "/api/v2/runs?include_settled=true").json();
-    let runs: Vec<&Value> = listed["runs"]
-        .as_array()
-        .expect("runs")
-        .iter()
-        .map(|row| &row["run_id"])
-        .collect();
-    assert_eq!(runs, [&json!(run)], "{listed}");
+    let (workspace, root) = fixture_run::workspace();
+    let dir = workspace.path().to_path_buf();
+    let graph = write_skilled_plan(&dir, &NODE_SKILLS);
+    let run = started_and_let_go(&root, &provisioned_onepipeline(&root, &dir, &graph, &start));
+    let serving = Serving::start_in_as_with_env(workspace, fixture_run::SESSION, &[]);
 
     // The graph serves the skilled node with every field the wire's plan-task
     // shape names for it, each as the task stated it, and nothing beside them.
@@ -19783,7 +19752,6 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
     assert_eq!(detail.status, 200, "{}", detail.body);
     let detail = detail.json();
     assert_enveloped(&detail);
-    let tasks = &detail["graph"]["plan"]["tasks"];
     let task = |tasks: &Value, id: &str| -> Value {
         tasks
             .as_array()
@@ -19794,20 +19762,20 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
             .unwrap_or_else(|| panic!("the plan has no {id}: {tasks}"))
     };
     assert_eq!(
-        task(tasks, fixture_run::DISPATCH_NODE_ID),
+        task(
+            &detail["graph"]["plan"]["tasks"],
+            fixture_run::DISPATCH_NODE_ID
+        ),
         json!({
             "id": fixture_run::DISPATCH_NODE_ID,
             "kind": "agent",
             "persona": "engineer",
-            "task": prose.trim_end(),
+            "task": SKILLED_TASK.trim_end(),
+            "deps": [fixture_run::APPROVAL_NODE_ID],
             "max_turns": 7,
-            "sets": [set],
+            "sets": [SKILLED_NODE_SET],
             "title": "Ship the change",
         })
-    );
-    assert_eq!(
-        task(tasks, fixture_run::APPROVAL_NODE_ID)["deps"],
-        json!([fixture_run::DISPATCH_NODE_ID])
     );
 
     // The journal's own record of the plan, served through the timeline, carries
@@ -19834,7 +19802,7 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
     );
     assert_eq!(recorded["skills"], json!(NODE_SKILLS), "{recorded}");
     assert_eq!(recorded["max_turns"], json!(7), "{recorded}");
-    assert_eq!(recorded["sets"], json!([set]), "{recorded}");
+    assert_eq!(recorded["sets"], json!([SKILLED_NODE_SET]), "{recorded}");
 }
 // llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
 
