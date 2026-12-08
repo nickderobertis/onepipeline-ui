@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.96.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.95.2...v0.96.0) - 2026-12-08
+
+### Fixed
+
+- *(deps)* [**breaking**] link the engine whose plan nodes name the skills their worker must use ([#958](https://github.com/nickderobertis/onepipeline-ui/pull/958))
+- *(deps)* record what onepipeline 0.124.1 brings, and keep the status-word journey within its time ([#931](https://github.com/nickderobertis/onepipeline-ui/pull/931))
+
 ## [0.95.2](https://github.com/nickderobertis/onepipeline-ui/compare/v0.95.1...v0.95.2) - 2026-12-03
 
 ### Performance
