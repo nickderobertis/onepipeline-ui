@@ -454,6 +454,32 @@ pub fn configure_local_md_store(dir: &Path) -> PathBuf {
     store
 }
 
+/// [`configure_local_md_store`]'s source with its project written at the plan
+/// schema the linked engine writes ([`onepipeline::plan::PLAN_SCHEMA_VERSION`]),
+/// which is where a node's own controls — its `sets`, its `skills` — begin: the
+/// engine refuses either by name in an earlier plan. Answers the store's root.
+pub fn configure_current_local_md_store(dir: &Path) -> PathBuf {
+    let store = configure_local_md_store(dir);
+    write_store_item(
+        &store
+            .join("projects")
+            .join(format!("{LOCAL_MD_PROJECT}.md")),
+        &[
+            ("title", json!("Approval")),
+            (
+                "metadata",
+                json!({
+                    "onepipeline.schema_version": onepipeline::plan::PLAN_SCHEMA_VERSION,
+                    "onepipeline.goal": { "text": "get the change approved" },
+                    "onepipeline.concurrency": 1,
+                }),
+            ),
+        ],
+        "",
+    );
+    store
+}
+
 /// [`configure_local_md_store`]'s source with its project written as a
 /// **private coordinating** one: the project itself is classified private,
 /// named [`EXPORT_PLAN_NAME`], and carries the plan's one export edge — from
