@@ -140,6 +140,7 @@ fn judged_report() -> String {
         completion_reason: Some("the acceptance criteria were met".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 1_000,

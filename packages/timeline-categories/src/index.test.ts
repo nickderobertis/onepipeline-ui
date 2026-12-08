@@ -151,6 +151,11 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   "run-hook-fired": "lifecycle",
   "run-hook-finished": "lifecycle",
   "run-hook-withheld": "lifecycle",
+  // An operator moved one of the run's launch-recorded hooks onto a replacement,
+  // because the one its launch named can no longer run: the run doing it
+  // differently from here on, which is what a recovery is.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.128.0.
+  "hook-migrated": "recovery",
   // The run's home marked `done` through the store at its success close-out:
   // the run's own ending reaching its plan, like a run-end hook, and no node's work.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, so the copy cannot drift, and it failed naming exactly this kind when the pin moved to 0.80.1.
@@ -182,6 +187,10 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   "turn-completed": "session",
   "turn-activity": "session",
   "judge-decided": "verification",
+  // A judge-only run's verdict on its member's bar: a judge ruling on the work,
+  // as one judge of a panel deciding on a turn is.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] `oneagentgraph` owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` matches `oneagentgraph::event::EventKind` with no wildcard, and it failed to compile naming exactly this kind when the engine pin moved to 0.128.0, which links `oneagentgraph` 0.18.0.
+  "judge-verdict": "verification",
   "turn-interrupted": "recovery",
   // A manager's note offered to a running conversation, and one taken back
   // before any turn read it: the planner and the run talking.
@@ -197,6 +206,10 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   // continued, compacted first, or a fresh one: the opening of a member's session.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] `oneagentgraph` owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` matches `oneagentgraph::event::EventKind` with no wildcard, and it failed to compile naming exactly this kind when the engine pin moved to 0.124.0, which links `oneagentgraph` 0.14.0.
   "conversation-continued": "session",
+  // One side of a held member's conversation compacted, or could not be: a fact
+  // about the member's session, between two of its turns.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] `oneagentgraph` owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` matches `oneagentgraph::event::EventKind` with no wildcard, and it failed to compile naming exactly this kind when the engine pin moved to 0.128.0, which links `oneagentgraph` 0.18.0.
+  "conversation-compacted": "session",
   // `vcs` — the workspace, the branch, and the change.
   "session-opened": "session",
   "session-closed": "session",

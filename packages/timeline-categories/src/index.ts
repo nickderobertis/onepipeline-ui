@@ -233,6 +233,12 @@ const CATEGORY_EXCEPTIONS: Readonly<Record<string, EventCategory>> = {
   "node-absorbed": "publication",
   "node-readjusted": "repository",
   // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
+  // An operator moved one of the run's launch-recorded hooks onto a replacement,
+  // because the one its launch named can no longer run: the run doing it
+  // differently from here on, which is what a recovery is. Neither word names a
+  // rule, and `run-hook-fired` is filed by its `run`, not by its `hook`.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles the corpus this table is held to against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.128.0.
+  "hook-migrated": "recovery",
   // Asking a run to complete is a boundary of the run, not a plan being edited.
   "completion-requested": "lifecycle",
   // A command the run accepted that committed nothing a reader folds — a finding

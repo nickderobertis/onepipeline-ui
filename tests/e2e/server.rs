@@ -9464,6 +9464,7 @@ fn classified_report(kind: oneharness_core::domain::signals::FailureKind) -> Str
         completion_reason: None,
         settled_reason: Some("the harness deferred the tool call".into()),
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 9_000,
@@ -9959,6 +9960,7 @@ fn unclosed_judge_report() -> String {
         completion_reason: None,
         settled_reason: Some("a streaming sink asked to stop".into()),
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 12_000,
@@ -10605,6 +10607,7 @@ fn unanswered_report(prompt: &str) -> String {
         completion_reason: None,
         settled_reason: Some("the supervisor named no next instruction".into()),
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 9_000,
@@ -11172,6 +11175,7 @@ fn stacked_panel_report() -> String {
         assessment: None,
         completion_reason: Some("every judge completed".into()),
         settled_reason: None,
+        required_skills: Vec::new(),
         judge_decisions: vec![JudgedTurn {
             turn: 1,
             decisions: Vec::new(),
@@ -11273,6 +11277,7 @@ fn report_of(messages: &[(&str, &str)]) -> String {
         completion_reason: None,
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 1_000,
@@ -12286,6 +12291,7 @@ fn a_reports_recorded_words_are_its_text_and_reasoning_and_never_its_tool_calls(
         completion_reason: Some("the change is proven".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: None,
         processes: Vec::new(),
@@ -12437,6 +12443,7 @@ fn a_members_words_are_served_in_the_order_its_history_recorded_them() {
         completion_reason: Some("the change is proven".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: None,
         processes: Vec::new(),
@@ -12815,6 +12822,7 @@ fn a_report_held_turn_is_stamped_and_measured_by_what_the_report_holds() {
         completion_reason: None,
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 9_000,
@@ -14748,6 +14756,7 @@ fn harness_report(
             diagnostics: Vec::new(),
             overlay_env: std::collections::BTreeMap::new(),
             overlay_timings: None,
+            skills: Vec::new(),
             session_id: Some("double-session".into()),
             events,
             events_source: Some("json".into()),
@@ -16505,6 +16514,7 @@ fn project_nodes(dir: &Path, project: &str) -> Vec<String> {
             filters: onetaskgraph_core::Filters::default(),
             priorities: Vec::new(),
             metadata: Vec::new(),
+            projected: Vec::new(),
             origin: None,
             project: onetaskgraph_core::ProjectSelector::Qualified(project),
             commented_since: None,

@@ -3673,6 +3673,7 @@ pub fn drafter_report() -> String {
         completion_reason: Some("the draft landed".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 30_000,
@@ -6641,6 +6642,7 @@ pub fn worker_report() -> String {
         assessment: None,
         completion_reason: Some("the acceptance criteria were met".into()),
         settled_reason: None,
+        required_skills: Vec::new(),
         judge_decisions: vec![JudgedTurn {
             turn: JUDGED_TURN,
             decisions: PANEL_DECISIONS
@@ -6815,6 +6817,7 @@ pub fn supervised_report() -> String {
         completion_reason: Some("the acceptance criteria were met".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         // The whole dispatch's total over both sides, which is what no turn spent.
         usage: Some(usage(SUPERVISED_TOTAL_COST)),
         telemetry: Some(Telemetry {
@@ -6988,6 +6991,7 @@ pub fn reviewer_report() -> String {
         completion_reason: Some("the change is approved".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 3_000,
@@ -7082,6 +7086,7 @@ pub fn lint_report() -> String {
         completion_reason: None,
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 600,
