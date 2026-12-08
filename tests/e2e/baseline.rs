@@ -174,6 +174,11 @@ fn baseline_binary(base: &str) -> PathBuf {
 /// could read. That is not a convenience: that engine refused a record naming a
 /// project or carrying any key it had no field for, so the runs it can serve at
 /// all are these, and a store it refuses would compare two empty lists.
+///
+/// Every stored report is restamped on the same terms: a build refuses a report
+/// stamped ahead of the `onejudge` contract it links and reads that session from
+/// the journal instead, so a report the base cannot read would compare this
+/// build's reading of a report against the base's reading of none.
 fn shared_store(root: &Path) {
     fixture_run::write(root, fixture_run::RUN_ID);
     fixture_run::write_lanes(root, fixture_run::LANES_RUN_ID);
@@ -181,7 +186,9 @@ fn shared_store(root: &Path) {
     fixture_run::write_recorded_only(root, "run-baseline-recorded");
     fixture_run::write_stopped_mid_flight(root, "run-baseline-stopped");
     for run in fs::read_dir(root).expect("the runs root") {
-        fixture_run::make_launch_record_legacy(&run.expect("a run directory").path());
+        let run = run.expect("a run directory").path();
+        fixture_run::make_launch_record_legacy(&run);
+        fixture_run::make_reports_legacy(&run);
     }
 }
 
@@ -959,6 +966,7 @@ fn compared_store(root: &Path) {
     shared_store(root);
     let review = fixture_run::write_review_draft(root, fixture_run::REVIEW_DRAFT_RUN_ID);
     fixture_run::make_launch_record_legacy(&review);
+    fixture_run::make_reports_legacy(&review);
 }
 
 /// Every span and event of every compared run, the review-draft run's included,

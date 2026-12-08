@@ -454,6 +454,32 @@ pub fn configure_local_md_store(dir: &Path) -> PathBuf {
     store
 }
 
+/// [`configure_local_md_store`]'s source with its project written at the plan
+/// schema the linked engine writes ([`onepipeline::plan::PLAN_SCHEMA_VERSION`]),
+/// which is where a node's own controls — its `sets`, its `skills` — begin: the
+/// engine refuses either by name in an earlier plan. Answers the store's root.
+pub fn configure_current_local_md_store(dir: &Path) -> PathBuf {
+    let store = configure_local_md_store(dir);
+    write_store_item(
+        &store
+            .join("projects")
+            .join(format!("{LOCAL_MD_PROJECT}.md")),
+        &[
+            ("title", json!("Approval")),
+            (
+                "metadata",
+                json!({
+                    "onepipeline.schema_version": onepipeline::plan::PLAN_SCHEMA_VERSION,
+                    "onepipeline.goal": { "text": "get the change approved" },
+                    "onepipeline.concurrency": 1,
+                }),
+            ),
+        ],
+        "",
+    );
+    store
+}
+
 /// [`configure_local_md_store`]'s source with its project written as a
 /// **private coordinating** one: the project itself is classified private,
 /// named [`EXPORT_PLAN_NAME`], and carries the plan's one export edge — from
@@ -3673,6 +3699,7 @@ pub fn drafter_report() -> String {
         completion_reason: Some("the draft landed".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 30_000,
@@ -4950,6 +4977,53 @@ pub fn make_launch_record_legacy(dir: &Path) {
         .retain(|key, _| DECLARED.contains(&key.as_str()) || ALSO_DECLARED.contains(&key.as_str()));
     fields.insert("plan".into(), json!("plan.json"));
     fs::write(&path, pretty(&record)).expect("the launch record");
+}
+
+/// The onejudge report contract every field these fixtures' reports carry was
+/// declared by. The one after it added `required_skills`, which none of them
+/// carries.
+const REPORT_CONTRACT_BEFORE_REQUIRED_SKILLS: u32 = 14;
+
+/// Restamp every report a run stored at the contract an engine before node
+/// skills linked, where the report holds nothing a later contract added.
+///
+/// The fixtures stamp a report with the contract the linked `onejudge` writes,
+/// and a reader refuses a report stamped *ahead* of the contract it links: it
+/// takes the session's transcript from the journal instead, and serves the
+/// records that describe a turn differently. So a store written under a newer
+/// `onejudge` is one an older build reads as holding no report at all, and the
+/// baseline comparison needs a store *both* builds can read — the reason
+/// [`make_launch_record_legacy`] exists, applied to the other record a build
+/// reads by its version.
+///
+/// A report is recognised by deserializing as the linked `onejudge`'s own type
+/// and rewritten as the document it was, so nothing but the stamp moves.
+pub fn make_reports_legacy(dir: &Path) {
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(&directory).expect("a run's directory") {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(report) = serde_json::from_str::<onejudge::Report>(&text) else {
+                continue;
+            };
+            if report.schema_version <= REPORT_CONTRACT_BEFORE_REQUIRED_SKILLS
+                || !report.required_skills.is_empty()
+            {
+                continue;
+            }
+            let mut document: Value = serde_json::from_str(&text).expect("a report is JSON");
+            document["schema_version"] = json!(REPORT_CONTRACT_BEFORE_REQUIRED_SKILLS);
+            fs::write(&path, serde_json::to_string(&document).expect("serialize"))
+                .expect("the report");
+        }
+    }
 }
 
 /// Define a named filter profile on a run's launch record.
@@ -6641,6 +6715,7 @@ pub fn worker_report() -> String {
         assessment: None,
         completion_reason: Some("the acceptance criteria were met".into()),
         settled_reason: None,
+        required_skills: Vec::new(),
         judge_decisions: vec![JudgedTurn {
             turn: JUDGED_TURN,
             decisions: PANEL_DECISIONS
@@ -6815,6 +6890,7 @@ pub fn supervised_report() -> String {
         completion_reason: Some("the acceptance criteria were met".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         // The whole dispatch's total over both sides, which is what no turn spent.
         usage: Some(usage(SUPERVISED_TOTAL_COST)),
         telemetry: Some(Telemetry {
@@ -6988,6 +7064,7 @@ pub fn reviewer_report() -> String {
         completion_reason: Some("the change is approved".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 3_000,
@@ -7082,6 +7159,7 @@ pub fn lint_report() -> String {
         completion_reason: None,
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 600,

@@ -1697,9 +1697,9 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "oneagentgraph"
-version = "0.14.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f10b4cad69ee127ffb8bd74edd8aa1dcfa9a69a4fcb4d532c56d1b61c0a4db3e"
+checksum = "8c5a10cb9bd2b5eb6897115bb7f42a7de1783b04cb943dc8deb4104cca6a3ec7"
 dependencies = [
  "clap",
  "libc",
@@ -1719,9 +1719,9 @@ dependencies = [
 
 [[package]]
 name = "oneharness-core"
-version = "0.36.0"
+version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a4f660a3f405429a5aeee8b7dbd0e858498300865d82a4f085d83d966b0ee23"
+checksum = "0f17e4b00ce03bed8e8f1582511d4f7dc6a05c47ffe30410a24818830403a3db"
 dependencies = [
  "fs2",
  "jsonschema 0.33.0",
@@ -1730,6 +1730,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.20",
  "toml",
  "uuid",
@@ -1740,9 +1741,9 @@ dependencies = [
 
 [[package]]
 name = "onejudge"
-version = "0.24.1"
+version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "499c126cb996c1ba41a84f8df7b96cf2cf73ec8d118ce8d6d72f303027502221"
+checksum = "c96e4c1e35b5abc4530d39a527ef898e484b2a92c9fc2a1b80f02bbdf0464a42"
 dependencies = [
  "clap",
  "oneharness-core",
@@ -1779,9 +1780,9 @@ dependencies = [
 
 [[package]]
 name = "onepipeline"
-version = "0.124.1"
+version = "0.128.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0db08aac01e01b6bbdd84a2638a6ade635c3ec66becad0eb04fd44765b8a393"
+checksum = "11d05522bb8c4345ab5bbcf8f2c56eb2d149d546b74311547654cefbb9710d71"
 dependencies = [
  "async-trait",
  "clap",
@@ -1844,9 +1845,9 @@ dependencies = [
 
 [[package]]
 name = "onetaskgraph-core"
-version = "0.17.4"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72df4e8b9981c1a7deca666a2f88a365da16b804d8f2625a40ea7557948a194b"
+checksum = "882c00fc0d247c2860cd9d1c589f8e4a6b3cbc6a62873672dfba2a5d507581c9"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1874,9 +1875,9 @@ dependencies = [
 
 [[package]]
 name = "onetaskgraph-github-projects"
-version = "0.17.4"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6289979d8355e76e017ceebf5b759bd1f5f7d9f51128af76b3dab75f98ee7488"
+checksum = "0e67646aaa19184b5e88c001bf3418a084b7b9a3ddaff6e7fa1d4f8f6ea71eee"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1892,9 +1893,9 @@ dependencies = [
 
 [[package]]
 name = "onetaskgraph-in-memory"
-version = "0.17.4"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f8cfaaa3655bb8fb7a89ce02c89fc99f584182774c4235bacd6e4985682b933"
+checksum = "fe0b08dd36b3c6cd291721a03695333e39058027531699a5ac5509a047481ccd"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1906,9 +1907,9 @@ dependencies = [
 
 [[package]]
 name = "onetaskgraph-linear"
-version = "0.17.4"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df8571cd31f1052c474feb4757bc30874a61d6545ce06fc33e3cbbf42443e1ca"
+checksum = "5dbb271a2f5225cdeceded3ec384dfa42f81305e892b2b53702822095bd020b0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1926,9 +1927,9 @@ dependencies = [
 
 [[package]]
 name = "onetaskgraph-local-md"
-version = "0.17.4"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dbfed04414010b0a345de39319b80e67dfdbd36082fb16c79c5bbcfe037e44fb"
+checksum = "f43f5baf7ec6c959302502361273d6183492d05f77c197d65d058e77fe14dc45"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1943,9 +1944,9 @@ dependencies = [
 
 [[package]]
 name = "onetaskgraph-plugin-api"
-version = "0.17.4"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b63a8d3e513c8482a47189eeddcdd2042fa5aa00c9ae371f3f7561b562724906"
+checksum = "3fac329ea3156b0af653db91f83940a7d0828fdc239decbb2cae9b3b476f03c0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1962,9 +1963,9 @@ dependencies = [
 
 [[package]]
 name = "onevcs"
-version = "0.70.0"
+version = "0.71.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a081cb493b2e8b2aab9e208f02cf5549319ba3fd8b72c5311e5d2df8291d6ae"
+checksum = "931c36705682fdddff3a40f4c85664816c995c46fda105145271f7792c76213c"
 dependencies = [
  "clap",
  "dunce",

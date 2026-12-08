@@ -1087,3 +1087,30 @@ journalled as the `change-retitled` record 0.124.0 already wrote, and this crate
 name a run by its run id. It journals no new kind and changes nothing this crate serves. This
 crate moves to it so a host can hold its engine pin equal to the one this read API links; it is a patch within 0.124,
 whose re-exported engine types are unchanged, and every other library its lock resolves stays put.
+
+0.128.0 is the engine whose plan nodes name the repository skills their worker must use
+(onepipeline#2004): a schema-3 node carries `skills`, mapped from task metadata
+`onepipeline.skills`, each located in the node's repository where the plan is read and again in
+its worktree before the worker starts, so a missing one refuses the plan before anything is
+dispatched. The names reach the worker as its member's `required_skills` through oneagentgraph
+0.18.0, oneharness-core 0.37.0 delivers each and records the delivery (run report schema 0.17),
+and onejudge 0.27.0 lists them to the judge and records them in its report (schema 15). The move
+crosses three engine minors on the way: 0.125.0 links the onejudge and oneagentgraph that compact a
+paused member's conversation, journalled as `conversation-compacted`; 0.126.0 carries a retained
+dispatch's task in a file rather than one argument; and 0.127.0 adds `onepipeline hook migrate`,
+which moves a run's launch-recorded hook onto a replacement and journals it as `hook-migrated`.
+This crate moves to it, with every sibling at the release 0.128.0's own lock resolves —
+oneagentgraph 0.18.0, oneharness-core 0.37.0, onejudge 0.27.0, onevcs 0.71.2 and the onetaskgraph
+family 0.18.1, onemessagebus staying 0.11.2 — so a host can hold its engine pin equal to the one
+this read API links, which is what lets that host adopt node skills at all. The read API serves
+nothing new: no route, payload shape or schema version moves, and the graph's plan task gains no
+`skills` key, because the wire's plan-task shape names its fields and that one is not among them.
+A node's skills are read back where the journal already carried the plan — the `run-started`
+record the timeline serves as recorded — and a journey launches such a run with the pinned engine
+and holds both. The timeline serves `hook-migrated`, `conversation-compacted` and oneagentgraph
+0.18.0's `judge-verdict` each as a record of its own; the browser files the first under its
+recoveries by an exception, the other two under its sessions and verifications by their
+`conversation` and `judge` words, and the every-kind corpus carries a `hook-migrated` in the
+engine's own shape. The move is announced as a break: it carries this crate from onepipeline 0.124
+to 0.128, whose re-exported engine types change — `ApiError::from_engine` takes 0.128's
+`onepipeline::Error`.

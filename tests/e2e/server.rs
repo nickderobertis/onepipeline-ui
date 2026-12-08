@@ -9464,6 +9464,7 @@ fn classified_report(kind: oneharness_core::domain::signals::FailureKind) -> Str
         completion_reason: None,
         settled_reason: Some("the harness deferred the tool call".into()),
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 9_000,
@@ -9959,6 +9960,7 @@ fn unclosed_judge_report() -> String {
         completion_reason: None,
         settled_reason: Some("a streaming sink asked to stop".into()),
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 12_000,
@@ -10605,6 +10607,7 @@ fn unanswered_report(prompt: &str) -> String {
         completion_reason: None,
         settled_reason: Some("the supervisor named no next instruction".into()),
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: Some(usage.clone()),
         telemetry: Some(Telemetry {
             wall_ms: 9_000,
@@ -10778,8 +10781,8 @@ fn a_summary_relayed_before_any_turn_joins_the_first_turn_relayed() {
 /// and on no other.
 ///
 /// The report is read back through the artifact route first, so this journey
-/// cannot go on passing after the stored document has stopped being a schema-14
-/// report — the schema the linked onejudge 0.19 writes — carrying two judges'
+/// cannot go on passing after the stored document has stopped being a schema-15
+/// report — the schema the linked onejudge 0.27 writes — carrying two judges'
 /// decisions. The transcript is then read off the
 /// conversation route and off the detail beside it, which are one fold.
 #[test]
@@ -10798,7 +10801,7 @@ fn each_judge_of_a_stacked_panel_is_served_on_the_turn_it_judged() {
     assert_eq!(stored["truncated"], json!(false), "{stored}");
     let report: Value = serde_json::from_str(stored["content"].as_str().expect("the bytes"))
         .expect("the stored report parses");
-    assert_eq!(report["schema_version"], json!(14), "{report}");
+    assert_eq!(report["schema_version"], json!(15), "{report}");
     let judged = report["judge_decisions"]
         .as_array()
         .expect("the report's judge decisions");
@@ -11172,6 +11175,7 @@ fn stacked_panel_report() -> String {
         assessment: None,
         completion_reason: Some("every judge completed".into()),
         settled_reason: None,
+        required_skills: Vec::new(),
         judge_decisions: vec![JudgedTurn {
             turn: 1,
             decisions: Vec::new(),
@@ -11273,6 +11277,7 @@ fn report_of(messages: &[(&str, &str)]) -> String {
         completion_reason: None,
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 1_000,
@@ -12286,6 +12291,7 @@ fn a_reports_recorded_words_are_its_text_and_reasoning_and_never_its_tool_calls(
         completion_reason: Some("the change is proven".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: None,
         processes: Vec::new(),
@@ -12437,6 +12443,7 @@ fn a_members_words_are_served_in_the_order_its_history_recorded_them() {
         completion_reason: Some("the change is proven".into()),
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: None,
         processes: Vec::new(),
@@ -12815,6 +12822,7 @@ fn a_report_held_turn_is_stamped_and_measured_by_what_the_report_holds() {
         completion_reason: None,
         settled_reason: None,
         judge_decisions: Vec::new(),
+        required_skills: Vec::new(),
         usage: None,
         telemetry: Some(Telemetry {
             wall_ms: 9_000,
@@ -14748,6 +14756,7 @@ fn harness_report(
             diagnostics: Vec::new(),
             overlay_env: std::collections::BTreeMap::new(),
             overlay_timings: None,
+            skills: Vec::new(),
             session_id: Some("double-session".into()),
             events,
             events_source: Some("json".into()),
@@ -16505,6 +16514,7 @@ fn project_nodes(dir: &Path, project: &str) -> Vec<String> {
             filters: onetaskgraph_core::Filters::default(),
             priorities: Vec::new(),
             metadata: Vec::new(),
+            projected: Vec::new(),
             origin: None,
             project: onetaskgraph_core::ProjectSelector::Qualified(project),
             commented_since: None,
@@ -16867,7 +16877,28 @@ fn provisioned_onepipeline_with_env(
     environment: &[(&str, &str)],
     arguments: &[&str],
 ) -> Vec<u8> {
-    let output = std::process::Command::new(sibling::binary())
+    let output = provisioned_onepipeline_output(root, dir, node_graph, environment, arguments);
+    assert!(
+        output.status.success(),
+        "`onepipeline {}` refused: {}",
+        arguments.join(" "),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
+/// [`provisioned_onepipeline_with_env`], answering whatever the CLI did rather
+/// than failing the journey on a refusal: for a launch the engine is meant to
+/// refuse, whose words the journey reads.
+#[cfg(unix)]
+fn provisioned_onepipeline_output(
+    root: &Path,
+    dir: &Path,
+    node_graph: &Path,
+    environment: &[(&str, &str)],
+    arguments: &[&str],
+) -> std::process::Output {
+    std::process::Command::new(sibling::binary())
         .args(arguments)
         .current_dir(dir)
         .env(onepipeline_ui::store::RUNS_DIR_ENV, root)
@@ -16884,14 +16915,7 @@ fn provisioned_onepipeline_with_env(
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .envs(environment.iter().copied())
         .output()
-        .expect("the provisioned onepipeline runs");
-    assert!(
-        output.status.success(),
-        "`onepipeline {}` refused: {}",
-        arguments.join(" "),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
+        .expect("the provisioned onepipeline runs")
 }
 
 /// The run a detached `start` printed as `launched` under `root`, once the
@@ -19595,6 +19619,191 @@ fn a_dispatch_whose_config_names_a_parent_that_is_not_there_settles_the_node() {
     drop(driver);
     serving.stop_on(Stop::Terminate);
 }
+
+/// A node-scope graph shaped as the engine's shipped one is: one two-party member
+/// at the graph schema a member's `required_skills` begins at, so the node's
+/// `skills` — and the turn ceiling beside them — are overrides it can apply.
+#[cfg(unix)]
+fn write_skilled_node_scope_graph(dir: &Path) -> PathBuf {
+    fs::write(
+        dir.join("oneharness.toml"),
+        "run_mode = \"fallback\"\nharnesses = [\"claude-code\"]\n",
+    )
+    .expect("the harness configuration");
+    fs::write(
+        dir.join("onejudge.base.yaml"),
+        "system_prompt: Do the work.\nuser:\n  persona: Review it.\n  done_when: the original \
+         task is complete\n  max_turns: 12\n",
+    )
+    .expect("the conversation's base configuration");
+    let graph = dir.join("node-scope.yaml");
+    // llmlint: ignore[least_privilege_grants] `mode` is a required field of a two-party member and `bypass` the one approval mode oneagentgraph's contract names; no turn opens under it here, because the one node this graph could dispatch waits behind an approval nobody gives.
+    fs::write(
+        &graph,
+        "version: 13\nname: node-scope\nmembers:\n  worker:\n    kind: onejudge\n    base_config: \
+         ./onejudge.base.yaml\n    agent:\n      oneharness_config: ./oneharness.toml\n    \
+         judge:\n      oneharness_config: ./oneharness.toml\n    mode: bypass\n",
+    )
+    .expect("the node-scope graph");
+    graph
+}
+
+/// The repository skills the journey's agent node names, in the order its task
+/// states them — which is the order the engine delivers them in and nothing else.
+#[cfg(unix)]
+const NODE_SKILLS: [&str; 2] = ["ship-change", "review-change"];
+
+#[cfg(unix)]
+const SKILLED_TASK: &str = "## What\n\nShip the change the way this repository ships one.\n\n## \
+                            Acceptance criteria\n\n- The change is shipped.\n";
+
+/// The one graph override the skilled node's task states beside its skills.
+#[cfg(unix)]
+const SKILLED_NODE_SET: &str = "members.worker.agent.oneharness_config=./oneharness.toml";
+
+/// A `local-md` plan under `dir` whose agent node names `skills` and waits behind
+/// an approval, so launching it dispatches nothing: the store's project at the
+/// plan schema a node's `skills` begins at, the approval, and the node with a turn
+/// ceiling and a graph override of its own beside the skills. Answers the
+/// node-scope graph the launch is given.
+#[cfg(unix)]
+fn write_skilled_plan(dir: &Path, skills: &[&str]) -> PathBuf {
+    let graph = write_skilled_node_scope_graph(dir);
+    fixture_run::configure_current_local_md_store(dir);
+    let approval = create_store_task(
+        dir,
+        "Approve the change",
+        onetaskgraph_core::Body::plain("Approve the change."),
+        &[
+            ("onepipeline.id", json!(fixture_run::APPROVAL_NODE_ID)),
+            ("onepipeline.kind", json!("human")),
+        ],
+        &[],
+    );
+    create_store_task(
+        dir,
+        "Ship the change",
+        onetaskgraph_core::Body::plain(SKILLED_TASK),
+        &[
+            ("onepipeline.id", json!(fixture_run::DISPATCH_NODE_ID)),
+            ("onepipeline.persona", json!("engineer")),
+            ("onepipeline.max_turns", json!(7)),
+            ("onepipeline.sets", json!([SKILLED_NODE_SET])),
+            ("onepipeline.skills", json!(skills)),
+        ],
+        &[&approval],
+    );
+    graph
+}
+
+/// **A run whose plan node names the skills its worker must use is read back
+/// without loss.** The store task carries `onepipeline.skills`, the pinned engine
+/// launches it, and the read API — linking that engine — serves the run: the
+/// graph's plan task with every field it promised for such a node, the controls
+/// beside `skills` included, and the journal's `run-started` record with the node's
+/// `skills` exactly as the task stated them, in their order.
+///
+/// The graph's plan task gains no `skills` key of its own: the wire's plan-task
+/// shape names its fields, and that one is not among them.
+///
+/// A skill named twice is the failure a planner can cause: the engine refuses
+/// that plan where it is read, so no run is minted and the read API lists none.
+// llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] this read journey produces its run with the pinned engine CLI already provisioned by this tier, then queries the real read API. It dispatches nothing — the node waits behind an approval — so it needs only that existing setup and a loopback socket.
+#[cfg(unix)]
+#[test]
+fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
+    let project = format!(
+        "{}:{}",
+        fixture_run::LOCAL_MD_SOURCE,
+        fixture_run::LOCAL_MD_PROJECT
+    );
+    let start = ["start", project.as_str(), "--detach"];
+
+    // A plan naming one skill twice: refused by name where it is read, and the
+    // read API over that runs root has no run to list.
+    {
+        let (workspace, root) = fixture_run::workspace();
+        let dir = workspace.path().to_path_buf();
+        let graph = write_skilled_plan(&dir, &[NODE_SKILLS[0], NODE_SKILLS[0]]);
+        let refused = provisioned_onepipeline_output(&root, &dir, &graph, &[], &start);
+        let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            !refused.status.success(),
+            "a node naming one skill twice was launched: {said}"
+        );
+        for named in [fixture_run::DISPATCH_NODE_ID, NODE_SKILLS[0]] {
+            assert!(said.contains(named), "the refusal names {named:?}: {said}");
+        }
+        let serving = Serving::start_in_as_with_env(workspace, fixture_run::SESSION, &[]);
+        let listed = http::get(serving.address, "/api/v2/runs?include_settled=true").json();
+        assert_eq!(listed["runs"], json!([]), "{listed}");
+    }
+
+    let (workspace, root) = fixture_run::workspace();
+    let dir = workspace.path().to_path_buf();
+    let graph = write_skilled_plan(&dir, &NODE_SKILLS);
+    let run = started_and_let_go(&root, &provisioned_onepipeline(&root, &dir, &graph, &start));
+    let serving = Serving::start_in_as_with_env(workspace, fixture_run::SESSION, &[]);
+
+    // The graph serves the skilled node with every field the wire's plan-task
+    // shape names for it, each as the task stated it, and nothing beside them.
+    let detail = http::get(serving.address, &format!("/api/v2/runs/{run}"));
+    assert_eq!(detail.status, 200, "{}", detail.body);
+    let detail = detail.json();
+    assert_enveloped(&detail);
+    let task = |tasks: &Value, id: &str| -> Value {
+        tasks
+            .as_array()
+            .unwrap_or_else(|| panic!("the plan's tasks: {tasks}"))
+            .iter()
+            .find(|task| task["id"] == json!(id))
+            .cloned()
+            .unwrap_or_else(|| panic!("the plan has no {id}: {tasks}"))
+    };
+    assert_eq!(
+        task(
+            &detail["graph"]["plan"]["tasks"],
+            fixture_run::DISPATCH_NODE_ID
+        ),
+        json!({
+            "id": fixture_run::DISPATCH_NODE_ID,
+            "kind": "agent",
+            "persona": "engineer",
+            "task": SKILLED_TASK.trim_end(),
+            "deps": [fixture_run::APPROVAL_NODE_ID],
+            "max_turns": 7,
+            "sets": [SKILLED_NODE_SET],
+            "title": "Ship the change",
+        })
+    );
+
+    // The journal's own record of the plan, served through the timeline, carries
+    // the node's skills exactly as the task stated them, beside the controls the
+    // graph serves.
+    let timeline = http::get(
+        serving.address,
+        &format!("/api/v2/runs/{run}/timeline?scope=run"),
+    );
+    assert_eq!(timeline.status, 200, "{}", timeline.body);
+    let timeline = timeline.json();
+    assert_enveloped(&timeline);
+    let started: Vec<&Value> = timeline["spans"]
+        .as_array()
+        .expect("spans")
+        .iter()
+        .flat_map(|span| span["events"].as_array().expect("a span's events"))
+        .filter(|event| event["kind"] == json!("run-started"))
+        .collect();
+    assert_eq!(started.len(), 1, "one run-started record: {timeline}");
+    let recorded = task(
+        &started[0]["fields"]["plan"]["tasks"],
+        fixture_run::DISPATCH_NODE_ID,
+    );
+    assert_eq!(recorded["skills"], json!(NODE_SKILLS), "{recorded}");
+    assert_eq!(recorded["max_turns"], json!(7), "{recorded}");
+    assert_eq!(recorded["sets"], json!([SKILLED_NODE_SET]), "{recorded}");
+}
+// llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
 
 /// A oneharness config naming one harness stand-in, as its own program: which
 /// config a dispatch was composed with is read back off the program it ran.

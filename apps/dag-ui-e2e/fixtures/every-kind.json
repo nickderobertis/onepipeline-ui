@@ -1116,6 +1116,21 @@
       "node": "every"
     },
     {
+      "source": "pipeline",
+      "kind": "hook-migrated",
+      "payload": {
+        "hook": "node_validator",
+        "from": "hook-migrated-from-value",
+        "to": "hook-migrated-to-value",
+        "reason": "hook-migrated-reason-value",
+        "at": "hook-migrated-at-value",
+        "author": "hook-migrated-author-value",
+        "provenance": "manager",
+        "envelope": 7
+      },
+      "node": "every"
+    },
+    {
       "source": "vcs",
       "kind": "session-opened",
       "payload": {

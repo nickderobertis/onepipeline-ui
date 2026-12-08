@@ -3478,7 +3478,9 @@ fn the_browser_files_every_kind_those_libraries_declare() {
         EventKind::CronFired,
         EventKind::CronReset,
         EventKind::MemberSettled,
+        EventKind::JudgeVerdict,
         EventKind::GraphSettled,
+        EventKind::ConversationCompacted,
     ]
     .into_iter()
     .map(|kind| match kind {
@@ -3501,7 +3503,9 @@ fn the_browser_files_every_kind_those_libraries_declare() {
         | EventKind::CronFired
         | EventKind::CronReset
         | EventKind::MemberSettled
-        | EventKind::GraphSettled => kind.as_str(),
+        | EventKind::JudgeVerdict
+        | EventKind::GraphSettled
+        | EventKind::ConversationCompacted => kind.as_str(),
     });
     let declared: Vec<&str> = onepipeline::event::PIPELINE_KINDS
         .iter()
