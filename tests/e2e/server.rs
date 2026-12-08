@@ -19653,7 +19653,6 @@ fn write_skilled_node_scope_graph(dir: &Path) -> PathBuf {
 #[cfg(unix)]
 const NODE_SKILLS: [&str; 2] = ["ship-change", "review-change"];
 
-/// What the skilled node's task asks for.
 #[cfg(unix)]
 const SKILLED_TASK: &str = "## What\n\nShip the change the way this repository ships one.\n\n## \
                             Acceptance criteria\n\n- The change is shipped.\n";
