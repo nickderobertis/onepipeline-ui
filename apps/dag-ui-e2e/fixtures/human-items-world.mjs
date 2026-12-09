@@ -232,6 +232,7 @@ function paths(workspace) {
     seed: join(workspace, "github-board-seed.json"),
     keys: join(workspace, "design-keys.json"),
     approvals: join(workspace, "approvals.ndjson"),
+    requests: join(workspace, "approval-requests.ndjson"),
     graph: join(workspace, "node-scope.yaml"),
     state: join(workspace, "state"),
     history: join(workspace, "user-words-history"),
@@ -325,6 +326,11 @@ function writeConfiguration(workspace, endpoint) {
       // The same authority with no undo declared: what it approves stays approved.
       "    approve-final:",
       `      command: ["python3", ${JSON.stringify(APPROVAL_AUTHORITY)}, ${JSON.stringify(at.keys)}, ${JSON.stringify(at.approvals)}]`,
+      // The same authority again, keeping every request it was given: the
+      // adapter a plan's own human step names (`approval` below).
+      "    approve-plan:",
+      `      command: ["python3", ${JSON.stringify(APPROVAL_AUTHORITY)}, "--requests", ${JSON.stringify(at.requests)}, ${JSON.stringify(at.keys)}, ${JSON.stringify(at.approvals)}]`,
+      `      undo: ["python3", ${JSON.stringify(APPROVAL_AUTHORITY)}, "--requests", ${JSON.stringify(at.requests)}, "--undo", ${JSON.stringify(at.keys)}, ${JSON.stringify(at.approvals)}]`,
       "  hooks:",
       "    - phase: design-review",
       "      kind: task",
@@ -389,7 +395,8 @@ const STATUS_OPTIONS = [
 
 /**
  * The board every world's plans live on: `plans` maps each plan's name to its
- * steps, `{id, title, deps, priority, body, question}`, every one a `kind:
+ * steps, `{id, title, deps, priority, body, question, choices, approval}`, every
+ * one a `kind:
  * human` issue of the plan — and `human`, the project projected tasks of no plan
  * are filed under. Its issues are what the board serves when it starts.
  */
@@ -436,6 +443,7 @@ function boardSeed(plans, createdPrefix) {
             title: step.title,
             body,
             ...(step.choices === undefined ? {} : { choices: step.choices }),
+            ...(step.approval === undefined ? {} : { approval: step.approval }),
           },
         },
         name,
@@ -1287,6 +1295,91 @@ function buildAttest(workspace, token) {
   };
 }
 
+/** The document a plan's approval step approves, and the version it stands at. */
+const PLAN_DESIGN = {
+  copy: "docs/design/export-writer.md",
+  key: "sha256:7e0b41",
+};
+
+/**
+ * A launched plan whose design is approved from Action items: a `kind: human`
+ * question that names the configured `approve-plan` adapter and the document
+ * version it approves, so its Approve choice records through that adapter and
+ * reopening it runs the adapter's undo — beside an ordinary human step of the
+ * same plan.
+ */
+const APPROVAL_PLANS = {
+  design: [
+    {
+      id: "approve-design",
+      title: "Approve the export writer design",
+      question: true,
+      priority: "high",
+      body: "Read the export writer design as it stands, then approve it or ask for changes.",
+      choices: [
+        {
+          id: "approve",
+          title: "Approve",
+          description: "The design is right as it stands.",
+        },
+        {
+          id: "revise",
+          title: "Ask for changes",
+          description: "Say what to change before it is approved.",
+        },
+      ],
+      approval: {
+        adapter: "approve-plan",
+        board_copy: PLAN_DESIGN.copy,
+        key: PLAN_DESIGN.key,
+        choice: "approve",
+      },
+    },
+    {
+      id: "signoff",
+      title: "Sign off the release notes",
+      priority: "medium",
+      body: "Read the release notes and complete this once they are right.",
+    },
+  ],
+};
+
+/** The approval world: the plan above launched, and two ordinary items beside it. */
+function buildApproval(workspace, token) {
+  writeFileSync(
+    paths(workspace).keys,
+    JSON.stringify({ [PLAN_DESIGN.copy]: PLAN_DESIGN.key }),
+  );
+  const plan = "board:design";
+  const run = start(workspace, token, plan);
+  return {
+    ids: {
+      approval: stepItem(workspace, token, run, "approve-design"),
+      signoff: stepItem(workspace, token, run, "signoff"),
+      build: raise(workspace, token, SUPERVISOR_SESSION, {
+        dedup_key: "build-service",
+        kind: "task",
+        title: "Restore the build service",
+        body: "The shared build service stopped answering. Restart it on the build host and confirm one cached build finishes.",
+        priority: "urgent",
+        owner: owner(),
+        block: { scope: "host" },
+      }),
+      export: raise(workspace, token, SUPERVISOR_SESSION, {
+        dedup_key: "legacy-export",
+        kind: "question",
+        title: "Keep the legacy export format?",
+        body: "Two teams still read the legacy CSV export. Dropping it simplifies the writer; keeping it costs one more test suite.",
+        priority: "low",
+        owner: owner(run, plan),
+        block: { scope: "nothing" },
+      }),
+    },
+    runs: { design: run },
+    plans: { design: plan },
+  };
+}
+
 /**
  * A launched plan of one `kind: human` step, which the expiry journeys settle
  * through the engine's own driver: the run whose node and ending their items'
@@ -1460,6 +1553,7 @@ const WORLDS = {
   provenance: { plans: {}, build: buildProvenance },
   "provenance-gallery": { plans: {}, build: buildProvenanceGallery },
   attest: { plans: ATTEST_PLANS, build: buildAttest },
+  approval: { plans: APPROVAL_PLANS, build: buildApproval },
   expiry: { plans: EXPIRY_PLANS, build: buildExpiry },
   "expiry-states": { plans: {}, build: buildExpiryStates },
   "expiry-gallery": { plans: {}, build: buildExpiryGallery },
@@ -1532,6 +1626,7 @@ export function humanItemsWorld(workspace, name) {
       token,
       engine: ENGINE,
       approvals: at.approvals,
+      requests: at.requests,
       keys: at.keys,
       journal: join(at.runs, "human-items"),
       board: join(at.board, "state.json"),

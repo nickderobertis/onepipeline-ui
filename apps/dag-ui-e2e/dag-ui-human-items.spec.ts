@@ -58,6 +58,7 @@ const factsSchema = z.object({
   environment: z.record(z.string(), z.string()),
   removed: z.array(z.string()),
   approvals: z.string(),
+  requests: z.string(),
   journal: z.string(),
   acting: z.string(),
   board: z.string(),
@@ -3624,6 +3625,100 @@ test("Reopen says why it cannot be offered, by hover and by its question mark, a
   await expect(toast(page)).toHaveAttribute("data-tone", "failure");
   await expect(outcome(page)).toContainText("nothing to take back");
   expect(stored(served, designId).state).toBe("completed");
+});
+
+/** What the plan's approval adapter was given, one entry per time it ran. */
+function adapterRequests(served: FixtureServer) {
+  let text = "";
+  try {
+    text = readFileSync(factsOf(served).requests, "utf8");
+  } catch {
+    return [];
+  }
+  return text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) =>
+      z
+        .object({ mode: z.enum(["approve", "undo"]), request: approvalSchema })
+        .parse(JSON.parse(line)),
+    );
+}
+
+test("a plan's approval question is listed with every other item, Approve records through its adapter, and Reopen withdraws it to approve again", async ({
+  page,
+}) => {
+  const served = await serveWorld("approval");
+  const approval = "Approve the export writer design";
+  const approvalId = idOf(served, "approval");
+  const ordinary = [
+    ["signoff", "Sign off the release notes"],
+    ["build", "Restore the build service"],
+    ["export", "Keep the legacy export format?"],
+  ] as const;
+  const document = { board_copy: "docs/design/export-writer.md" };
+  // The ordinary items stay open and listed, and none of them reaches the adapter.
+  const ordinaryUnaffected = async () => {
+    for (const [key, title] of ordinary) {
+      expect(stored(served, idOf(served, key)).state).toBe("open");
+      await expect(card(page, title)).toBeVisible();
+    }
+    for (const { request } of adapterRequests(served))
+      expect(request).toMatchObject(document);
+  };
+  const approve = async () => {
+    await choiceButton(card(page, approval), "Approve").click();
+    await sendAnswers(page);
+    await expect(card(page, approval)).toHaveCount(0);
+  };
+
+  // Every item is listed, the approval question among them.
+  const list = await open(page, served);
+  await expect(list.getByRole("article")).toHaveCount(ordinary.length + 1);
+  await expect(card(page, approval)).toBeVisible();
+  await ordinaryUnaffected();
+  expect(adapterRequests(served)).toEqual([]);
+
+  // Approve runs the adapter once, which records the version it was given.
+  await approve();
+  expect(adapterRequests(served).map(({ mode }) => mode)).toEqual(["approve"]);
+  expect(approvals(served)).toEqual([
+    expect.objectContaining({ ...document, key: "sha256:7e0b41" }),
+  ]);
+  expect(stored(served, approvalId)).toMatchObject({
+    state: "answered",
+    resolution: { choice: "approve" },
+  });
+  await ordinaryUnaffected();
+  await showState(page, "answered");
+  await expect(card(page, approval)).toBeVisible();
+
+  // Reopen runs the adapter's undo: the approval is gone and the item is open.
+  await card(page, approval)
+    .getByRole("button", { name: `Reopen: ${approval}`, exact: true })
+    .click();
+  await expect(outcome(page)).toHaveText(`Reopened: ${approval}`);
+  await expect(card(page, approval)).toHaveCount(0);
+  expect(adapterRequests(served).map(({ mode }) => mode)).toEqual([
+    "approve",
+    "undo",
+  ]);
+  expect(approvals(served)).toEqual([]);
+  expect(stored(served, approvalId).state).toBe("open");
+  await showState(page, "open");
+  await expect(card(page, approval)).toBeVisible();
+  await ordinaryUnaffected();
+
+  // A second Approve records again.
+  await approve();
+  expect(adapterRequests(served).map(({ mode }) => mode)).toEqual([
+    "approve",
+    "undo",
+    "approve",
+  ]);
+  expect(approvals(served)).toHaveLength(1);
+  expect(stored(served, approvalId).state).toBe("answered");
+  await ordinaryUnaffected();
 });
 
 test("Restore follows the same rule: a dismissed human step says why it cannot be restored", async ({
