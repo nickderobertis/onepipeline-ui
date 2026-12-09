@@ -156,6 +156,10 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   // differently from here on, which is what a recovery is.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.128.0.
   "hook-migrated": "recovery",
+  // A plan-store request the board refused, rate-limited or never answered: a
+  // read the run's store could not make, as `readjust-read-failed` is one.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.129.2.
+  "store-request-unanswered": "failure",
   // The run's home marked `done` through the store at its success close-out:
   // the run's own ending reaching its plan, like a run-end hook, and no node's work.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, so the copy cannot drift, and it failed naming exactly this kind when the pin moved to 0.80.1.
