@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "hi-5d1c0a7e2b94f3168a20",
+  "dedup_key": "run:run-a#approve-design",
+  "kind": "question",
+  "title": "Approve the canary design?",
+  "body": "Read the canary design as it stands, then approve it or say what to change.",
+  "choices": [
+    {
+      "id": "approve",
+      "title": "Approve",
+      "description": "Approve the design as it stands."
+    },
+    {
+      "id": "revise",
+      "title": "Revise",
+      "description": "Send it back with what to change."
+    }
+  ],
+  "priority": "high",
+  "owner": {
+    "session": "claude-code-supervising-session",
+    "run": "run-a",
+    "plan": "plan-a"
+  },
+  "block": { "scope": "work", "run": "run-a", "node": "approve-design" },
+  "approval": {
+    "board_copy": "docs/design/canary.md",
+    "key": "sha256:5d1c0a"
+  },
+  "approval_action": { "adapter": "approve-design", "choice": "approve" },
+  "state": "open",
+  "resolution": null,
+  "tracker": null,
+  "created_at": "2026-10-29T09:05:00.000Z",
+  "updated_at": "2026-10-29T09:05:00.000Z"
+}
