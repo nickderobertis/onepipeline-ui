@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.97.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.96.0...v0.97.0) - 2026-12-09
+
+### Fixed
+
+- *(deps)* [**breaking**] link the engine whose approval items list and reopen after attestation ([#960](https://github.com/nickderobertis/onepipeline-ui/pull/960))
+
 ## [0.96.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.95.2...v0.96.0) - 2026-12-08
 
 ### Fixed
