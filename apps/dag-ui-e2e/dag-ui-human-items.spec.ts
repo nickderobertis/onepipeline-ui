@@ -3657,7 +3657,6 @@ test("a plan's approval question is listed with every other item, Approve record
     ["export", "Keep the legacy export format?"],
   ] as const;
   const document = { board_copy: "docs/design/export-writer.md" };
-  // The ordinary items stay open and listed, and none of them reaches the adapter.
   const ordinaryUnaffected = async () => {
     for (const [key, title] of ordinary) {
       expect(stored(served, idOf(served, key)).state).toBe("open");
@@ -3672,14 +3671,12 @@ test("a plan's approval question is listed with every other item, Approve record
     await expect(card(page, approval)).toHaveCount(0);
   };
 
-  // Every item is listed, the approval question among them.
   const list = await open(page, served);
   await expect(list.getByRole("article")).toHaveCount(ordinary.length + 1);
   await expect(card(page, approval)).toBeVisible();
   await ordinaryUnaffected();
   expect(adapterRequests(served)).toEqual([]);
 
-  // Approve runs the adapter once, which records the version it was given.
   await approve();
   expect(adapterRequests(served).map(({ mode }) => mode)).toEqual(["approve"]);
   expect(approvals(served)).toEqual([
@@ -3693,7 +3690,6 @@ test("a plan's approval question is listed with every other item, Approve record
   await showState(page, "answered");
   await expect(card(page, approval)).toBeVisible();
 
-  // Reopen runs the adapter's undo: the approval is gone and the item is open.
   await card(page, approval)
     .getByRole("button", { name: `Reopen: ${approval}`, exact: true })
     .click();
@@ -3709,7 +3705,6 @@ test("a plan's approval question is listed with every other item, Approve record
   await expect(card(page, approval)).toBeVisible();
   await ordinaryUnaffected();
 
-  // A second Approve records again.
   await approve();
   expect(adapterRequests(served).map(({ mode }) => mode)).toEqual([
     "approve",

@@ -1344,7 +1344,6 @@ const APPROVAL_PLANS = {
   ],
 };
 
-/** The approval world: the plan above launched, and two ordinary items beside it. */
 function buildApproval(workspace, token) {
   writeFileSync(
     paths(workspace).keys,
