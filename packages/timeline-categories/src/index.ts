@@ -239,6 +239,11 @@ const CATEGORY_EXCEPTIONS: Readonly<Record<string, EventCategory>> = {
   // rule, and `run-hook-fired` is filed by its `run`, not by its `hook`.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles the corpus this table is held to against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.128.0.
   "hook-migrated": "recovery",
+  // A plan-store request the board refused, rate-limited or never answered: a
+  // read the run's store could not make, as `readjust-read-failed` is one. None
+  // of its words names an outcome the failure rule reads.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles the corpus this table is held to against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.129.2.
+  "store-request-unanswered": "failure",
   // Asking a run to complete is a boundary of the run, not a plan being edited.
   "completion-requested": "lifecycle",
   // A command the run accepted that committed nothing a reader folds — a finding

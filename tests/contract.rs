@@ -35,6 +35,8 @@ use serde_json::{json, Value};
 
 #[path = "support/fixture_run.rs"]
 mod fixture_run;
+#[path = "support/http.rs"]
+mod http;
 #[path = "support/timeline_schema.rs"]
 mod timeline_schema;
 
@@ -4250,6 +4252,126 @@ fn the_checked_in_human_item_schema_is_the_linked_engines() {
         "{} is not what the linked engine's human_items::schemas() exports; rerun with \
          {UPDATE}=1, then `just format` and regenerate the browser's types",
         path.display()
+    );
+}
+
+/// A real `onepipeline-api serve` over a fresh runs root whose human-item
+/// journal holds `item` as the engine records a raise, and whose host-local
+/// configuration enables human items and names the approval adapter the item is
+/// bound to. Killed when dropped; the adapter's command is never run, because
+/// nothing here resolves the item.
+///
+/// The journal line is written rather than raised: the raise route refuses an
+/// approval reference, which only a plan's own human step carries, so the record
+/// is the engine's `human-item-raised` envelope — the shape its writer appends —
+/// around the checked-in item.
+struct ApprovalHost {
+    child: std::process::Child,
+    address: std::net::SocketAddr,
+    _workspace: tempfile::TempDir,
+}
+
+impl ApprovalHost {
+    fn start(item: &Value) -> Self {
+        use std::io::BufRead;
+        let (workspace, runs) = fixture_run::workspace();
+        let journal = runs.join(onepipeline::human_items::JOURNAL_PATH);
+        fs::create_dir_all(journal.parent().expect("the journal's directory"))
+            .expect("the journal's directory");
+        let raised = json!({
+            "v": 2, "ts": item["created_at"], "stream": "human-items", "seq": 0,
+            "source": "pipeline", "kind": "human-item-raised", "labels": {},
+            "payload": {
+                "schema_version": 2, "item_id": item["id"], "owner": item["owner"],
+                "action": "human-item-raised", "item": item, "resolution": null,
+            },
+            "artifacts": [],
+        });
+        fs::write(&journal, format!("{raised}\n")).expect("the journal");
+        let config = workspace.path().join("config");
+        fs::create_dir_all(config.join("onepipeline")).expect("the config dir");
+        fs::write(
+            config.join("onepipeline/config.yaml"),
+            "human_items:\n  enabled: true\n  approval_adapters:\n    approve-design:\n      \
+             command: [\"false\"]\n      undo: [\"false\"]\n",
+        )
+        .expect("the human-items configuration");
+        let checkout = workspace.path().join("checkout");
+        fs::create_dir_all(&checkout).expect("the checkout");
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_onepipeline-api"))
+            .args(["serve", "--runs-root"])
+            .arg(&runs)
+            .args(["--bind", "127.0.0.1:0"])
+            // The configuration is read from the directory the server starts in
+            // and the user layer: this workspace's own, never the operator's.
+            .current_dir(&checkout)
+            .env("XDG_CONFIG_HOME", &config)
+            .env("XDG_CACHE_HOME", workspace.path().join("cache"))
+            .env("ONEVCS_HOME", workspace.path().join("onevcs-home"))
+            .env_remove(onepipeline_ui::cli::SESSION_ENV)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("the binary runs");
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().expect("stdout is piped"))
+            .read_line(&mut line)
+            .expect("the server names its address");
+        let address = line
+            .rsplit_once("http://")
+            .and_then(|(_, rest)| rest.trim().parse().ok())
+            .unwrap_or_else(|| panic!("the server did not name an address: {line:?}"));
+        Self {
+            child,
+            address,
+            _workspace: workspace,
+        }
+    }
+}
+
+impl Drop for ApprovalHost {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// **An item bound to an approval adapter is served as the engine recorded it.**
+/// `human-items/approval-item.json` is a plan's approval question carrying
+/// `approval` and `approval_action`; it is the engine's own record, and the
+/// human-items list and the item route each serve it unchanged — so a reader
+/// linking an engine that refuses the binding, which emptied the whole list,
+/// fails here rather than on the Action items page.
+#[test]
+fn an_item_bound_to_an_approval_adapter_is_served_unchanged() {
+    use onepipeline::human_items::{HumanItem, HumanItemDetail};
+    use onepipeline_ui::human_items::HumanItemList;
+
+    let item: Value = serde_json::from_str(&read_fixture("human-items/approval-item.json"))
+        .expect("the fixture parses");
+    serde_json::from_value::<HumanItem>(item.clone()).expect("the engine's own record");
+    assert!(item["approval"].is_object() && item["approval_action"].is_object());
+    let host = ApprovalHost::start(&item);
+
+    let listed = http::get(host.address, routes::HUMAN_ITEMS);
+    assert_eq!(listed.status, 200, "{}", listed.body);
+    serde_json::from_str::<HumanItemList>(&listed.body).expect("the engine's views");
+    let views = listed.json()["items"].clone();
+    let [view] = views.as_array().expect("items").as_slice() else {
+        panic!("the list holds the one item: {views}");
+    };
+    assert_eq!(
+        view["item"], item,
+        "the list does not serve the item unchanged"
+    );
+
+    let id = item["id"].as_str().expect("an id");
+    let shown = http::get(host.address, &format!("{}/{id}", routes::HUMAN_ITEMS));
+    assert_eq!(shown.status, 200, "{}", shown.body);
+    serde_json::from_str::<HumanItemDetail>(&shown.body).expect("the engine's detail");
+    assert_eq!(
+        shown.json()["item"],
+        item,
+        "the item route does not serve the item unchanged"
     );
 }
 

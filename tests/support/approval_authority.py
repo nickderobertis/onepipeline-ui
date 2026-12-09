@@ -13,6 +13,11 @@ current one, which the engine compares with the stored key. A document it does
 not hold exits 3; input that is not the shape above exits 2, before anything is
 recorded.
 
+With `--requests REQUESTS` before the other arguments it first appends what
+it was given — `{"mode": "approve" | "undo", "request": ...}`, one line per
+invocation — to `REQUESTS`, so a journey can count how often the engine ran it
+and with what.
+
 Run as `python3 approval_authority.py --undo VERSIONS LOG` it is the same
 authority's configured `undo`: it reads the same request, removes the approval
 record of exactly that document and version from `LOG` and answers
@@ -59,18 +64,34 @@ def undo(request, log_path):
     print(json.dumps({"board_copy": request["board_copy"], "key": request["key"]}))
 
 
+USAGE = "usage: approval_authority.py [--requests REQUESTS] [--undo] VERSIONS LOG"
+
+
 def main():
-    undoing = sys.argv[1:2] == ["--undo"]
-    if undoing:
-        del sys.argv[1]
-    if len(sys.argv) != 3:
-        refuse("usage: approval_authority.py [--undo] VERSIONS LOG")
+    args = sys.argv[1:]
+    undoing = False
+    requests = None
+    while args[:1] in (["--undo"], ["--requests"]):
+        flag = args.pop(0)
+        if flag == "--undo":
+            undoing = True
+        elif args:
+            requests = args.pop(0)
+        else:
+            refuse(USAGE)
+    if len(args) != 2:
+        refuse(USAGE)
+    versions_path, log_path = args
     try:
         request = json.load(sys.stdin)
-        with open(sys.argv[1]) as held:
+        with open(versions_path) as held:
             versions = json.load(held)
     except (OSError, ValueError) as error:
         refuse(f"unreadable input: {error}")
+    if requests is not None:
+        with open(requests, "a") as kept:
+            kept.write(json.dumps({"mode": "undo" if undoing else "approve",
+                                   "request": request}) + "\n")
     if not isinstance(request, dict) or set(request) != REQUEST:
         refuse("the request must be an object of exactly " + ", ".join(sorted(REQUEST)))
     if not all(text(request[name]) for name in ["board_copy", "key", "actor"]):
@@ -81,13 +102,13 @@ def main():
             text(name) and text(version) for name, version in versions.items()):
         refuse("the versions file must map each document to a non-empty version")
     if undoing:
-        undo(request, sys.argv[2])
+        undo(request, log_path)
         return
     current = versions.get(request["board_copy"])
     if current is None:
         sys.exit(3)
     if current == request["key"]:
-        with open(sys.argv[2], "a") as log:
+        with open(log_path, "a") as log:
             log.write(json.dumps({"board_copy": request["board_copy"], "key": current,
                                   "actor": request["actor"],
                                   "on_behalf_of": request["on_behalf_of"]}) + "\n")

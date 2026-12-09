@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   HUMAN_ITEM_PRIORITIES,
   type HumanItem,
+  type HumanItemApprovalAction,
   type HumanItemBatchReceipt,
   type HumanItemCheckStatus,
   type HumanItemChoice,
@@ -191,17 +192,54 @@ function expiryProblem(item: {
 }
 
 /**
+ * Whether an item's approval reference and the adapter binding beside it agree,
+ * as the engine's decoder rules: a binding needs the reference it acts on and
+ * names an adapter; a task's binding names no choice, because completing it
+ * approves; a question's names the one choice it offers that approves; and a
+ * question carries a reference only with such a binding.
+ */
+function approvalProblem({
+  kind,
+  approval,
+  approval_action: action,
+  choices,
+}: {
+  kind: string;
+  approval: unknown;
+  approval_action?: HumanItemApprovalAction | null | undefined;
+  choices?: readonly HumanItemChoice[] | undefined;
+}): string | undefined {
+  if (action === undefined || action === null)
+    return kind === "question" && approval !== null
+      ? "a question carries an approval only with the approval_action naming its choice"
+      : undefined;
+  if (approval === null)
+    return "approval_action requires the approval it acts on";
+  const choice = action.choice ?? undefined;
+  if (kind === "task")
+    return choice === undefined
+      ? undefined
+      : "a task's approval_action names no choice: its completion approves";
+  if (choice === undefined)
+    return "a question's approval_action names the choice that approves";
+  return (choices ?? []).some(({ id }) => id === choice)
+    ? undefined
+    : `approval_action.choice ${choice} is not one of this item's choices`;
+}
+
+/**
  * Whether `item`'s kind, state, resolution and approval agree, as the engine's
  * own decoder rules: an open item has no resolution and a resolved one has one;
  * a task is completed and a question answered, never the reverse; an answer
  * carries a choice the question offers, text, or both, and no reason, a completion no reason and any comment not blank,
- * a dismissal no text; an expiry is the engine's own; and
- * only a task carries an approval reference.
+ * a dismissal no text; an expiry is the engine's own; and an approval reference
+ * agrees with its adapter binding ({@link approvalProblem}).
  */
 function lifecycleProblem(item: {
   kind: string;
   state: string;
   approval: unknown;
+  approval_action?: HumanItemApprovalAction | null | undefined;
   resolution: z.infer<typeof resolution> | null;
   choices?: readonly HumanItemChoice[] | undefined;
   expiry?: readonly HumanItemExpiryCondition[] | undefined;
@@ -220,8 +258,8 @@ function lifecycleProblem(item: {
     (state !== "answered" || !offered.some(({ id }) => id === picked))
   )
     return "a resolution's choice is one this answered question offers";
-  if (kind === "question" && item.approval !== null)
-    return "approval is only valid on tasks";
+  const approving = approvalProblem(item);
+  if (approving !== undefined) return approving;
   if (state === "open")
     return settled === null ? undefined : "an open item has no resolution";
   if (settled === null) return "a resolved item carries its resolution";
@@ -243,6 +281,12 @@ function lifecycleProblem(item: {
   return settled.text === null ? undefined : "a dismissal carries no text";
 }
 
+/** The configured adapter a plan-owned item approves through. */
+const approvalAction: z.ZodType<HumanItemApprovalAction> = z.strictObject({
+  adapter: prose,
+  choice: nullableString.optional(),
+});
+
 export const humanItemSchema: z.ZodType<HumanItem> = z
   .strictObject({
     schema_version: z.literal(1),
@@ -258,6 +302,7 @@ export const humanItemSchema: z.ZodType<HumanItem> = z
     approval: z
       .strictObject({ board_copy: z.string(), key: z.string() })
       .nullable(),
+    approval_action: approvalAction.nullable().optional(),
     state: z.enum(["open", "answered", "completed", "dismissed", "expired"]),
     resolution: resolution.nullable(),
     tracker: z.strictObject({ task: z.string(), url: z.url() }).nullable(),
@@ -335,8 +380,9 @@ function standsForStep({ dedup_key: key, block: at, owner: by }: HumanItem) {
  * Whether a reopen agrees with its item, as the engine's decoder rules: it states
  * a reason exactly when it is unavailable; an open or answered item, one standing
  * for a human step and one the engine resolved can never be reopened; and only a
- * completed approval may go either way, on whether its adapter declares an undo,
- * which the record cannot see. The reason's wording is the engine's to choose, so
+ * completed approval, or a resolved one bound to a plan's adapter, may go either
+ * way, on whether its adapter declares an undo and its step still waits, which
+ * the record cannot see. The reason's wording is the engine's to choose, so
  * the browser shows it rather than holding a second copy of it to compare.
  */
 function reopenProblem(
@@ -345,6 +391,11 @@ function reopenProblem(
 ): string | undefined {
   if (available ? reason !== null : reason === null || !/\S/u.test(reason))
     return "a reopen states a reason exactly when it is unavailable";
+  const bound =
+    (item.state === "answered" || item.state === "completed") &&
+    item.approval_action !== undefined &&
+    item.approval_action !== null;
+  if (bound) return undefined;
   const refused =
     item.state === "open" ||
     item.state === "answered" ||

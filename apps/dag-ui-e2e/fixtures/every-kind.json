@@ -1131,6 +1131,25 @@
       "node": "every"
     },
     {
+      "source": "pipeline",
+      "kind": "store-request-unanswered",
+      "payload": {
+        "source": "store-request-unanswered-source-value",
+        "sent_at": "2026-08-07T11:58:00Z",
+        "operation": "store-request-unanswered-operation-value",
+        "kind": "query",
+        "attempt": 2,
+        "request_bytes": 512,
+        "response_bytes": 128,
+        "idle_ms": 40,
+        "elapsed_ms": 310,
+        "outcome": "transport-error",
+        "http_status": 502,
+        "error": "store-request-unanswered-error-value"
+      },
+      "node": "every"
+    },
+    {
       "source": "vcs",
       "kind": "session-opened",
       "payload": {

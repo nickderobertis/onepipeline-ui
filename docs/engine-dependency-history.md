@@ -1114,3 +1114,21 @@ recoveries by an exception, the other two under its sessions and verifications b
 engine's own shape. The move is announced as a break: it carries this crate from onepipeline 0.124
 to 0.128, whose re-exported engine types change — `ApiError::from_engine` takes 0.128's
 `onepipeline::Error`.
+
+0.129.2 is the engine whose plan human steps approve through a host's configured approval
+adapter (onepipeline#2009, #2019): a `kind: human` node's `onepipeline.human_item` may carry an
+`approval` naming one of `human_items.approval_adapters` and the reference it approves, filled
+from an earlier step's outputs, and the item raised for that step carries the reference as
+`approval` and the binding as the new `approval_action` (`{adapter, choice?}`, the choice that
+approves when the item is a question). Completing the task, or answering the question with that
+choice, runs the adapter before the step is attested; reopening it runs the adapter's undo and
+leaves the item open to approve again, after its step is attested too. 0.129.1 links onetaskgraph
+0.18.3 and journals each plan-store request a board did not answer as `store-request-unanswered`.
+This crate moves to it, with the onetaskgraph family at 0.18.3 and every other sibling where
+0.128.0 left it — oneagentgraph 0.18.0, oneharness-core 0.37.0, onejudge 0.27.0, onevcs 0.71.2,
+onemessagebus 0.11.2 — because a read API linking 0.128 refuses the whole human-items list once
+the journal holds one item carrying `approval_action`, which left the Action items page empty.
+The human-item routes serve the field as the engine records it, the checked-in human-item schema
+and the browser's generated types and strict decoders gain it, and the browser files
+`store-request-unanswered` under its failures by an exception. The move is announced as a break:
+`ApiError::from_engine` takes 0.129's `onepipeline::Error`.

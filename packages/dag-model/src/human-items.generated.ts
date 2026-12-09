@@ -23,6 +23,7 @@ export type HumanItem = {
   readonly owner: HumanItemOwner;
   readonly block: HumanItemBlock;
   readonly approval: HumanItemApproval | null;
+  readonly approval_action?: HumanItemApprovalAction | null;
   readonly state: HumanItemState;
   readonly resolution: HumanItemResolution | null;
   readonly tracker: HumanItemTracker | null;
@@ -41,6 +42,7 @@ export type HumanItemInput = {
   readonly owner: HumanItemOwner;
   readonly block: HumanItemBlock;
   readonly approval: HumanItemApproval | null;
+  readonly approval_action?: HumanItemApprovalAction | null;
   readonly expiry?: readonly HumanItemExpiryCondition[];
 };
 export type HumanItemAction =
@@ -55,6 +57,7 @@ export type HumanItemAction =
       readonly owner: HumanItemOwner;
       readonly block: HumanItemBlock;
       readonly approval: HumanItemApproval | null;
+      readonly approval_action?: HumanItemApprovalAction | null;
       readonly expiry?: readonly HumanItemExpiryCondition[];
       readonly action: "raise";
     }
@@ -144,6 +147,7 @@ export type HumanItemMetadata = {
   readonly body: string;
   readonly choices?: readonly HumanItemChoice[];
   readonly expiry?: readonly HumanItemExpiryCondition[];
+  readonly approval?: HumanItemMetadataApproval | null;
 };
 export type HumanItemEventPayload = {
   readonly schema_version: number;
@@ -167,6 +171,10 @@ export type PhaseContext = {
 export type HumanItemApproval = {
   readonly board_copy: string;
   readonly key: string;
+};
+export type HumanItemApprovalAction = {
+  readonly adapter: string;
+  readonly choice?: string | null;
 };
 export type HumanItemBatchAnswer = {
   readonly id: string;
@@ -256,6 +264,12 @@ export type HumanItemHistoryEntry = {
   readonly provenance: Provenance;
 };
 export type HumanItemKind = "task" | "question";
+export type HumanItemMetadataApproval = {
+  readonly adapter: string;
+  readonly board_copy: string;
+  readonly key: string;
+  readonly choice?: string | null;
+};
 export type HumanItemNode = {
   readonly run: string;
   readonly node: string;
