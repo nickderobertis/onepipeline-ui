@@ -7,6 +7,7 @@ import {
   runDetailSchema,
 } from "@onepipeline-ui/dag-model";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { z } from "zod";
 import { CAPTURE_INSTANT_MS } from "./capture-clock";
 import { delayGraphMeasurements } from "./delayed-graph-measurements";
 import { fixture, runs } from "./fixture-facts";
@@ -395,6 +396,37 @@ async function openRefusals(page: Page): Promise<Locator> {
   await expect(events.getByRole("article").first()).toBeVisible();
   await settleReads(page);
   return events;
+}
+
+/** The sealed corpus's run, which seals two nodes in one domain. */
+const SEALED_RUN = "dag-ui-sealed";
+const SEALED_NODE = "vault-intake";
+
+/** Serve the sealed corpus and open `path` on it. */
+async function openSealed(page: Page, path: string): Promise<string> {
+  corpus = await startFixtureServer("gallery-sealed-corpus", [
+    "--sealed-corpus",
+  ]);
+  await visit(page, `${corpus.origin}${path}`);
+  return z.object({ key: z.string().min(1) }).parse(corpus.facts).key;
+}
+
+/**
+ * A sealed node's drawer, opened from its worker turn — unlocked when `unlock`,
+ * with the domain's key entered in its form as a person enters it.
+ */
+async function openSealedDrawer(page: Page, unlock: boolean): Promise<void> {
+  const key = await openSealed(page, `/?run=${SEALED_RUN}&node=${SEALED_NODE}`);
+  await page
+    .getByRole("region", { name: "Node transcript" })
+    .getByRole("button", { name: "Open Worker turn 1" })
+    .first()
+    .click();
+  const panel = page.getByRole("complementary", { name: "Item detail panel" });
+  await expect(panel).toBeVisible();
+  if (!unlock) return;
+  await panel.getByLabel("Domain key").fill(key);
+  await panel.getByRole("button", { name: "Unlock and remember" }).click();
 }
 
 /**
@@ -916,6 +948,49 @@ const SURFACES: readonly Surface[] = [
         detail.getByRole("figure", { name: "Complete refusal" }),
       ).toBeVisible();
       await restScrollbars(page, detail);
+    },
+  },
+  {
+    name: "41-sealed-graph",
+    title: "Nodes sealed in a confidentiality domain, on the graph",
+    open: async (page) => {
+      await delayGraphMeasurements(page);
+      await openSealed(page, `/?run=${SEALED_RUN}&view=graph`);
+      await expect(
+        page
+          .getByRole("article", { name: `${SEALED_NODE}: done` })
+          .getByRole("img", { name: "Sealed in" }),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: "42-sealed-node-timeline",
+    title: "A sealed node's timeline, by kind and shape",
+    open: async (page) => {
+      await openSealed(page, `/?run=${SEALED_RUN}&node=${SEALED_NODE}`);
+      await expect(
+        page.getByRole("region", { name: "Node transcript" }).getByRole("note"),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: "43-sealed-drawer",
+    title: "A sealed node's drawer, asking for its domain's key",
+    open: async (page) => {
+      await openSealedDrawer(page, false);
+      await expect(
+        page.getByRole("button", { name: "Unlock and remember" }),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: "44-sealed-drawer-unlocked",
+    title: "A sealed node's drawer, unlocked with the key this browser holds",
+    open: async (page) => {
+      await openSealedDrawer(page, true);
+      await expect(
+        page.getByRole("list", { name: "Unsealed conversation" }),
+      ).toBeVisible();
     },
   },
   {
