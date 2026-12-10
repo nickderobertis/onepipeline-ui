@@ -62,6 +62,8 @@ import {
   NODE_TAB_LABELS,
   type NodeTab,
 } from "../../lib/useUrlSelection";
+import { SealedBanner, SealedDrawer } from "../sealed/Sealed";
+import { sealedCounts } from "../sealed/shape";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { CheckRuntime } from "./CheckRuntime";
 import { CheckStatus } from "./CheckStatus";
@@ -543,6 +545,20 @@ function NodeExecution({
     [timeline, node.id],
   );
   const hidden = useMemo(() => new Set(hiddenTypes), [hiddenTypes]);
+  // The confidentiality domain this node is sealed in, as the plan serves it.
+  const domain = node.task?.domain;
+  const sealed = useMemo(
+    () =>
+      domain === undefined
+        ? undefined
+        : sealedCounts(
+            node.task?.sealed,
+            timeline.spans
+              .flatMap((span) => span.events)
+              .filter((event) => event.node_id === node.id),
+          ),
+    [domain, node.task?.sealed, timeline, node.id],
+  );
   // The dispatches the list shows, read once without their judges for which
   // judge conversations to read; each card's rulings are then that read's.
   const unjudged = useMemo(
@@ -900,6 +916,7 @@ function NodeExecution({
             what="This node's timeline"
           />
         )}
+        {domain !== undefined && <SealedBanner domain={domain} />}
         <EventListHeader
           counts={counts}
           hidden={hidden}
@@ -975,16 +992,29 @@ function NodeExecution({
               <X />
             </Button>
           </div>
-          <TimelineItemDetail
-            client={client}
-            node={node}
-            onOpenItem={openRow}
-            openedFromJudgeRow={
-              judgeRowOpened !== undefined && judgeRowOpened === selectedItemId
-            }
-            row={selected}
-            runId={runId}
-          />
+          {/* A sealed node's drawer is its domain's: the shape of its work,
+              and its conversation only for the key this browser holds. */}
+          {domain !== undefined && sealed !== undefined ? (
+            <SealedDrawer
+              client={client}
+              counts={sealed}
+              domain={domain}
+              nodeId={node.id}
+              runId={runId}
+            />
+          ) : (
+            <TimelineItemDetail
+              client={client}
+              node={node}
+              onOpenItem={openRow}
+              openedFromJudgeRow={
+                judgeRowOpened !== undefined &&
+                judgeRowOpened === selectedItemId
+              }
+              row={selected}
+              runId={runId}
+            />
+          )}
           {spanFailure !== undefined && <HistoryFailed failure={spanFailure} />}
         </aside>
       )}

@@ -3,6 +3,7 @@ import type { DagConversation, TimelineEvent } from "@onepipeline-ui/dag-model";
 // not evaluate the package index's zod schemas (`tests/e2e/ui.rs`).
 import { type RulingWord, readRuling } from "@onepipeline-ui/dag-model/ruling";
 import { type EventType, isRowKind } from "@onepipeline-ui/timeline-categories";
+import { usageLine } from "../sealed/shape";
 import type { RowLabelKind } from "./event-category";
 import {
   cycleRow,
@@ -82,6 +83,12 @@ export interface TurnGroup {
    * from its header whether or not it holds a row.
    */
   readonly opener?: string;
+  /**
+   * A sealed turn's token usage in one line, as its closing record carries it:
+   * the header shows it beside the turn's time, since none of its rows says
+   * what the turn did.
+   */
+  readonly sealedUsage?: string;
 }
 
 /** One entry of a turn group: a row, or a block standing for a loop of them. */
@@ -446,6 +453,8 @@ interface Gathering {
   endedAt?: string;
   /** The turn's own `turn-started` record, which opens it at its prompt. */
   opener?: string;
+  /** A sealed turn's token usage, from its `turn-completed` record. */
+  sealedUsage?: string;
   readonly rows: TimelineRow[];
 }
 
@@ -552,6 +561,7 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
         held.opener ??= row.id;
       } else {
         held.endedAt = row.startedAt;
+        if (event.sealed !== undefined) held.sealedUsage = usageLine(event);
         if (fields.role === SUPERVISOR_ROLE) card.supervisorEnds += 1;
       }
       continue;
@@ -949,6 +959,9 @@ function buildCard(
       ...(held.opener === undefined ? {} : { opener: held.opener }),
       ...(held.startedAt === undefined ? {} : { startedAt: held.startedAt }),
       ...(held.endedAt === undefined ? {} : { endedAt: held.endedAt }),
+      ...(held.sealedUsage === undefined
+        ? {}
+        : { sealedUsage: held.sealedUsage }),
       rows: workerRows(held.rows),
     });
     rulings.forEach((ruling, index) => {

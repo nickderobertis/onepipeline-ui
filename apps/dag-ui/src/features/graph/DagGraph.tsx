@@ -52,6 +52,10 @@ export function DagGraph({
     () => new Map(nodeViews.map((node) => [node.id, awaitedLine(node)])),
     [nodeViews],
   );
+  const domains = useMemo(
+    () => new Map(nodeViews.map((node) => [node.id, node.task?.domain])),
+    [nodeViews],
+  );
   const { nodes, edges } = useMemo(() => {
     const drawn = new Set(nodeViews.map((node) => node.id));
     const layout = layoutDag({
@@ -95,6 +99,9 @@ export function DagGraph({
             ...(awaits.get(node.id) === undefined
               ? {}
               : { awaits: awaits.get(node.id) }),
+            ...(domains.get(node.id) === undefined
+              ? {}
+              : { domain: domains.get(node.id) }),
           },
           // The node's own dimensions rather than a style: React Flow hides a card
           // it holds no size for, and every live update hands it new node objects
@@ -142,7 +149,7 @@ export function DagGraph({
         }),
       ),
     };
-  }, [nodeViews, reasons, awaits, selectedNodeId]);
+  }, [nodeViews, reasons, awaits, domains, selectedNodeId]);
 
   return (
     <div className="graph-wrap" data-journal-seq={journalSeq}>

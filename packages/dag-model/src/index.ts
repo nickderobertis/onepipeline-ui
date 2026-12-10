@@ -842,13 +842,6 @@ export const stackBaseSchema = openObject({
 export const nodeSetsSchema = z.array(anyString);
 
 /**
- * One top-level plan node. `task` is optional because one legal node shape has never
- * had it: a lifecycle node that delegates to `steps` carries its prose on each step
- * instead, and so carries no `persona` either. The refinement below holds every other
- * shape to non-empty prose, so an agent or human node that lost its task is still a
- * contract violation rather than a silently blank node view.
- */
-/**
  * One record of a node sealed in a confidentiality domain, as its shape alone:
  * the domain, the record's kind (`tool_call`, `message`, `reasoning`, …), the tool
  * category its producer classified it under and how many characters it carried —
@@ -905,6 +898,13 @@ export const unsealedSchema = openObject({
 });
 export type Unsealed = z.infer<typeof unsealedSchema>;
 
+/**
+ * One top-level plan node. `task` is optional because one legal node shape has never
+ * had it: a lifecycle node that delegates to `steps` carries its prose on each step
+ * instead, and so carries no `persona` either. The refinement below holds every other
+ * shape to non-empty prose, so an agent or human node that lost its task is still a
+ * contract violation rather than a silently blank node view.
+ */
 const planTaskFields = planStepSchema.extend({
   task: optionalNonEmptyString,
   repo: optionalNonEmptyString,
