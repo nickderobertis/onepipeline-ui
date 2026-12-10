@@ -1,3 +1,4 @@
+// llmlint: ignore-file[changed_behavior_has_e2e] pure functions of the shape the server serves; `shape.test.ts` drives every branch, the fallbacks for a call with no category, a record with no length and a turn with partial usage or timing among them, and `dag-ui-sealed.spec.ts` holds what the rows, the turn header and the drawer show for the complete records the engine writes.
 import type {
   SealedActivity,
   SealedShape,

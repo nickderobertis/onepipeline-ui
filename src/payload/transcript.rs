@@ -96,8 +96,6 @@ impl Sealed {
 /// The activity's own `kind` (`tool_call`, `message`, `reasoning`) is the shape's
 /// kind where the record names one; any other record is its record kind.
 pub(crate) fn sealed(event: &Envelope) -> Option<Sealed> {
-    // An activity names its own kind; a turn's reply is a `message`, and any
-    // other record is its record kind.
     let kind = match event.payload.get("kind").and_then(Value::as_str) {
         Some(kind) => kind,
         None if event.kind.0 == "turn-message" => "message",

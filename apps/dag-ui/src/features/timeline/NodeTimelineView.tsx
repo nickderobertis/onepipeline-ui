@@ -55,6 +55,8 @@ const OFF_GRAPH_TASK =
 
 import { changeRequestId } from "../../lib/change-request";
 import { StateBadge } from "../../lib/StateBadge";
+import { SealedBanner, SealedDrawer } from "../../lib/sealed/Sealed";
+import { sealedCounts } from "../../lib/sealed/shape";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import {
@@ -62,8 +64,6 @@ import {
   NODE_TAB_LABELS,
   type NodeTab,
 } from "../../lib/useUrlSelection";
-import { SealedBanner, SealedDrawer } from "../sealed/Sealed";
-import { sealedCounts } from "../sealed/shape";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { CheckRuntime } from "./CheckRuntime";
 import { CheckStatus } from "./CheckStatus";
@@ -545,7 +545,6 @@ function NodeExecution({
     [timeline, node.id],
   );
   const hidden = useMemo(() => new Set(hiddenTypes), [hiddenTypes]);
-  // The confidentiality domain this node is sealed in, as the plan serves it.
   const domain = node.task?.domain;
   const sealed = useMemo(
     () =>

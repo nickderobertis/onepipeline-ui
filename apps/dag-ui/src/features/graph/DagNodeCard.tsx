@@ -16,7 +16,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { DomainBadge } from "../sealed/Sealed";
+import { DomainBadge } from "../../lib/sealed/Sealed";
 
 /**
  * Each node kind's icon on its card's pill, named by the kind for a reader who

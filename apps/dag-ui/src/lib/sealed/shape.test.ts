@@ -1,23 +1,27 @@
-import type { TimelineEvent } from "@onepipeline-ui/dag-model";
+import {
+  type TimelineEvent,
+  timelineEventSchema,
+} from "@onepipeline-ui/dag-model";
 import { describe, expect, it } from "vitest";
 import { sealedCounts, sealedLine, usageLine } from "./shape";
 
 const domain = "vault";
 
+/** A timeline row as the server serves one, read through its own schema. */
 function record(
   id: string,
   kind: string,
   sealed: TimelineEvent["sealed"],
   fields: TimelineEvent["fields"] = {},
 ): TimelineEvent {
-  return {
+  return timelineEventSchema.parse({
     id,
     record_id: id,
     kind,
     at: "2026-12-01T12:00:00.000Z",
     ...(sealed === undefined ? {} : { sealed }),
     fields,
-  } as TimelineEvent;
+  });
 }
 
 describe("a sealed record's line", () => {
@@ -98,6 +102,10 @@ describe("a sealed node's counts", () => {
     expect(counts.toolCalls).toBe(3);
     expect(counts.turns).toBeUndefined();
     expect(counts.lastAt).toBeUndefined();
+    // A turn not yet closed has no usage or time active to show.
+    const open = sealedCounts(undefined, events.slice(0, 5));
+    expect(open.tokens).toBeUndefined();
+    expect(open.activeMs).toBeUndefined();
   });
 
   it("reads a sealed turn's usage off its closing record alone", () => {

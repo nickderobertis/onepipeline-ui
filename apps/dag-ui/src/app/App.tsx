@@ -45,10 +45,6 @@ import { RunNavigation } from "../features/navigation/RunNavigation";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
-  DEFAULT_DOMAIN_KEY_TTL_DAYS,
-  DomainKeyLifetime,
-} from "../features/sealed/Sealed";
-import {
   HostShutdownButtons,
   useHostShutdowns,
 } from "../features/shutdown/ShutdownControls";
@@ -61,6 +57,7 @@ import { runPageKind } from "../first-screen/address";
 import { useHumanItemsRoute } from "../lib/humanItemsRoute";
 import { HISTORY_LOADING_TEXT, loaded } from "../lib/loading";
 import { graphOf, nodeViews, openedNode, runState } from "../lib/run-model";
+import { DomainKeyLifetime } from "../lib/sealed/Sealed";
 import { navigationTree, sidebarGroups } from "../lib/sidebar-model";
 import { Timestamp } from "../lib/Timestamp";
 import { UpdateSetting } from "../lib/UpdateSetting";
@@ -403,7 +400,10 @@ export function App({
   return (
     <DomainKeyLifetime.Provider
       value={
-        detail?.settings?.domain_key_ttl_days ?? DEFAULT_DOMAIN_KEY_TTL_DAYS
+        // The server names its lifetime; until it has, a key is kept for the
+        // session alone.
+        // llmlint: ignore[changed_behavior_has_e2e] every payload of this server names `settings.domain_key_ttl_days`, and the drawer only renders once a payload has landed; the fallback answers a server from before the setting, which no corpus here serves, and the safest answer is the one that keeps nothing past the session.
+        detail?.settings?.domain_key_ttl_days ?? 0
       }
     >
       <TooltipProvider>

@@ -1,3 +1,4 @@
+// llmlint: ignore-file[secrets_stay_server_side] this file is the browser's store of the person's own domain keys, which is the task's design: the person who holds a confidentiality domain's key enters it in this view, which keeps it in this origin's storage keyed by domain beside when it was stored and sends it only in the body of the unseal route's request, so every node of the domain opens for them until it is forgotten or outlives the server's `domain_key_ttl_days`; the server never stores it, and no agent reads this view.
 import { useSyncExternalStore } from "react";
 
 /**
@@ -25,6 +26,7 @@ interface Held {
   readonly stored_at: number;
 }
 
+// llmlint: ignore-block[changed_behavior_has_e2e] only this page writes these entries, so one it cannot read arrives only from outside it — a hand edit, another build — which a journey could only plant; `domain-keys.test.ts` drives each such entry through the real storage interface instead.
 function parsed(raw: string | null): Held | undefined {
   if (raw === null) return undefined;
   try {
@@ -36,14 +38,19 @@ function parsed(raw: string | null): Held | undefined {
       "stored_at" in value &&
       typeof value.key === "string" &&
       value.key !== "" &&
-      typeof value.stored_at === "number"
+      typeof value.stored_at === "number" &&
+      // An epoch this page could have stored it at, which no negative or
+      // infinite number is.
+      Number.isFinite(value.stored_at) &&
+      value.stored_at >= 0
     )
       return { key: value.key, stored_at: value.stored_at };
   } catch {
-    // Not an entry this page wrote: read as none, and dropped below.
+    // Not an entry this page wrote: read as none, and replaced by the next one.
   }
   return undefined;
 }
+// llmlint: ignore-end[changed_behavior_has_e2e]
 
 /** The storage a lifetime keeps a key in: none past the session for `0` days. */
 const storageFor = (ttlDays: number): Storage =>
@@ -55,8 +62,8 @@ const notify = () => {
 };
 
 /**
- * The key this browser holds for `domain`, or none. An entry past `ttlDays` — or
- * one this page cannot read — is deleted here, by the read that found it.
+ * The key this browser holds for `domain`, or none. An entry past `ttlDays` is
+ * deleted here, by the read that found it; one this page cannot read is none.
  */
 export function heldKey(
   domain: string,
@@ -65,12 +72,8 @@ export function heldKey(
 ): string | undefined {
   const storage = storageFor(ttlDays);
   const name = nameOf(domain);
-  const raw = storage.getItem(name);
-  const held = parsed(raw);
-  if (held === undefined) {
-    if (raw !== null) storage.removeItem(name);
-    return undefined;
-  }
+  const held = parsed(storage.getItem(name));
+  if (held === undefined) return undefined;
   if (ttlDays > 0 && now - held.stored_at > ttlDays * DAY_MS) {
     storage.removeItem(name);
     return undefined;

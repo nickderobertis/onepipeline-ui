@@ -22,11 +22,11 @@ use onepipeline::views::{RunPaths, RunSummary, RunView};
 use onepipeline_ui::api::RunApi;
 use onepipeline_ui::cli::{Cli, Command, ServeArgs, SessionId, EXIT_SOFTWARE};
 use onepipeline_ui::contract::{
-    routes, ArtifactId, ConversationId, DispatchId, Envelope, ErrorEnvelope, EventFrame,
-    EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId, PageLimit, PageOwner, ProjectId,
-    ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery, ShutdownRequest, ShutdownScope,
-    SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery, TimelineScope, TranscriptQuery,
-    API_VERSION, RUNS_PAGE_LIMIT, TELEMETRY_SCHEMA_VERSION, TIMELINE_EVENTS_PAGE,
+    routes, ArtifactId, ConversationId, DispatchId, DomainKeyText, Envelope, ErrorEnvelope,
+    EventFrame, EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId, PageLimit, PageOwner,
+    ProjectId, ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery, ShutdownRequest,
+    ShutdownScope, SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery, TimelineScope,
+    TranscriptQuery, API_VERSION, RUNS_PAGE_LIMIT, TELEMETRY_SCHEMA_VERSION, TIMELINE_EVENTS_PAGE,
     TIMELINE_EVENTS_PAGE_MAX, TIMELINE_SCHEMA_VERSION,
 };
 use onepipeline_ui::store::RunStore;
@@ -2067,6 +2067,24 @@ fn assert_config_names_the_same_root(root: &Path) {
             r#"{{"runs_root":{encoded},"bind":"127.0.0.1:8765","poll_interval_ms":500,"domain_key_ttl_days":30}}"#
         )
     );
+}
+
+/// A domain key is read only as 64 hexadecimal digits, and never written back:
+/// its `Debug` names the type alone, so a log line or a panic that formats the
+/// value carries no digit of the key.
+#[test]
+fn a_domain_key_is_64_hex_digits_and_formats_as_none_of_them() {
+    let digits = "0123456789abcdef".repeat(4);
+    let key = DomainKeyText::try_from(digits.as_str()).expect("64 hex digits are a key");
+    let shown = format!("{key:?} {:?}", Some(&key));
+    assert_eq!(shown, "DomainKeyText(..) Some(DomainKeyText(..))");
+    let too_long = format!("{digits}0");
+    // A key with anything around it is not a key: nothing is trimmed off it.
+    let padded = format!(" {digits}\n");
+    for refused in ["", "0123", &"z".repeat(64), &too_long, &padded] {
+        let error = DomainKeyText::try_from(refused).expect_err(refused);
+        assert!(!format!("{error:?}").contains("0123"), "{error:?}");
+    }
 }
 
 /// How long the browser keeps a domain's key is one setting, read the same from

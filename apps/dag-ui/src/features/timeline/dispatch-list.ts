@@ -3,7 +3,7 @@ import type { DagConversation, TimelineEvent } from "@onepipeline-ui/dag-model";
 // not evaluate the package index's zod schemas (`tests/e2e/ui.rs`).
 import { type RulingWord, readRuling } from "@onepipeline-ui/dag-model/ruling";
 import { type EventType, isRowKind } from "@onepipeline-ui/timeline-categories";
-import { usageLine } from "../sealed/shape";
+import { usageLine } from "../../lib/sealed/shape";
 import type { RowLabelKind } from "./event-category";
 import {
   cycleRow,

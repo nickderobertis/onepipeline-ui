@@ -841,6 +841,7 @@ export const stackBaseSchema = openObject({
  */
 export const nodeSetsSchema = z.array(anyString);
 
+// llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` and every route call in `@onepipeline-ui/telemetry-client` — `docs/dag-ui.md` holds the app to declaring no schema or API path of its own — and a sealed node's shape, its counts, the server's settings and the unseal route's answer are fields and an answer of the run and node records already parsed here; a confidentiality package of its own would be the only read-API domain split out of that layout.
 /**
  * One record of a node sealed in a confidentiality domain, as its shape alone:
  * the domain, the record's kind (`tool_call`, `message`, `reasoning`, …), the tool
@@ -897,6 +898,7 @@ export const unsealedSchema = openObject({
   items: z.array(unsealedItemSchema),
 });
 export type Unsealed = z.infer<typeof unsealedSchema>;
+// llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
 /**
  * One top-level plan node. `task` is optional because one legal node shape has never

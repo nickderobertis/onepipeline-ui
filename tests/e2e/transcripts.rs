@@ -1217,6 +1217,25 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
     assert_eq!(turns[0]["assistant"], Value::Null);
     assert_eq!(turns[0]["tools"], json!([]));
     assert_eq!(turns[0]["usage"]["inputTokens"], 18_400, "{}", turns[0]);
+    // Its time and its state, as any turn's are: opened, closed, and how long.
+    assert_eq!(
+        [
+            &turns[0]["timestamp"],
+            &turns[0]["startedAt"],
+            &turns[0]["finishedAt"],
+            &turns[0]["durationMs"],
+            &turns[0]["status"],
+        ],
+        [
+            &json!("2026-12-01T12:00:08.000Z"),
+            &json!("2026-12-01T12:00:08.000Z"),
+            &json!("2026-12-01T12:00:14.000Z"),
+            &json!(6_000),
+            &json!("turn-completed"),
+        ],
+        "{}",
+        turns[0]
+    );
 
     // The agents: the sealed session by its domain and id alone.
     let agents = get(&serving, &format!("/api/v2/runs/{SEALED_RUN}/agents"));
@@ -1288,6 +1307,11 @@ fn the_unseal_route_answers_the_whole_conversation_only_to_the_domains_key() {
     for (body, code) in [
         ("{}".to_owned(), "invalid_request"),
         (r#"{"key": "not-a-key"}"#.to_owned(), "invalid_request"),
+        // A key's length, but not its digits.
+        (
+            json!({ "key": "z".repeat(64) }).to_string(),
+            "invalid_request",
+        ),
         (json!({ "key": wrong }).to_string(), "refused"),
     ] {
         let refused = http::post(serving.address, &route, &body);
@@ -1311,6 +1335,14 @@ fn the_unseal_route_answers_the_whole_conversation_only_to_the_domains_key() {
     );
     assert_eq!(unsealed_open.status, 422, "{}", unsealed_open.body);
     assert_eq!(unsealed_open.json()["error"]["code"], "refused");
+    // Nor does a node the run's plan does not name.
+    let unsealed_absent = http::post(
+        serving.address,
+        &format!("/api/v2/runs/{SEALED_RUN}/nodes/no-such-node/unsealed"),
+        &json!({ "key": key }).to_string(),
+    );
+    assert_eq!(unsealed_absent.status, 404, "{}", unsealed_absent.body);
+    assert_eq!(unsealed_absent.json()["error"]["code"], "node_not_found");
 
     // With the domain's key: the whole conversation, in order.
     let opened = http::post(serving.address, &route, &json!({ "key": key }).to_string());

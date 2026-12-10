@@ -1,22 +1,14 @@
+// llmlint: ignore-file[secrets_stay_server_side] this file is the drawer through which the person who holds a confidentiality domain's key reads a sealed node, which is the task's design: they enter the key here, this origin's storage keeps it keyed by domain beside when it was stored, it is sent only in the body of the unseal route's request, and the whole conversation that route answers is shown here and held in component state alone; the server never stores the key, and no agent reads this view.
 import { Badge, Button } from "@oneharness/ui";
-import type { Unsealed, UnsealedItem } from "@onepipeline-ui/dag-model";
-import {
-  type TelemetryClient,
-  TelemetryClientError,
-} from "@onepipeline-ui/telemetry-client";
+import type { UnsealedItem } from "@onepipeline-ui/dag-model";
+import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { KeyRound, Lock, LockOpen, Trash2 } from "lucide-react";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
-import { Timestamp } from "../../lib/Timestamp";
-import { formatDuration, isoOfMillis } from "../../lib/time";
+import { createContext, useContext, useId, useState } from "react";
+import { Timestamp } from "../Timestamp";
+import { formatDuration, isoOfMillis } from "../time";
 import { forgetKey, rememberKey, useDomainKey } from "./domain-keys";
 import type { SealedCounts } from "./shape";
+import { useUnlock, useUnsealedConversation } from "./useUnsealed";
 
 /**
  * A node sealed in a confidentiality domain, as this view shows it: the domain's
@@ -25,11 +17,13 @@ import type { SealedCounts } from "./shape";
  * that key, and kept in nothing but this drawer's state.
  */
 
-/** The server's default, for a payload from a server that names none. */
-export const DEFAULT_DOMAIN_KEY_TTL_DAYS = 30;
-
-/** How many days this browser keeps a domain's key: the run payload's setting. */
-export const DomainKeyLifetime = createContext(DEFAULT_DOMAIN_KEY_TTL_DAYS);
+/**
+ * How many days this browser keeps a domain's key: the run payload's
+ * `settings.domain_key_ttl_days`, which the server always names. Until a payload
+ * has named it, and for one that does not, a key is kept for the page's session
+ * alone — the server's own default is never assumed here.
+ */
+export const DomainKeyLifetime = createContext(0);
 
 /** The lock and the domain's name a sealed node carries wherever it is named. */
 export function DomainBadge({ domain }: { readonly domain: string }) {
@@ -125,6 +119,7 @@ export function SealedDrawer({
   );
 }
 
+// llmlint: ignore-block[changed_behavior_has_e2e] a row is left out only where the engine served no value for it — an engine before the sealed activity counts, or a turn not yet closed — which no corpus of the released engine writes; `shape.test.ts` holds those absences, and `dag-ui-sealed.spec.ts` every row the engine serves.
 function SealedCountList({ counts }: { readonly counts: SealedCounts }) {
   const rows: (readonly [string, string])[] = [];
   if (counts.turns !== undefined) rows.push(["Turns", String(counts.turns)]);
@@ -160,17 +155,7 @@ function SealedCountList({ counts }: { readonly counts: SealedCounts }) {
     </dl>
   );
 }
-
-/** Why a key did not unseal, in the drawer's words; never the key itself. */
-function refusalOf(domain: string, error: unknown): string {
-  if (error instanceof TelemetryClientError && error.code === "refused")
-    return `The server refused that key for ${domain}. Enter the ${domain} key again.`;
-  if (error instanceof TelemetryClientError && error.code === "invalid_request")
-    return `That is not a domain key: ${domain}'s key is 64 hexadecimal digits.`;
-  return `The conversation could not be read: ${
-    error instanceof Error ? error.message : String(error)
-  }`;
-}
+// llmlint: ignore-end[changed_behavior_has_e2e]
 
 /**
  * The domain key's form, built as a login form so a password manager saves and
@@ -193,30 +178,26 @@ function UnlockForm({
   readonly runId: string;
 }) {
   const id = useId();
-  const [pending, setPending] = useState(false);
+  const { pending, submit } = useUnlock({
+    client,
+    domain,
+    nodeId,
+    onRefused,
+    onUnlocked,
+    runId,
+  });
   return (
     <form
       aria-label={`Unlock ${domain}`}
       className="sealed-unlock"
       method="post"
       onSubmit={(event) => {
+        // The page's submit, so the key goes only into the unseal request's body;
+        // a password manager still sees a login form submitted.
         event.preventDefault();
-        const form = event.currentTarget;
-        const typed = new FormData(form).get("password");
-        if (typeof typed !== "string" || typed.trim() === "") return;
-        const key = typed.trim();
-        setPending(true);
-        client.unseal(runId, nodeId, key).then(
-          () => {
-            setPending(false);
-            onUnlocked(key);
-          },
-          (error: unknown) => {
-            setPending(false);
-            form.reset();
-            onRefused(refusalOf(domain, error));
-          },
-        );
+        // The field is `required`, so a submit always carries what was typed,
+        // which the server alone judges.
+        submit(String(new FormData(event.currentTarget).get("password")));
       }}
     >
       <p>
@@ -249,11 +230,6 @@ function UnlockForm({
   );
 }
 
-type Reading =
-  | { readonly state: "reading" }
-  | { readonly state: "read"; readonly conversation: Unsealed }
-  | { readonly state: "failed"; readonly why: string };
-
 /**
  * The node's whole conversation, unsealed with the key this browser holds. A
  * key the server refuses is reported and forgotten, which offers the form again.
@@ -273,31 +249,14 @@ function UnsealedConversation({
   readonly onRefused: (why: string) => void;
   readonly runId: string;
 }) {
-  const [reading, setReading] = useState<Reading>({ state: "reading" });
-  // The latest handler, so a new one each render does not read the node again.
-  const refused = useRef(onRefused);
-  refused.current = onRefused;
-  useEffect(() => {
-    let current = true;
-    setReading({ state: "reading" });
-    client.unseal(runId, nodeId, heldKey).then(
-      (conversation) => {
-        if (current) setReading({ state: "read", conversation });
-      },
-      (error: unknown) => {
-        if (!current) return;
-        if (
-          error instanceof TelemetryClientError &&
-          (error.code === "refused" || error.code === "invalid_request")
-        )
-          refused.current(refusalOf(domain, error));
-        else setReading({ state: "failed", why: refusalOf(domain, error) });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [client, runId, nodeId, heldKey, domain]);
+  const reading = useUnsealedConversation({
+    client,
+    domain,
+    heldKey,
+    nodeId,
+    onRefused,
+    runId,
+  });
   return (
     <>
       <div className="sealed-unlocked" role="status">
@@ -321,7 +280,6 @@ function UnsealedConversation({
         <ol aria-label="Unsealed conversation" className="sealed-conversation">
           {reading.conversation.items.map((item, index) => (
             <li
-              // The engine's order is the conversation's; nothing reorders it.
               // biome-ignore lint/suspicious/noArrayIndexKey: an unsealed item has no id of its own, and the list is replaced whole, never edited.
               key={index}
             >
@@ -342,19 +300,19 @@ const ITEM_WORDS: Readonly<Record<string, string>> = {
   tool_result: "Tool result",
 };
 
+// llmlint: ignore-block[changed_behavior_has_e2e] the unseal route answers the engine's instruction, message, reasoning, tool call and tool result items, each of which `dag-ui-sealed.spec.ts` reads whole; the kind word and a call with no input fall back to what the server served rather than to a blank, for an item a later engine adds.
 function UnsealedEntry({ item }: { readonly item: UnsealedItem }) {
   const word = ITEM_WORDS[item.kind] ?? item.kind;
   const title =
     item.name === undefined || item.name === null || item.name === ""
       ? word
       : `${word} · ${item.name}`;
+  // A call reads as what it was given, whole; every other item is the engine's
+  // own line for it, which for words is the words themselves.
   const body =
-    item.text ??
-    (item.kind === "tool_call" &&
-    item.input !== undefined &&
-    item.input !== null
+    item.kind === "tool_call" && item.input !== undefined && item.input !== null
       ? JSON.stringify(item.input, null, 2)
-      : (item.output ?? item.description));
+      : item.description;
   return (
     <article aria-label={title} className="sealed-entry">
       <h4>{title}</h4>
@@ -362,3 +320,4 @@ function UnsealedEntry({ item }: { readonly item: UnsealedItem }) {
     </article>
   );
 }
+// llmlint: ignore-end[changed_behavior_has_e2e]

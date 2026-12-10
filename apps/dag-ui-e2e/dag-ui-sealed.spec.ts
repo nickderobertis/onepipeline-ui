@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   type BrowserContext,
   expect,
@@ -7,6 +9,7 @@ import {
 } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
+import { FIXTURE_FACTS_NAME } from "./fixtures/facts-file";
 
 /**
  * Nodes sealed in a confidentiality domain, read in the browser over the real
@@ -66,8 +69,8 @@ function raise(message: string): never {
   throw new Error(message);
 }
 
-/** Every canary is absent from all the page holds, hidden or shown. */
-async function holdsNoCanary(page: Page): Promise<void> {
+/** Every canary is absent from the page's DOM: its markup, shown or hidden. */
+async function domHoldsNoCanary(page: Page): Promise<void> {
   const html = await page.content();
   for (const canary of canaries()) expect(html).not.toContain(canary);
 }
@@ -214,7 +217,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
       name: `${second().id}: message · sealed in ${facts.domain}`,
     }),
   ).toBeVisible();
-  await holdsNoCanary(page);
+  await domHoldsNoCanary(page);
 
   // The node's timeline: the banner, then each row by its kind and shape.
   await page.goto(`${origin()}/?run=${facts.run}&node=${first().id}`);
@@ -255,6 +258,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
     const marker = plot.getByRole("button", { name: `${mark}, marker` });
     await expect(marker).toBeVisible();
     await marker.hover();
+    // llmlint: ignore[e2e_uses_accessible_selectors] the hover popover is drawn `aria-hidden`, a sighted reading of the marker whose accessible name the line above already selects it by; the criterion is what that popover shows, so it is read by the package's own mark of it.
     const popover = page.getByTestId("timeline-popover");
     await expect(popover).toBeVisible();
     await expect(popover).toContainText(mark);
@@ -262,7 +266,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
     for (const canary of canaries()) expect(read).not.toContain(canary);
   }
   await page.mouse.move(0, 0);
-  await holdsNoCanary(page);
+  await domHoldsNoCanary(page);
 
   // The drawer: what is sealed, how much of it, and the form for its key.
   const panel = await openTurn(page);
@@ -304,7 +308,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
   await expect(
     form.getByRole("button", { name: "Unlock and remember" }),
   ).toHaveAttribute("type", "submit");
-  await holdsNoCanary(page);
+  await domHoldsNoCanary(page);
 
   // The unsealed node beside them reads as it always has: its own words, and
   // no banner.
@@ -323,7 +327,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
   await expect(
     events.getByRole("article", { name: "run-started" }),
   ).toBeVisible();
-  await holdsNoCanary(page);
+  await domHoldsNoCanary(page);
 });
 
 test("a domain's key, entered once, opens every node of that domain until it is forgotten, and leaves the browser only for the unseal route", async ({
@@ -333,10 +337,17 @@ test("a domain's key, entered once, opens every node of that domain until it is 
   const context = page.context();
   const sent = recordRequests(context);
 
+  // A second tab of the same browser, already open on the other sealed node.
+  const tab = await context.newPage();
+  await showsSealed(await openSealed(tab, second().id));
+
   // Entered once, in the first sealed node's drawer.
   await showsSealed(await openSealed(page, first().id));
   await unlock(drawer(page), facts.key);
   await showsWhole(drawer(page), first());
+
+  // The open tab's drawer opens by itself, without being reloaded.
+  await showsWhole(drawer(tab), second());
 
   // The second node of the domain, reached in the same page: whole, unasked.
   await page
@@ -350,9 +361,9 @@ test("a domain's key, entered once, opens every node of that domain until it is 
   await page.reload();
   await showsWhole(drawer(page), second());
 
-  // In a second tab of the same browser.
-  const tab = await context.newPage();
-  await showsWhole(await openSealed(tab, second().id), second());
+  // And the second tab, reloaded.
+  await tab.reload();
+  await showsWhole(drawer(tab), second());
 
   // The key left the browser in the unseal request's body alone.
   keySentOnlyToUnseal(sent, facts.key);
@@ -363,7 +374,7 @@ test("a domain's key, entered once, opens every node of that domain until it is 
   try {
     const other = await stranger.newPage();
     await showsSealed(await openSealed(other, second().id));
-    await holdsNoCanary(other);
+    await domHoldsNoCanary(other);
   } finally {
     await stranger.close();
   }
@@ -373,42 +384,119 @@ test("a domain's key, entered once, opens every node of that domain until it is 
   await showsSealed(drawer(page));
   await showsSealed(drawer(tab));
   await showsSealed(await openSealed(page, first().id));
-  await holdsNoCanary(page);
+  await domHoldsNoCanary(page);
   await tab.close();
 });
 
-test("a key the server refuses is reported and asked for again", async ({
+test("a key the server refuses is reported and asked for again, and nothing is kept", async ({
   page,
 }) => {
-  const wrong = "0".repeat(64);
-  // Typed: refused, reported, and nothing kept.
   const panel = await openSealed(page, first().id);
-  await unlock(panel, wrong);
+  // Not a key at all.
+  await unlock(panel, "not-a-key");
+  await expect(panel.getByRole("alert")).toHaveText(
+    `That is not a domain key: ${facts.domain}'s key is 64 hexadecimal digits.`,
+  );
+  await showsSealed(panel);
+  // A key, but not the domain's.
+  await unlock(panel, "0".repeat(64));
   await expect(panel.getByRole("alert")).toHaveText(
     `The server refused that key for ${facts.domain}. Enter the ${facts.domain} key again.`,
   );
   await showsSealed(panel);
+  // Neither was kept: the domain's other node asks for its key too.
+  await showsSealed(await openSealed(page, second().id));
+  await domHoldsNoCanary(page);
+  // The domain's key still opens it from there.
+  await unlock(drawer(page), facts.key);
+  await showsWhole(drawer(page), second());
+});
 
-  // Held already, from an earlier entry the domain no longer accepts: reported,
-  // forgotten, and the form offered again.
-  await page.evaluate(
-    ({ domain, key }) =>
-      window.localStorage.setItem(
-        `onepipeline-ui.domain-key.${domain}`,
-        JSON.stringify({ key, stored_at: Date.now() }),
-      ),
-    { domain: facts.domain, key: wrong },
+/** What a server's corpus says of itself now, read again after a rebuild. */
+const factsOf = (served: FixtureServer): Facts =>
+  factsSchema.parse(
+    JSON.parse(
+      readFileSync(join(served.workspace, FIXTURE_FACTS_NAME), "utf8"),
+    ),
   );
-  const held = await openSealed(page, second().id);
-  await expect(held.getByRole("alert")).toContainText(
-    `The server refused that key for ${facts.domain}.`,
-  );
-  await showsSealed(held);
-  await holdsNoCanary(page);
 
-  // The right key still opens it from there.
-  await unlock(held, facts.key);
-  await showsWhole(held, second());
+test("a held key is kept through a read the server did not answer, and asked for again once its domain's key is replaced", async ({
+  page,
+}) => {
+  const served = await startFixtureServer("sealed-rotated", [
+    "--sealed-corpus",
+  ]);
+  try {
+    const before = factsOf(served);
+    await unlock(await openSealed(page, first().id, served.origin), before.key);
+    await showsWhole(drawer(page), first());
+
+    // The server stops answering: the drawer says so, and keeps the key.
+    await served.stopServing();
+    await drawer(page).getByRole("button", { name: "Close detail" }).click();
+    const unanswered = await openTurn(page);
+    await expect(unanswered.getByRole("alert")).toContainText(
+      "The conversation could not be read",
+    );
+    await expect(
+      unanswered.getByRole("button", { name: "Forget key" }),
+    ).toBeVisible();
+    await expect(keyForm(unanswered)).toHaveCount(0);
+
+    // Back with the domain's key replaced: the held key is refused, reported
+    // and forgotten, and the form is offered again.
+    await served.serveRebuilt();
+    const rotated = factsOf(served);
+    expect(rotated.key).not.toBe(before.key);
+    await page.reload();
+    await expect(drawer(page).getByRole("alert")).toHaveText(
+      `The server refused that key for ${facts.domain}. Enter the ${facts.domain} key again.`,
+    );
+    await showsSealed(drawer(page));
+
+    // A typed key the server does not answer for is reported, and not kept.
+    await served.stopServing();
+    await unlock(drawer(page), rotated.key);
+    await expect(drawer(page).getByRole("alert")).toContainText(
+      "The conversation could not be read",
+    );
+    await showsSealed(drawer(page));
+
+    // Answering again, under a key replaced once more, the new key opens it.
+    await served.serveRebuilt();
+    const current = factsOf(served);
+    await unlock(drawer(page), current.key);
+    await showsWhole(drawer(page), first());
+  } finally {
+    await served.stop();
+  }
+});
+
+test("a lifetime of 0 days keeps the key for the page's session alone", async ({
+  page,
+}) => {
+  const served = await startFixtureServer("sealed-session", [
+    "--sealed-corpus",
+    "--domain-key-ttl-days",
+    "0",
+  ]);
+  try {
+    await unlock(
+      await openSealed(page, first().id, served.origin),
+      factsOf(served).key,
+    );
+    await showsWhole(drawer(page), first());
+    // The same session, after a reload: still held.
+    await page.reload();
+    await showsWhole(drawer(page), first());
+    // Another tab is another session, and nothing outlasted this one's.
+    const tab = await page.context().newPage();
+    await showsSealed(await openSealed(tab, second().id, served.origin));
+    await domHoldsNoCanary(tab);
+    await tab.close();
+  } finally {
+    await served.stop();
+  }
 });
 
 /**
@@ -438,7 +526,7 @@ async function outlives(
   await page.reload();
   await showsSealed(drawer(page));
   expect(unsealRequests(sent)).toEqual([]);
-  await holdsNoCanary(page);
+  await domHoldsNoCanary(page);
 }
 
 test("a held key outlives the server's default lifetime of 30 days only until the next read", async ({

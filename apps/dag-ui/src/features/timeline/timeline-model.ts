@@ -15,7 +15,7 @@ import type {
 import { type EventType, eventType } from "@onepipeline-ui/timeline-categories";
 import { createElement } from "react";
 import { argvOf, commandLine } from "../../lib/command-line";
-import { sealedLine } from "../sealed/shape";
+import { sealedLine } from "../../lib/sealed/shape";
 import { type EventCategory, eventCategory } from "./event-category";
 import { MarkerReading } from "./item-reading";
 

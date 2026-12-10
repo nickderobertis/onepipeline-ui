@@ -5226,6 +5226,7 @@ fn sealed_turn<'a>(
 /// with its kind, its whole text or its tool call, and the engine's one line
 /// describing it.
 #[must_use]
+// llmlint: ignore[secrets_stay_server_side] the task's design: this is the one answer of the unseal route, built only after the engine's `views::transcript::unseal` opened the node with the domain key the person sent in the request's body; it reaches the person who holds that key and is neither stored, logged nor cached here, and no other route ever carries a sealed node's content.
 pub fn unsealed(
     view: &RunView,
     node: &NodeId,

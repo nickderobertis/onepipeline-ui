@@ -175,10 +175,7 @@ onejudge = "0.29.0"
 # `scripts/semver-check.sh` refuses a release that moved this line while the
 # commits release-plz versions from announce no break. At `=0.130.0` this crate's
 # surface follows onepipeline 0.130.0's: `error::ApiError::from_engine` takes that
-# release's `onepipeline::Error`, which 0.129's is not. 0.130 is the release whose
-# read API names a sealed node's confidentiality domain and serves its activity as
-# shape alone, which `views::transcript::unseal` opens for a caller holding the
-# domain's key. Since 0.117
+# release's `onepipeline::Error`, which 0.129's is not. Since 0.117
 # `human_items::HumanItemList.items` holds its `HumanItemView`, which gains the
 # `checks` field and whose item gains `expiry` and the `expired` state; since 0.129 that
 # item also carries `approval_action`. 0.110 is the release

@@ -743,7 +743,7 @@ impl TryFrom<&str> for DomainKeyText {
                 "the body's `key` is not a domain key: 64 hexadecimal digits".to_owned(),
             )
         };
-        let digits = text.trim().as_bytes();
+        let digits = text.as_bytes();
         if digits.len() != 64 {
             return Err(refused());
         }
