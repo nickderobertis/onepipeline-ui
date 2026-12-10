@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.98.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.97.0...v0.98.0) - 2026-12-10
+
+### Added
+
+- *(dag-ui)* [**breaking**] link the engine that seals confidentiality domains, and label each node's domain with its activity shape ([#963](https://github.com/nickderobertis/onepipeline-ui/pull/963))
+
 ## [0.97.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.96.0...v0.97.0) - 2026-12-09
 
 ### Fixed
