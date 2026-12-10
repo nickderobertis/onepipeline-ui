@@ -3687,6 +3687,8 @@ pub fn drafter_report() -> String {
         cost_usd: None,
     };
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -6698,6 +6700,8 @@ pub fn worker_report() -> String {
     };
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -6883,6 +6887,8 @@ pub fn supervised_report() -> String {
         .collect();
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript { messages },
         verdicts: Vec::new(),
@@ -7030,6 +7036,8 @@ pub fn reviewer_report() -> String {
         judge: None,
     };
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -7147,6 +7155,8 @@ pub fn lint_report() -> String {
         cost_usd: Some(0.03),
     };
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![

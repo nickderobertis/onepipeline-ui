@@ -117,6 +117,7 @@ GET /api/v2/runs/{run}/transcript     ?node=ID
 GET /api/v2/runs/{run}/telemetry
 GET /api/v2/runs/{run}/agents         # every oneharness session the run launched
 GET /api/v2/runs/{run}/nodes/{node}/agents
+POST /api/v2/runs/{run}/nodes/{node}/unsealed
 GET /api/v2/projects/{project}/agents # the union over the project's runs
 POST /api/v2/subscriptions            # a tab's subscription: the sidebar and one visible view, then pushed changes
 DELETE /api/v2/subscriptions/{subscription}  # retire it

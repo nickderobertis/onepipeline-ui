@@ -105,6 +105,13 @@ export const API_V2_PATHS = {
   agents: (runId: string) => `/api/v2/runs/${encodeURIComponent(runId)}/agents`,
   nodeAgents: (runId: string, nodeId: string) =>
     `/api/v2/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/agents`,
+  /**
+   * `POST {key}`: a sealed node's whole conversation, for a body carrying its
+   * domain's key. The one route that ever answers with a sealed node's content,
+   * and the only request the key is ever sent in — never in a path or query.
+   */
+  unsealed: (runId: string, nodeId: string) =>
+    `/api/v2/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/unsealed`,
   projectAgents: (projectId: string) =>
     `/api/v2/projects/${encodeURIComponent(projectId)}/agents`,
   /**
@@ -841,6 +848,63 @@ export const nodeSetsSchema = z.array(anyString);
  * shape to non-empty prose, so an agent or human node that lost its task is still a
  * contract violation rather than a silently blank node view.
  */
+/**
+ * One record of a node sealed in a confidentiality domain, as its shape alone:
+ * the domain, the record's kind (`tool_call`, `message`, `reasoning`, …), the tool
+ * category its producer classified it under and how many characters it carried —
+ * the engine's `transcript::Resolved::Sealed`. Never a word of its content.
+ */
+export const sealedShapeSchema = z.object({
+  domain: nonEmptyString,
+  kind: nonEmptyString,
+  category: optionalNonEmptyString,
+  chars: counter.optional(),
+});
+export type SealedShape = z.infer<typeof sealedShapeSchema>;
+
+/**
+ * What a sealed node's dispatch has done, counted from its records' shape: the
+ * engine's `NodeActivity.sealed`. `last_at` is epoch milliseconds.
+ */
+export const sealedActivitySchema = z.object({
+  turns: counter,
+  tool_calls: counter,
+  messages: counter,
+  chars: counter,
+  last_at: counter.nullable().optional(),
+});
+export type SealedActivity = z.infer<typeof sealedActivitySchema>;
+
+/** What the server tells the page about how it was configured. */
+export const serverSettingsSchema = openObject({
+  /**
+   * Days the browser keeps a domain's key before asking again; `0` keeps none
+   * past the page's session.
+   */
+  domain_key_ttl_days: counter,
+});
+export type ServerSettings = z.infer<typeof serverSettingsSchema>;
+
+/** One record of a sealed node's conversation, unsealed for its domain's key. */
+export const unsealedItemSchema = openObject({
+  kind: nonEmptyString,
+  text: optionalString,
+  name: z.string().nullable().optional(),
+  input: anyUnknown.optional(),
+  output: z.string().nullable().optional(),
+  description: anyString,
+});
+export type UnsealedItem = z.infer<typeof unsealedItemSchema>;
+
+/** `POST …/nodes/{node}/unsealed`'s answer: the node's whole conversation. */
+export const unsealedSchema = openObject({
+  run_id: nonEmptyString,
+  node: nonEmptyString,
+  domain: z.string().nullable(),
+  items: z.array(unsealedItemSchema),
+});
+export type Unsealed = z.infer<typeof unsealedSchema>;
+
 const planTaskFields = planStepSchema.extend({
   task: optionalNonEmptyString,
   repo: optionalNonEmptyString,
@@ -872,6 +936,10 @@ const planTaskFields = planStepSchema.extend({
   command: z.array(anyString).min(1).optional(),
   /** How long a command node's command may run, in whole seconds; absent is no deadline. */
   timeout_seconds: counter.positive().optional(),
+  /** The confidentiality domain the node is sealed in; absent on an unsealed node. */
+  domain: optionalNonEmptyString,
+  /** A sealed node's activity, counted from its records' shape alone. */
+  sealed: sealedActivitySchema.optional(),
 });
 export const planTaskSchema = planTaskFields.superRefine((task, context) => {
   if (task.steps === undefined && task.task === undefined) {
@@ -1419,6 +1487,8 @@ export interface LiveActivity {
    */
   description: string;
   events: number;
+  /** A sealed node's latest record, as its shape: present instead of words. */
+  sealed?: SealedShape;
 }
 export const liveActivitySchema: z.ZodType<LiveActivity> = z.object({
   event_id: nonEmptyString,
@@ -1430,6 +1500,7 @@ export const liveActivitySchema: z.ZodType<LiveActivity> = z.object({
   detail: anyString,
   description: anyString,
   events: z.number().int().nonnegative(),
+  sealed: sealedShapeSchema.optional(),
 });
 export const liveActivityListSchema = z.array(liveActivitySchema);
 
@@ -1457,6 +1528,8 @@ export const runDetailSchema = openObject({
     live_activity: liveActivityListSchema.optional(),
   }),
   graph: graphStateSchema.nullable(),
+  /** How the server was configured, as the page needs it. */
+  settings: serverSettingsSchema.optional(),
   conversations: runConversationsSchema,
   node_details: z.record(anyString, nodeDetailSchema).optional().default({}),
   launch: runLaunchSchema.optional(),
@@ -1908,6 +1981,11 @@ export const timelineEventSchema = openObject({
    * `transcript unavailable: <path>: <why>`. Shown as served, never derived here.
    */
   description: optionalString,
+  /**
+   * A sealed node's record as its shape, in place of a `description`: the row
+   * shows what kind of record it was and how long, never what it said.
+   */
+  sealed: sealedShapeSchema.optional(),
   /**
    * The conversation item this row stands for (timeline schema 18): the turn of
    * the conversation its `reference` names, and which part of it.

@@ -764,6 +764,37 @@ impl RunStore {
     }
 }
 
+impl RunStore {
+    /// `POST /api/v2/runs/{run}/nodes/{node}/unsealed` — sealed node `node`'s
+    /// whole conversation, read through the engine's
+    /// `views::transcript::unseal` with `key` under the reader label
+    /// [`UNSEAL_READER`]: the engine audits the read in the domain and refuses a
+    /// node that is not sealed and a key the domain's store does not
+    /// authenticate. Nothing read here is kept.
+    ///
+    /// # Errors
+    ///
+    /// A run or node this store does not hold, and the engine's refusal.
+    pub fn unseal(
+        &self,
+        run: &RunId,
+        node: &NodeId,
+        key: &crate::contract::DomainKeyText,
+    ) -> Result<Envelope<Value>, ApiError> {
+        let view = self.view(run)?;
+        if !payload::plan_names(&view, node.as_str()) {
+            return Err(ApiError::NodeNotFound(node.clone()));
+        }
+        let resolved =
+            onepipeline::views::transcript::unseal(&view, node.as_str(), key.key(), UNSEAL_READER)
+                .map_err(|error| Self::refused(run, error))?;
+        Ok(Self::envelope(payload::unsealed(&view, node, &resolved)))
+    }
+}
+
+/// The reader a person's unlock is audited under in the domain: this view's.
+pub const UNSEAL_READER: &str = "dag-view";
+
 impl RunApi for RunStore {
     type Events = Frames;
 

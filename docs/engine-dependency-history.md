@@ -1132,3 +1132,17 @@ The human-item routes serve the field as the engine records it, the checked-in h
 and the browser's generated types and strict decoders gain it, and the browser files
 `store-request-unanswered` under its failures by an exception. The move is announced as a break:
 `ApiError::from_engine` takes 0.129's `onepipeline::Error`.
+
+0.130.0 adds confidentiality domains: a node whose dispatch runs sealed in a domain records its
+domain and only the shape of its activity — each turn record's kind, tool category and length,
+never its text — and keeps its whole conversation encrypted in the domain's store. Its read API
+carries `ReadingNode.domain`, `NodeActivity.domain` and `NodeActivity.sealed`
+(`SealedActivity { turns, tool_calls, messages, chars, last_at }`), `transcript::Resolved::Sealed`
+for a sealed record and `AgentSession.domain`, and `views::transcript::unseal` opens a sealed
+node's sessions with a key its caller supplies, audited under the caller's reader. This crate
+moves to it, with oneagentgraph 0.19.1, oneharness-core 0.40.0, onejudge 0.29.0, onevcs 0.73.0
+and the onetaskgraph family at 0.18.5, the releases 0.130.0 requires. A sealed node is served by
+its domain and its records' shape on every route, and its whole conversation only by
+`POST /api/v2/runs/{run}/nodes/{node}/unsealed` to a body carrying the domain's key, under the
+reader `dag-view` (`docs/contract.md`). The move is announced as a break:
+`ApiError::from_engine` takes 0.130's `onepipeline::Error`.

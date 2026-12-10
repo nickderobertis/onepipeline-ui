@@ -564,6 +564,9 @@ pub mod routes {
     pub const RUN_AGENTS: &str = "/api/v2/runs/{run}/agents";
     /// The sessions one node's dispatches wrote: `verbs::agents` at node scope.
     pub const RUN_NODE_AGENTS: &str = "/api/v2/runs/{run}/nodes/{node}/agents";
+    /// `POST` — a sealed node's whole conversation, for a body carrying its
+    /// domain's key; the one route that ever answers with a sealed node's content.
+    pub const RUN_NODE_UNSEALED: &str = "/api/v2/runs/{run}/nodes/{node}/unsealed";
     /// The union over a project's runs: `verbs::project_agents`.
     pub const PROJECT_AGENTS: &str = "/api/v2/projects/{project}/agents";
     /// Create a subscription to the sidebar and at most one visible run view,
@@ -650,7 +653,7 @@ pub mod routes {
     }
 
     /// How many routes the contract defines.
-    pub const COUNT: usize = 35;
+    pub const COUNT: usize = 36;
 
     /// Every route above with its method, in the order `docs/contract.md`
     /// lists them.
@@ -678,6 +681,7 @@ pub mod routes {
         get(RUN_TELEMETRY),
         get(RUN_AGENTS),
         get(RUN_NODE_AGENTS),
+        post(RUN_NODE_UNSEALED),
         get(PROJECT_AGENTS),
         post(SUBSCRIPTIONS),
         delete(SUBSCRIPTION),
@@ -703,6 +707,58 @@ pub mod routes {
         }
         all
     };
+}
+
+/// A confidentiality domain's key, as the body of
+/// `POST /api/v2/runs/{run}/nodes/{node}/unsealed` carries it: the domain's
+/// 32-byte key as 64 hexadecimal digits — what `xxd -p -c 32` prints for the
+/// domain's key file.
+///
+/// Constructible only through [`TryFrom`], and never formatted: its `Debug`
+/// prints no byte of it, and a value it refuses is refused without being quoted,
+/// so neither a log line nor an error body can carry a key.
+#[derive(Clone)]
+pub struct DomainKeyText(oneharness_core::io::confidentiality::DomainKey);
+
+impl DomainKeyText {
+    /// The key, for the engine to open the domain's store with.
+    #[must_use]
+    pub fn key(&self) -> &oneharness_core::io::confidentiality::DomainKey {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for DomainKeyText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DomainKeyText(..)")
+    }
+}
+
+impl TryFrom<&str> for DomainKeyText {
+    type Error = ApiError;
+
+    fn try_from(text: &str) -> Result<Self, Self::Error> {
+        let refused = || {
+            ApiError::InvalidRequest(
+                "the body's `key` is not a domain key: 64 hexadecimal digits".to_owned(),
+            )
+        };
+        let digits = text.trim().as_bytes();
+        if digits.len() != 64 {
+            return Err(refused());
+        }
+        let mut bytes = [0_u8; 32];
+        for (byte, pair) in bytes.iter_mut().zip(digits.chunks_exact(2)) {
+            let nibble = |digit: u8| char::from(digit).to_digit(16);
+            let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
+                return Err(refused());
+            };
+            *byte = u8::try_from(high * 16 + low).map_err(|_| refused())?;
+        }
+        Ok(Self(
+            oneharness_core::io::confidentiality::DomainKey::from_bytes(bytes),
+        ))
+    }
 }
 
 /// The response body of `GET /healthz`.

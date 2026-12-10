@@ -2412,9 +2412,31 @@ fn graph_state(view: &Run<'_>) -> Option<Value> {
         .map(|node| (node.id.clone(), self::node_control(view, &node.id)))
         .collect();
 
+    let mut plan_doc = plan_document(&plan);
+    // The confidentiality domain each sealed node's dispatch recorded, and what
+    // its records' shape says it has done — the engine's own `NodeActivity.domain`
+    // and `NodeActivity.sealed`, passed through and never derived here. An
+    // unsealed node carries neither.
+    if let Some(tasks) = plan_doc.get_mut("tasks").and_then(Value::as_array_mut) {
+        for task in tasks {
+            let Some(activity) = task
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| view.whole.state.activity.get(id))
+            else {
+                continue;
+            };
+            if let Some(domain) = &activity.domain {
+                task["domain"] = json!(domain);
+            }
+            if let Some(sealed) = &activity.sealed {
+                task["sealed"] = json!(sealed);
+            }
+        }
+    }
     let mut out = Map::new();
     out.insert("run_id".into(), json!(view.paths.run));
-    out.insert("plan".into(), plan_document(&plan));
+    out.insert("plan".into(), plan_doc);
     out.insert("node_states".into(), Value::Object(node_states));
     out.insert("node_status".into(), Value::Object(node_status));
     out.insert("node_gated_by".into(), Value::Object(node_gated_by));
@@ -2927,7 +2949,57 @@ fn detail_document(
     );
     payload.insert("node_details".into(), node_details(view));
     payload.insert("launch".into(), launch(view));
+    payload.insert("settings".into(), settings::get().to_value());
     Value::Object(payload)
+}
+
+/// The server's settings the page reads off a run's detail.
+pub mod settings {
+    use std::sync::OnceLock;
+
+    use serde_json::{json, Value};
+
+    /// How many days a browser keeps a domain's key by default: one month.
+    pub const DEFAULT_DOMAIN_KEY_TTL_DAYS: u32 = 30;
+
+    /// What the page is told about how this server was configured.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Settings {
+        /// Days the browser keeps a domain's key before asking for it again;
+        /// `0` keeps none past the page's session.
+        pub domain_key_ttl_days: u32,
+    }
+
+    impl Default for Settings {
+        fn default() -> Self {
+            Self {
+                domain_key_ttl_days: DEFAULT_DOMAIN_KEY_TTL_DAYS,
+            }
+        }
+    }
+
+    impl Settings {
+        /// As the run detail's `settings` carries them.
+        #[must_use]
+        pub fn to_value(self) -> Value {
+            json!({ "domain_key_ttl_days": self.domain_key_ttl_days })
+        }
+    }
+
+    static INSTALLED: OnceLock<Settings> = OnceLock::new();
+
+    /// Fix the settings this process serves, once, before it serves anything:
+    /// the binary installs what its flags and config resolved to. A second call
+    /// is ignored, so nothing can change what a page was already told.
+    pub fn install(settings: Settings) {
+        let _ = INSTALLED.set(settings);
+    }
+
+    /// The settings this process serves: what was installed, else the defaults.
+    #[must_use]
+    pub fn get() -> Settings {
+        INSTALLED.get().copied().unwrap_or_default()
+    }
 }
 
 /// Whether `node` is a task of the run's plan, as the detail's `graph.plan` lists
@@ -4873,6 +4945,20 @@ fn conversation_document(
                 .zip(reported)
                 .and_then(|(turn, report)| agent_session(report, turn));
             let summaries = turn.map_or(&[][..], |turn| &turn.summaries[..]);
+            // A sealed node's turn is its shape: when it ran, what it cost, and
+            // one item per record saying what kind it was and how long — never a
+            // word of what it said, and nothing is resolved to find out.
+            if let Some(sealed) = turn.and_then(|turn| turn.records().find_map(transcript::sealed)) {
+                let said = relayed.map_or(&[][..], |live| &live.said[..]);
+                return sealed_turn(
+                    &sealed.domain,
+                    format!("{session}.{index}"),
+                    turn,
+                    relayed,
+                    summaries.iter().chain(said).copied(),
+                    &started_at,
+                );
+            }
             // Every record of this turn read whole, for a session no report
             // holds; a report is the whole of the reading where there is one.
             // A prompt is recovered from whichever invocation it is the head
@@ -5086,6 +5172,101 @@ fn conversation_document(
             "turns": turns,
         },
         "attribution": Value::Object(attribution),
+    })
+}
+
+/// One turn of a sealed node's session, as its records' shape alone describes it:
+/// its bounds, its status and its token usage, and each record it relayed as
+/// `{domain, kind, category?, chars?}` at its time — no prompt, reply or tool
+/// content, which the records do not carry and nothing here resolves.
+fn sealed_turn<'a>(
+    domain: &str,
+    id: String,
+    turn: Option<&RelayedTurn<'a>>,
+    relayed: Option<&LiveTurn<'a>>,
+    records: impl Iterator<Item = &'a Envelope>,
+    started_at: &str,
+) -> Value {
+    let items: Vec<Value> = records
+        .filter_map(|event| {
+            let mut item = transcript::sealed(event)?.to_value();
+            if let Some(index) = event.payload.get(graph::INDEX).and_then(Value::as_u64) {
+                item["index"] = json!(index);
+            }
+            item["at"] = json!(event.ts);
+            Some(item)
+        })
+        .collect();
+    let usage = relayed
+        .and_then(|live| live.completed)
+        .or_else(|| turn.and_then(|turn| turn.completed))
+        .map_or_else(|| Value::Object(Map::new()), relayed_usage);
+    json!({
+        "assistant": Value::Null,
+        "durationMs": relayed.and_then(LiveTurn::duration_ms),
+        "failureKind": Value::Null,
+        "finishedAt": relayed.and_then(LiveTurn::finished_at),
+        "harness": "oneagentgraph",
+        "id": id,
+        "model": Value::Null,
+        "reasoning": Value::Null,
+        "sealed": { "domain": domain, "items": items },
+        "startedAt": relayed.and_then(LiveTurn::started_at),
+        "status": turn.map_or("unknown", RelayedTurn::status),
+        "timestamp": turn.map_or_else(|| started_at.to_owned(), |turn| turn.opened.ts.clone()),
+        "tools": [],
+        "unknown": Value::Null,
+        "usage": usage,
+        "user": "",
+    })
+}
+
+/// A sealed node's whole conversation, as the engine unsealed it for a person
+/// holding its domain's key: every record of its sealed sessions in order, each
+/// with its kind, its whole text or its tool call, and the engine's one line
+/// describing it.
+#[must_use]
+pub fn unsealed(
+    view: &RunView,
+    node: &NodeId,
+    resolved: &[onepipeline::views::transcript::Resolved],
+) -> Value {
+    use onepipeline::views::transcript::Text;
+    let items: Vec<Value> = resolved
+        .iter()
+        .filter_map(|resolved| {
+            let entry = resolved.entry()?;
+            let mut item = match &entry.text {
+                Text::Instruction(text) => json!({ "kind": "instruction", "text": text }),
+                Text::Message(text) => json!({ "kind": "message", "text": text }),
+                Text::Reasoning(text) => json!({ "kind": "reasoning", "text": text }),
+                Text::Tool {
+                    kind,
+                    name,
+                    input,
+                    output,
+                } => json!({
+                    "kind": transcript::kind_word(kind),
+                    "name": name,
+                    "input": input,
+                    "output": output,
+                }),
+                _ => return None,
+            };
+            item["description"] = json!(entry.description);
+            Some(item)
+        })
+        .collect();
+    let domain = view
+        .state
+        .activity
+        .get(node.as_str())
+        .and_then(|activity| activity.domain.clone());
+    json!({
+        "run_id": view.paths.run,
+        "node": node,
+        "domain": domain,
+        "items": items,
     })
 }
 
@@ -8508,8 +8689,19 @@ fn timeline_event(index: usize, position: usize, event: &Envelope, lens: &Lens<'
     // points at — a shell call's command, a file tool's verb and path, a search's
     // pattern, a message's first line — or its `transcript unavailable` line. The
     // browser shows this and never derives its own.
+    //
+    // A sealed node's record is its shape and nothing else: `sealed` carries its
+    // domain, kind, tool category and length, and no description is served,
+    // because there is no content to describe.
     if let Some(read) = transcript::read(event, None) {
-        item.insert("description".into(), json!(read.description()));
+        match read.sealed() {
+            Some(sealed) => {
+                item.insert("sealed".into(), sealed.to_value());
+            }
+            None => {
+                item.insert("description".into(), json!(read.description()));
+            }
+        }
     }
     // Where a tool event sits in the conversation it is a turn of: the producer's
     // own index and, where the harness minted one, the call's identity — what a
@@ -10032,9 +10224,16 @@ impl ActivityFold {
     pub(crate) fn settle(&mut self) {
         for (node, event) in std::mem::take(&mut self.unresolved) {
             if let Some((_, entry)) = self.latest.get_mut(&node) {
-                entry["description"] = json!(transcript::read(&event, None)
-                    .map(|read| read.description())
-                    .unwrap_or_default());
+                let read = transcript::read(&event, None);
+                // A sealed node's latest record is its shape: what it is, never
+                // what it said.
+                if let Some(sealed) = read.as_ref().and_then(transcript::Read::sealed) {
+                    entry["sealed"] = sealed.to_value();
+                    entry["description"] = json!("");
+                } else {
+                    entry["description"] =
+                        json!(read.map(|read| read.description()).unwrap_or_default());
+                }
             }
         }
     }

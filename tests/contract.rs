@@ -37,6 +37,8 @@ use serde_json::{json, Value};
 mod fixture_run;
 #[path = "support/http.rs"]
 mod http;
+#[path = "support/sealed_run.rs"]
+mod sealed_run;
 #[path = "support/timeline_schema.rs"]
 mod timeline_schema;
 
@@ -70,6 +72,7 @@ const ROUTE_FIXTURES: [(&str, &str); routes::COUNT] = [
     (routes::RUN_TELEMETRY, "run-telemetry.json"),
     (routes::RUN_AGENTS, "run-agents.json"),
     (routes::RUN_NODE_AGENTS, "run-node-agents.json"),
+    (routes::RUN_NODE_UNSEALED, "run-node-unsealed.json"),
     (routes::PROJECT_AGENTS, "project-agents.json"),
     // Neither subscription route is enveloped: the first answers the
     // subscription and its snapshot, and the second answers nothing — what it
@@ -789,6 +792,21 @@ fn every_write_verb_serves_the_payload_its_golden_pins() {
     );
     std::env::remove_var("ONEVCS_HOME");
     pin_under("shutdown.json", host, Some(&host_root));
+
+    // A sealed node's whole conversation, unsealed with its domain's key: what
+    // the person's browser is answered, every record in order.
+    let (sealed, sealed_root) = fixture_run::workspace();
+    let (key, _) = sealed_run::write_sealed_run(sealed.path(), &sealed_root);
+    let key = onepipeline_ui::contract::DomainKeyText::try_from(key.as_str())
+        .expect("the domain's key, as hex");
+    pin(
+        "run-node-unsealed.json",
+        enveloped(store_over(&sealed_root).unseal(
+            &RunId::try_from(sealed_run::SEALED_RUN).expect("valid"),
+            &NodeId::try_from(sealed_run::SEALED_NODE).expect("valid"),
+            &key,
+        )),
+    );
 }
 
 /// The envelope a route served, as JSON, or the failure that stops the golden
@@ -2042,10 +2060,47 @@ fn assert_config_names_the_same_root(root: &Path) {
     assert_eq!(args.runs_root.as_path(), root);
     assert_eq!(args.bind.to_string(), "127.0.0.1:8765");
     assert_eq!(args.poll_interval_ms, onepipeline_ui::cli::DEFAULT_POLL_MS);
+    assert_eq!(args.domain_key_ttl_days, 30);
     assert_eq!(
         serde_json::to_string(&args).expect("serialize"),
-        format!(r#"{{"runs_root":{encoded},"bind":"127.0.0.1:8765","poll_interval_ms":500}}"#)
+        format!(
+            r#"{{"runs_root":{encoded},"bind":"127.0.0.1:8765","poll_interval_ms":500,"domain_key_ttl_days":30}}"#
+        )
     );
+}
+
+/// How long the browser keeps a domain's key is one setting, read the same from
+/// the flag and from the configuration file: a month unless either names
+/// another, and `0` — no key past the page's session — is a value, not a refusal.
+#[test]
+fn the_domain_key_lifetime_is_read_from_the_flag_and_the_config_alike() {
+    let runs = tempfile::tempdir().expect("temp dir");
+    let root = runs.path().to_str().expect("utf-8 root");
+    let flagged = |extra: &[&str]| {
+        let mut argv = vec!["onepipeline-api", "serve", "--runs-root", root];
+        argv.extend_from_slice(extra);
+        match Cli::try_parse_from(argv).expect("parses").command {
+            Command::Serve(args) => args.domain_key_ttl_days,
+        }
+    };
+    assert_eq!(flagged(&[]), 30);
+    assert_eq!(flagged(&["--domain-key-ttl-days", "1"]), 1);
+    assert_eq!(flagged(&["--domain-key-ttl-days", "0"]), 0);
+    assert!(Cli::try_parse_from([
+        "onepipeline-api",
+        "serve",
+        "--runs-root",
+        root,
+        "--domain-key-ttl-days",
+        "-1"
+    ])
+    .is_err());
+    let encoded = serde_json::to_string(root).expect("encode");
+    let configured: ServeArgs = serde_json::from_str(&format!(
+        r#"{{"runs_root":{encoded},"domain_key_ttl_days":7}}"#
+    ))
+    .expect("parse config");
+    assert_eq!(configured.domain_key_ttl_days, 7);
 }
 
 #[test]
@@ -2582,6 +2637,8 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     // has no reading for. The refusal carries a reason and the delivery does not,
     // which is the discipline the served `redirection` keeps in turn.
     let refused = serde_json::to_value(oneagentgraph::event::TurnInterrupted {
+        domain: None,
+        outcome: None,
         member: "worker".into(),
         delivered: false,
         input_bytes: 31,
@@ -2608,6 +2665,8 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
         ]
     );
     let delivered = serde_json::to_value(oneagentgraph::event::TurnInterrupted {
+        domain: None,
+        outcome: None,
         member: "worker".into(),
         delivered: true,
         input_bytes: 31,
@@ -2626,6 +2685,7 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     // The `judge-decided` payload, as that library writes it: the four words a
     // transcript row's `judges` entry is read from, and the worker turn it joins by.
     let decided = serde_json::to_value(oneagentgraph::event::JudgeDecided {
+        domain: None,
         turn: 2,
         judge: "reviewer".into(),
         kind: "oneharness".into(),
@@ -2659,6 +2719,7 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     // crate reads off one is a field of it. What is *in* the usage is asserted
     // below, against the type that writes it.
     let completed = serde_json::to_value(oneagentgraph::event::TurnCompleted {
+        domain: None,
         turn: 7,
         role: oneagentgraph::event::Party::Assistant.as_str().to_string(),
         usage: oneagentgraph::event::Usage {
@@ -2695,6 +2756,7 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     // `oneagentgraph` 0.2, which published two of them inline and had neither a
     // party, a per-turn bound, nor an observation on an activity.
     let started = serde_json::to_value(oneagentgraph::event::TurnStarted {
+        domain: None,
         transcript: None,
         turn: 7,
         role: oneagentgraph::event::Party::User.as_str().to_string(),
@@ -2722,6 +2784,8 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     );
 
     let message = serde_json::to_value(oneagentgraph::event::TurnMessage {
+        chars: None,
+        domain: None,
         transcript: None,
         turn: 7,
         role: oneagentgraph::event::Party::Assistant.as_str().to_string(),
@@ -2746,6 +2810,9 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     );
 
     let activity = serde_json::to_value(oneagentgraph::event::TurnActivity {
+        category: None,
+        chars: None,
+        domain: None,
         transcript: None,
         kind: graph::TOOL_RESULT.into(),
         name: None,
@@ -2787,6 +2854,9 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     );
     assert_eq!(
         serde_json::to_value(oneagentgraph::event::TurnActivity {
+            category: None,
+            chars: None,
+            domain: None,
             transcript: None,
             kind: "tool_call".into(),
             name: Some("bash".into()),

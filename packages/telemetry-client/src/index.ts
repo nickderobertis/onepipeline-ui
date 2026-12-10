@@ -51,7 +51,9 @@ import {
   subscribedSchema,
   type TimelineEventsPage,
   timelineEventsPageSchema,
+  type Unsealed,
   type Unwatched,
+  unsealedSchema,
   unwatchedSchema,
 } from "@onepipeline-ui/dag-model";
 
@@ -566,6 +568,21 @@ export class TelemetryClient {
       this.#url(API_V2_PATHS.stop(runId)),
       stoppedSchema.parse,
       json("POST", { force }),
+    );
+  }
+
+  /**
+   * A sealed node's whole conversation, unsealed with its domain's `key`. The key
+   * travels in this request's body and in no other request, URL or header; a key
+   * the domain refuses rejects with the server's `refused`.
+   */
+  async unseal(runId: string, nodeId: string, key: string): Promise<Unsealed> {
+    requireOpaqueId(runId, "run ID");
+    requireOpaqueId(nodeId, "node ID");
+    return this.#request(
+      this.#url(API_V2_PATHS.unsealed(runId, nodeId)),
+      unsealedSchema.parse,
+      json("POST", { key }),
     );
   }
 

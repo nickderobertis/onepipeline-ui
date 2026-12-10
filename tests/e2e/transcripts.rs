@@ -18,6 +18,10 @@ use serde_json::{json, Value};
 use crate::fixture_run;
 use crate::harness_history;
 use crate::http;
+use crate::sealed_run::{
+    write_sealed_run, CANARIES, DOMAIN, OPEN_NODE, OPEN_STREAM, OPEN_WORDS, SEALED_HISTORY,
+    SEALED_NODE, SEALED_RUN, SEALED_STREAM,
+};
 use crate::serving::Serving;
 
 /// The recorded worker turn's project and session: a shell call, a file edit and
@@ -1049,4 +1053,355 @@ fn a_live_turns_calls_are_joined_to_their_results_as_the_shared_fixture_says() {
             "{served}"
         );
     }
+}
+
+/// Every `/api/v2` response the view requests of the sealed run: the run, its
+/// timeline at run and node scope, each node's stream and event page, both
+/// conversations, the transcript, and the agents — by path, with the body.
+fn view_requests(serving: &Serving) -> Vec<(String, String)> {
+    let run = format!("/api/v2/runs/{SEALED_RUN}");
+    let mut paths = vec![
+        run.clone(),
+        format!("{run}?include_conversations=true"),
+        format!("{run}/timeline?scope=run"),
+        format!("{run}/timeline/events?scope=run"),
+        format!("{run}/conversations/{SEALED_STREAM}.worker"),
+        format!("{run}/conversations/{OPEN_STREAM}.worker"),
+        format!("{run}/transcript"),
+        format!("{run}/agents"),
+    ];
+    for node in [SEALED_NODE, OPEN_NODE] {
+        paths.push(format!("{run}/timeline?scope=node&node={node}"));
+        paths.push(format!("{run}/timeline/events?scope=node&node={node}"));
+        paths.push(format!("{run}/timeline/node-stream?scope=node&node={node}"));
+        paths.push(format!("{run}/transcript?node={node}"));
+        paths.push(format!("{run}/nodes/{node}/agents"));
+    }
+    paths
+        .into_iter()
+        .map(|path| {
+            let response = http::get(serving.address, &path);
+            assert_eq!(response.status, 200, "{path}: {}", response.body);
+            (path, response.body)
+        })
+        .collect()
+}
+
+/// Every object in `value` whose `key` field is present.
+fn holding<'v>(value: &'v Value, key: &str, into: &mut Vec<&'v Value>) {
+    match value {
+        Value::Object(map) => {
+            if map.contains_key(key) {
+                into.push(value);
+            }
+            for child in map.values() {
+                holding(child, key, into);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                holding(child, key, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A sealed node is shown in every response the view reads by its domain and its
+/// records' shape, and never by a word of what it did: the run names its domain
+/// and its activity counts on its node, each of its timeline rows carries
+/// `sealed: {domain, kind, category, chars}` with no description, its
+/// conversation's turn carries those shapes and no prompt, reply or tool, the
+/// transcript renders it as shape lines, and the agents name its session by its
+/// domain. Not one of the strings sealed into its domain's store reaches any of
+/// them, while the unsealed node beside it is served its words as before.
+#[test]
+fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
+    let (workspace, runs) = fixture_run::workspace();
+    let (_key, _) = write_sealed_run(workspace.path(), &runs);
+    let serving = Serving::start_in(workspace, &[]);
+
+    let responses = view_requests(&serving);
+    for (path, body) in &responses {
+        for canary in CANARIES {
+            assert!(!body.contains(canary), "{path} served {canary}: {body}");
+        }
+    }
+
+    // The run: the sealed node carries its domain and its shape's counts, the
+    // unsealed one neither.
+    let run = get(&serving, &format!("/api/v2/runs/{SEALED_RUN}"));
+    let tasks = run["graph"]["plan"]["tasks"]
+        .as_array()
+        .expect("the plan's tasks");
+    let task = |id: &str| tasks.iter().find(|task| task["id"] == id).expect("a task");
+    assert_eq!(task(SEALED_NODE)["domain"], DOMAIN, "{run}");
+    let counts = &task(SEALED_NODE)["sealed"];
+    assert_eq!(counts["turns"], 1, "{counts}");
+    assert_eq!(counts["tool_calls"], 1, "{counts}");
+    assert_eq!(counts["chars"], 41 + 44 + 46, "{counts}");
+    assert!(task(OPEN_NODE).get("domain").is_none(), "{run}");
+    assert!(task(OPEN_NODE).get("sealed").is_none(), "{run}");
+    assert_eq!(run["settings"]["domain_key_ttl_days"], 30, "{run}");
+    // What the header says the sealed node is doing: its shape, no words.
+    let activity = run["run"]["live_activity"]
+        .as_array()
+        .expect("live activity");
+    let latest = activity
+        .iter()
+        .find(|entry| entry["node"] == SEALED_NODE)
+        .expect("the sealed node's latest activity");
+    assert_eq!(latest["sealed"]["domain"], DOMAIN, "{latest}");
+    assert_eq!(latest["sealed"]["kind"], "message", "{latest}");
+    assert_eq!(latest["description"], "", "{latest}");
+
+    // Its timeline rows: each turn record a shape, none described.
+    let timeline = get(
+        &serving,
+        &format!("/api/v2/runs/{SEALED_RUN}/timeline?scope=node&node={SEALED_NODE}"),
+    );
+    let mut rows = Vec::new();
+    holding(&timeline, "kind", &mut rows);
+    // Each record once, however many spans list it.
+    let mut seen = std::collections::BTreeSet::new();
+    let sealed_rows: Vec<&&Value> = rows
+        .iter()
+        .filter(|row| row.get("record_id").is_some() && row["kind"] == "turn-activity")
+        .filter(|row| seen.insert(row["record_id"].to_string()))
+        .collect();
+    assert_eq!(sealed_rows.len(), 3, "{timeline}");
+    for row in &sealed_rows {
+        assert_eq!(row["sealed"]["domain"], DOMAIN, "{row}");
+        assert!(row.get("description").is_none(), "{row}");
+    }
+    let shapes: Vec<(&Value, &Value, &Value)> = sealed_rows
+        .iter()
+        .map(|row| {
+            (
+                &row["sealed"]["kind"],
+                &row["sealed"]["category"],
+                &row["sealed"]["chars"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        shapes,
+        vec![
+            (&json!("tool_call"), &json!("shell"), &json!(41)),
+            (&json!("tool_result"), &json!("shell"), &json!(44)),
+            (&json!("message"), &Value::Null, &json!(46)),
+        ]
+    );
+    // The node stream carries the same shapes.
+    let (_, stream) = responses
+        .iter()
+        .find(|(path, _)| path.contains("node-stream") && path.ends_with(SEALED_NODE))
+        .expect("the sealed node's stream");
+    assert!(stream.contains(r#""sealed":{"domain":"vault""#), "{stream}");
+
+    // Its conversation: one turn, its shapes and usage, no words.
+    let conversation = get(
+        &serving,
+        &format!("/api/v2/runs/{SEALED_RUN}/conversations/{SEALED_STREAM}.worker"),
+    );
+    let turns = conversation["conversation"]["turns"]
+        .as_array()
+        .expect("turns");
+    assert_eq!(turns.len(), 1, "{conversation}");
+    assert_eq!(turns[0]["sealed"]["domain"], DOMAIN);
+    assert_eq!(
+        turns[0]["sealed"]["items"].as_array().map(Vec::len),
+        Some(3)
+    );
+    assert_eq!(turns[0]["user"], "");
+    assert_eq!(turns[0]["assistant"], Value::Null);
+    assert_eq!(turns[0]["tools"], json!([]));
+    assert_eq!(turns[0]["usage"]["inputTokens"], 18_400, "{}", turns[0]);
+
+    // The agents: the sealed session by its domain and id alone.
+    let agents = get(&serving, &format!("/api/v2/runs/{SEALED_RUN}/agents"));
+    let sessions = agents["sessions"].as_array().expect("sessions");
+    assert!(
+        sessions
+            .iter()
+            .any(|session| session["domain"] == DOMAIN
+                && session["history_session"] == SEALED_HISTORY),
+        "{agents}"
+    );
+
+    // The unsealed node beside it is served its words, and no shape.
+    let open = get(
+        &serving,
+        &format!("/api/v2/runs/{SEALED_RUN}/conversations/{OPEN_STREAM}.worker"),
+    );
+    assert_eq!(
+        open["conversation"]["turns"][0]["assistant"], OPEN_WORDS,
+        "{open}"
+    );
+    assert!(open["conversation"]["turns"][0].get("sealed").is_none());
+    let open_timeline = get(
+        &serving,
+        &format!("/api/v2/runs/{SEALED_RUN}/timeline?scope=node&node={OPEN_NODE}"),
+    );
+    let mut described = Vec::new();
+    holding(&open_timeline, "description", &mut described);
+    assert!(
+        described.iter().any(|row| row["description"]
+            .as_str()
+            .is_some_and(|line| line.contains("Outlined"))),
+        "{open_timeline}"
+    );
+    let mut sealed_anywhere = Vec::new();
+    holding(&open_timeline, "sealed", &mut sealed_anywhere);
+    assert!(sealed_anywhere.is_empty(), "{open_timeline}");
+}
+
+/// The unseal route answers the sealed node's whole conversation, every string
+/// its domain holds included, to a body carrying the domain's key, and refuses
+/// one without a key, with a malformed one and with the wrong one. The key is
+/// left nowhere: not in any file under the workspace or the domain's root, and
+/// not in anything the server said or traced. Every other route still answers
+/// with no sealed string after the unlock.
+#[test]
+fn the_unseal_route_answers_the_whole_conversation_only_to_the_domains_key() {
+    let (workspace, runs) = fixture_run::workspace();
+    let (key, domain_root) = write_sealed_run(workspace.path(), &runs);
+    let trace = workspace.path().join("request-trace.jsonl");
+    let workspace_dir = workspace.path().to_path_buf();
+    let serving = Serving::start_in_as_with_env_removing_logged(
+        workspace,
+        "a-launching-session",
+        &[(
+            onepipeline_ui::server::REQUEST_TRACE_ENV,
+            trace.to_str().expect("utf-8 trace"),
+        )],
+        &[],
+    );
+    let route = format!("/api/v2/runs/{SEALED_RUN}/nodes/{SEALED_NODE}/unsealed");
+
+    // Without a key, with one that is no key, and with the wrong key: refused,
+    // and not one sealed string answered.
+    let wrong: String = key
+        .chars()
+        .map(|digit| if digit == '0' { '1' } else { '0' })
+        .collect();
+    for (body, code) in [
+        ("{}".to_owned(), "invalid_request"),
+        (r#"{"key": "not-a-key"}"#.to_owned(), "invalid_request"),
+        (json!({ "key": wrong }).to_string(), "refused"),
+    ] {
+        let refused = http::post(serving.address, &route, &body);
+        assert_eq!(refused.status, 422, "{body}: {}", refused.body);
+        assert_eq!(
+            refused.json()["error"]["code"],
+            code,
+            "{body}: {}",
+            refused.body
+        );
+        for canary in CANARIES {
+            assert!(!refused.body.contains(canary), "{body}: {}", refused.body);
+        }
+        assert!(!refused.body.contains(&wrong), "{}", refused.body);
+    }
+    // An unsealed node has nothing to unseal.
+    let unsealed_open = http::post(
+        serving.address,
+        &format!("/api/v2/runs/{SEALED_RUN}/nodes/{OPEN_NODE}/unsealed"),
+        &json!({ "key": key }).to_string(),
+    );
+    assert_eq!(unsealed_open.status, 422, "{}", unsealed_open.body);
+    assert_eq!(unsealed_open.json()["error"]["code"], "refused");
+
+    // With the domain's key: the whole conversation, in order.
+    let opened = http::post(serving.address, &route, &json!({ "key": key }).to_string());
+    assert_eq!(opened.status, 200, "{}", opened.body);
+    let opened = opened.json();
+    assert_eq!(opened["domain"], DOMAIN, "{opened}");
+    assert_eq!(opened["node"], SEALED_NODE);
+    let items = opened["items"].as_array().expect("items");
+    let kinds: Vec<&Value> = items.iter().map(|item| &item["kind"]).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            &json!("instruction"),
+            &json!("tool_call"),
+            &json!("tool_result"),
+            &json!("message")
+        ],
+        "{opened}"
+    );
+    let whole = opened.to_string();
+    for canary in CANARIES {
+        assert!(
+            whole.contains(canary),
+            "the unlock lacks {canary}: {opened}"
+        );
+    }
+
+    // And every other route still serves no sealed string.
+    for (path, body) in view_requests(&serving) {
+        for canary in CANARIES {
+            assert!(
+                !body.contains(canary),
+                "{path} served {canary} after an unlock"
+            );
+        }
+    }
+
+    // The key is nowhere the server could have left it.
+    let said = serving.said();
+    assert!(!said.contains(&key), "the server's log names the key");
+    let traced = fs::read_to_string(&trace).unwrap_or_default();
+    assert!(
+        traced.contains("/unsealed"),
+        "the trace saw the route: {traced}"
+    );
+    assert!(!traced.contains(&key), "the trace names the key");
+    let key_bytes = fs::read(workspace_dir.join("vault.key")).expect("the key file");
+    for root in [&workspace_dir, &domain_root] {
+        for path in walk(root) {
+            if path.ends_with("vault.key") {
+                continue;
+            }
+            let bytes = fs::read(&path).unwrap_or_default();
+            assert!(
+                !String::from_utf8_lossy(&bytes).contains(&key),
+                "{} holds the key's hex",
+                path.display()
+            );
+            assert!(
+                !bytes
+                    .windows(key_bytes.len())
+                    .any(|window| window == key_bytes),
+                "{} holds the key",
+                path.display()
+            );
+        }
+    }
+    // The read was audited in the domain under this view's reader.
+    let audit = fs::read_to_string(domain_root.join("audit.jsonl")).expect("the domain's audit");
+    assert!(
+        audit.contains(onepipeline_ui::store::UNSEAL_READER),
+        "{audit}"
+    );
+}
+
+/// Every file under `root`.
+fn walk(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
 }

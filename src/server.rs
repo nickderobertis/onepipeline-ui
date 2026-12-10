@@ -196,6 +196,7 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
         .route(routes::RUN_TELEMETRY, get(telemetry))
         .route(routes::RUN_AGENTS, get(agents))
         .route(routes::RUN_NODE_AGENTS, get(node_agents))
+        .route(routes::RUN_NODE_UNSEALED, post(unsealed))
         .route(routes::PROJECT_AGENTS, get(project_agents))
         .route(routes::SUBSCRIPTIONS, post(subscribe))
         .route(routes::SUBSCRIPTION, delete(unsubscribe))
@@ -1081,6 +1082,47 @@ async fn node_agents(State(serving): Store, Path((run, node)): Path<(String, Str
         Err(error) => return error.into_response(),
     };
     answer(move || serving.store.node_agents(&run, &node)).await
+}
+
+/// `POST /api/v2/runs/{run}/nodes/{node}/unsealed` — a sealed node's whole
+/// conversation, opened with the domain key the body carries.
+///
+/// The key arrives in the body and nowhere else, is held only for the engine's
+/// read, and is never written, logged, traced or cached: the request trace names
+/// the method and path alone, and a body this refuses is refused without being
+/// quoted. Every other route answers a sealed node with its shape.
+// llmlint: ignore[authorization_enforced_server_side] the key in the body is the authorization: the engine opens the domain's store with it and refuses a request whose key the store does not authenticate, so a caller without the domain key reads nothing — there is no principal beyond that to check, for the reason the stop route gives.
+async fn unsealed(
+    State(serving): Store,
+    Path((run, node)): Path<(String, String)>,
+    raw: String,
+) -> Response {
+    let run = match run_id(&run) {
+        Ok(run) => run,
+        Err(error) => return error.into_response(),
+    };
+    let node = match NodeId::try_from(node.as_str()) {
+        Ok(node) => node,
+        Err(error) => return error.into_response(),
+    };
+    // Read by hand rather than through `body`, whose refusal quotes what serde
+    // could not read: a body that is not `{key}` is refused naming the shape only.
+    let key = match serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()
+        .as_ref()
+        .and_then(|body| body.get("key"))
+        .and_then(serde_json::Value::as_str)
+    {
+        Some(text) => match crate::contract::DomainKeyText::try_from(text) {
+            Ok(key) => key,
+            Err(error) => return error.into_response(),
+        },
+        None => {
+            return ApiError::InvalidRequest("the body is not {key}".to_owned()).into_response()
+        }
+    };
+    drop(raw);
+    answer(move || serving.store.unseal(&run, &node, &key)).await
 }
 
 async fn project_agents(State(serving): Store, Path(project): Path<String>) -> Response {
