@@ -47,15 +47,25 @@ window.matchMedia ??= (query: string) =>
     removeEventListener: () => undefined,
   }) as unknown as MediaQueryList;
 
-// Node's own global shadows jsdom's storage under this runner, leaving the window none.
-if (window.localStorage === undefined) {
+// Node's own global shadows jsdom's storage under this runner, leaving the window none:
+// an in-memory store with the `Storage` interface stands in for each.
+function memoryStorage(): Storage {
   const held = new Map<string, string>();
-  Object.defineProperty(window, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => held.get(key) ?? null,
-      setItem: (key: string, value: string) => void held.set(key, value),
-      clear: () => held.clear(),
+  return {
+    get length() {
+      return held.size;
     },
-  });
+    key: (index: number) => [...held.keys()][index] ?? null,
+    getItem: (key: string) => held.get(key) ?? null,
+    setItem: (key: string, value: string) => void held.set(key, value),
+    removeItem: (key: string) => void held.delete(key),
+    clear: () => held.clear(),
+  };
+}
+for (const name of ["localStorage", "sessionStorage"] as const) {
+  if (window[name] === undefined)
+    Object.defineProperty(window, name, {
+      configurable: true,
+      value: memoryStorage(),
+    });
 }

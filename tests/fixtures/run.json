@@ -1062,5 +1062,8 @@
     "launcher": "claude-code",
     "started_at": "2026-08-07T12:00:00.000Z",
     "session_key": "f4a5b11c4e92"
+  },
+  "settings": {
+    "domain_key_ttl_days": 30
   }
 }

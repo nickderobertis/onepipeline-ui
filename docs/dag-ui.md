@@ -710,6 +710,10 @@ being photographed.
 | `38-conversation-item` | an agent message opened from the node's events: its conversation alone, scrolled to that item and outlined in the selection accent |
 | `39-refusal-rows` | refused edits as rows of the run's event list, each its one-line summary by its author and not applied |
 | `40-refusal-detail` | a refused edit's detail: its author, summary, node and command, and its complete refusal read whole |
+| `41-sealed-graph` | a run with two nodes sealed in one confidentiality domain, each card carrying the domain's lock badge beside its kind, in the same states and edges as the rest |
+| `42-sealed-node-timeline` | a sealed node's timeline: the sealed banner, each row by its kind and shape — calls by category, words by length — and the worker turn's token usage in its header |
+| `43-sealed-drawer` | a sealed node's drawer while this browser holds no key: the sealed notice, the node's counts, and the domain key's login form |
+| `44-sealed-drawer-unlocked` | the same drawer while this browser holds the domain's key: the node's whole conversation under the bar naming that key, with Forget key |
 | `24-held-graph` | a run holding finished work for releases: a held-unlanded and a draft node, each card naming what it awaits |
 | `25-held-node` | the draft node's view, naming every release it awaits in full above the settlement's detail |
 | `26-action-items` | Action items: six long realistic cards under their priority headings, each saying when it was raised, Sort in the filter row or beside the folded filters at phone width, and the questions' answer boxes |

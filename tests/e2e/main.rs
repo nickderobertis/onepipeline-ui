@@ -103,6 +103,8 @@ mod live_journal;
 mod release_declaration;
 #[path = "../support/scratch_repo.rs"]
 mod scratch_repo;
+#[path = "../support/sealed_run.rs"]
+mod sealed_run;
 #[path = "../support/serving.rs"]
 mod serving;
 #[path = "../support/sibling.rs"]

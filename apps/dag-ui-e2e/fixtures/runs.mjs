@@ -21,9 +21,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { appendLines } from "../load/journal.ts";
+import { initDomain } from "./domain-store.mjs";
 import { refusalRecords } from "./refusal-records.mjs";
 import { thisHost } from "./this-host.mjs";
 
@@ -6455,6 +6456,292 @@ export function transcriptFacts() {
     narratedOrder: NARRATED_ORDER,
     usageLimit: USAGE_LIMIT_WORDS,
     drafted: DRAFTED_STREAM,
+  };
+}
+
+/**
+ * The sealed journeys' run: an unsealed node, then two nodes sealed in one
+ * confidentiality domain, then an unsealed node still running.
+ *
+ * Each sealed node is written as a sealed dispatch leaves one. Its conversation
+ * is encrypted into the domain's store with the domain key (`domain-store.mjs`, in
+ * oneharness's own format). The run's `sealed/<node>.sessions.json` names the
+ * domain, its configuration and the history id. Its journal records carry only
+ * their shape and the domain — kind, tool category, character count, usage, timing
+ * — as `oneagentgraph`'s `sealed::outward` leaves them. The words are synthetic
+ * canaries, so a journey can search every page for them: they reach the browser
+ * only through the unseal route, for the domain's key.
+ */
+export const SEALED_RUN = "dag-ui-sealed";
+const SEALED_DOMAIN = "vault";
+const SEALED_OPEN_NODE = "outline-change";
+const SEALED_NODES = [
+  {
+    id: "vault-intake",
+    stream: "node-scope-1792900000008-4400",
+    history: "01a17000-0000-7000-8000-0000000000a1",
+    canaries: {
+      instruction: "CANARY-QZ7-INTAKE-INSTRUCTION",
+      input: "CANARY-QZ7-INTAKE-TOOL-INPUT",
+      output: "CANARY-QZ7-INTAKE-TOOL-OUTPUT",
+      message: "CANARY-QZ7-INTAKE-MESSAGE",
+    },
+  },
+  {
+    id: "vault-reconcile",
+    stream: "node-scope-1792900000009-4400",
+    history: "01a17000-0000-7000-8000-0000000000a2",
+    canaries: {
+      instruction: "CANARY-QZ7-RECONCILE-INSTRUCTION",
+      input: "CANARY-QZ7-RECONCILE-TOOL-INPUT",
+      output: "CANARY-QZ7-RECONCILE-TOOL-OUTPUT",
+      message: "CANARY-QZ7-RECONCILE-MESSAGE",
+    },
+  },
+];
+const SEALED_OPEN_WORDS = "Outlined the schema change in three steps.";
+let sealedKey;
+
+/** One sealed node's conversation as oneharness records it in its history. */
+function sealedHistory({ canaries }) {
+  return [
+    {
+      type: "run-started",
+      prompt: `Reconcile the records in scope. ${canaries.instruction}`,
+    },
+    {
+      type: "event",
+      event: {
+        kind: "reasoning",
+        output: "Reading the export before merging.",
+      },
+    },
+    {
+      type: "event",
+      event: {
+        kind: "tool_call",
+        name: "Bash",
+        input: { command: `cat intake/${canaries.input}.csv` },
+      },
+    },
+    {
+      type: "event",
+      event: {
+        kind: "tool_result",
+        name: "Bash",
+        output: `row 1: ${canaries.output}`,
+      },
+    },
+    {
+      type: "event",
+      event: { kind: "tool_call", name: "Read", input: { path: "schema.sql" } },
+    },
+    {
+      type: "event",
+      event: { kind: "message", output: `Merged them. ${canaries.message}` },
+    },
+  ]
+    .map((line) => `${JSON.stringify(line)}\n`)
+    .join("");
+}
+
+export function buildSealedRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const workspace = resolve(root, "..");
+  const domainRoot = join(workspace, `domain-${SEALED_DOMAIN}`);
+  const config = join(workspace, "sealed.oneharness.toml");
+  const store = initDomain({
+    name: SEALED_DOMAIN,
+    root: domainRoot,
+    keyFile: join(workspace, `${SEALED_DOMAIN}.key`),
+    configFile: config,
+  });
+  sealedKey = store.keyHex;
+  const dir = runDir(root, SEALED_RUN);
+  mkdirSync(join(dir, "sealed"), { recursive: true });
+  for (const node of SEALED_NODES) {
+    store.put("history", node.history, sealedHistory(node));
+    writeJson(join(dir, "sealed", `${node.id}.sessions.json`), {
+      domain: SEALED_DOMAIN,
+      config,
+      history_ids: [node.history],
+    });
+  }
+  const task = (id, what, deps) => ({
+    id,
+    persona: "worker",
+    ...(deps === undefined ? {} : { deps }),
+    task: `## What\n${what}\n\n## Acceptance criteria\nIt lands`,
+  });
+  const plan = {
+    schema_version: 2,
+    goal: { text: "Add the source column to the intake schema" },
+    name: SEALED_RUN,
+    concurrency: 1,
+    tasks: [
+      task(SEALED_OPEN_NODE, "Outline the schema change."),
+      task("vault-intake", "Read the intake export.", [SEALED_OPEN_NODE]),
+      task("vault-reconcile", "Reconcile the records.", ["vault-intake"]),
+      task("publish-docs", "Document the new column.", ["vault-reconcile"]),
+    ],
+  };
+  writeJson(join(dir, "plan.json"), plan);
+  const start = now() - 10 * 60 * 1000;
+  writeJson(
+    join(dir, "launch.json"),
+    launch(SEALED_RUN, "claude-code", CLAUDE_SESSION, stamp(start), 4243),
+  );
+  const journal = new Journal(dir, streamOf(SEALED_RUN), start);
+  const run = { run_id: SEALED_RUN };
+  const member = (node, stream) => ({
+    ...run,
+    node,
+    member: "worker",
+    persona: "worker",
+    session: `${stream}.worker`,
+  });
+  journal.emit("pipeline", "run-started", run, { plan });
+  journal
+    .advance(1)
+    .emit(
+      "pipeline",
+      "node-dispatched",
+      { ...run, node: SEALED_OPEN_NODE },
+      { persona: "worker", attempt: 1 },
+    );
+  const openStream = new Journal(
+    dir,
+    "node-scope-1792900000007-4400",
+    journal.at,
+  );
+  const open = member(SEALED_OPEN_NODE, openStream.stream);
+  const openStarted = stamp(openStream.advance(1).at);
+  openStream
+    .emit("agentgraph", "turn-started", open, {
+      turn: 1,
+      role: "assistant",
+      started_at: openStarted,
+      instruction: "Outline the schema change.",
+    })
+    .advance(20)
+    .emit("agentgraph", "turn-activity", open, {
+      kind: "message",
+      index: 0,
+      output: SEALED_OPEN_WORDS,
+    })
+    .emit("agentgraph", "turn-message", open, {
+      turn: 1,
+      role: "assistant",
+      text: SEALED_OPEN_WORDS,
+    })
+    .advance(1)
+    .emit("agentgraph", "turn-completed", open, {
+      turn: 1,
+      role: "assistant",
+      usage: { input_tokens: 900, output_tokens: 120 },
+      started_at: openStarted,
+      finished_at: stamp(openStream.at),
+    });
+  journal.at = openStream.at;
+  journal
+    .advance(2)
+    .emit(
+      "pipeline",
+      "node-settled",
+      { ...run, node: SEALED_OPEN_NODE },
+      { status: "done", outcome: "merged" },
+    );
+  const streams = [journal, openStream];
+  const domain = SEALED_DOMAIN;
+  for (const node of SEALED_NODES) {
+    journal
+      .advance(1)
+      .emit(
+        "pipeline",
+        "node-dispatched",
+        { ...run, node: node.id },
+        { persona: "worker", attempt: 1, domain },
+      );
+    const graph = new Journal(dir, node.stream, journal.at);
+    const labels = member(node.id, node.stream);
+    const startedAt = stamp(graph.advance(1).at);
+    graph.emit("agentgraph", "turn-started", labels, {
+      turn: 1,
+      role: "assistant",
+      started_at: startedAt,
+      instruction: "",
+      domain,
+    });
+    const shaped = [
+      { kind: "reasoning", chars: 34 },
+      { kind: "tool_call", category: "shell", chars: 52 },
+      { kind: "tool_result", category: "shell", chars: 40 },
+      { kind: "tool_call", category: "read", chars: 21 },
+      { kind: "message", chars: 38 },
+    ];
+    shaped.forEach((shape, index) => {
+      graph.advance(9).emit("agentgraph", "turn-activity", labels, {
+        ...shape,
+        index,
+        name: "",
+        detail: "",
+        output: "",
+        domain,
+      });
+    });
+    graph
+      .emit("agentgraph", "turn-message", labels, {
+        turn: 1,
+        role: "assistant",
+        text: "",
+        chars: 38,
+        domain,
+      })
+      .advance(2)
+      .emit("agentgraph", "turn-completed", labels, {
+        turn: 1,
+        role: "assistant",
+        usage: { input_tokens: 18_400, output_tokens: 2_310 },
+        started_at: startedAt,
+        finished_at: stamp(graph.at),
+        domain,
+      });
+    streams.push(graph);
+    journal.at = graph.at;
+    journal
+      .advance(2)
+      .emit(
+        "pipeline",
+        "node-settled",
+        { ...run, node: node.id },
+        { status: "done", outcome: "merged" },
+      );
+  }
+  journal
+    .advance(1)
+    .emit(
+      "pipeline",
+      "node-dispatched",
+      { ...run, node: "publish-docs" },
+      { persona: "worker", attempt: 1 },
+    );
+  Journal.writeMerged(journal.path, streams);
+}
+
+/** What the sealed journeys need to know about the corpus they read. */
+export function sealedFacts() {
+  return {
+    run: SEALED_RUN,
+    domain: SEALED_DOMAIN,
+    openNode: SEALED_OPEN_NODE,
+    openWords: SEALED_OPEN_WORDS,
+    nodes: SEALED_NODES.map(({ id, canaries }) => ({
+      id,
+      canaries: Object.values(canaries),
+    })),
+    // The domain key as the view's form takes it: for the journeys that type it,
+    // and the captures that hold it already. Written only beside the corpus.
+    key: sealedKey,
   };
 }
 

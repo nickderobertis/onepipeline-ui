@@ -51,7 +51,9 @@ import {
   subscribedSchema,
   type TimelineEventsPage,
   timelineEventsPageSchema,
+  type Unsealed,
   type Unwatched,
+  unsealedSchema,
   unwatchedSchema,
 } from "@onepipeline-ui/dag-model";
 
@@ -568,6 +570,25 @@ export class TelemetryClient {
       json("POST", { force }),
     );
   }
+
+  // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` and every route call in `@onepipeline-ui/telemetry-client` — `docs/dag-ui.md` holds the app to declaring no schema or API path of its own — and a sealed node's shape, its counts, the server's settings and the unseal route's answer are fields and an answer of the run and node records already parsed here; a confidentiality package of its own would be the only read-API domain split out of that layout.
+  /**
+   * A sealed node's whole conversation, unsealed with its domain's `key`. The key
+   * travels in this request's body and in no other request, URL or header; a key
+   * the domain refuses rejects with the server's `refused`.
+   */
+  // llmlint: ignore-block[secrets_stay_server_side] the task's design: the person who holds a confidentiality domain's key enters it in this view, which keeps it in this origin's storage keyed by domain beside when it was stored and sends it only in the body of the unseal route's request, so every node of the domain opens for them until it is forgotten or outlives the server's `domain_key_ttl_days`; the server never stores it, and no agent reads this view. This method is that one request.
+  async unseal(runId: string, nodeId: string, key: string): Promise<Unsealed> {
+    requireOpaqueId(runId, "run ID");
+    requireOpaqueId(nodeId, "node ID");
+    return this.#request(
+      this.#url(API_V2_PATHS.unsealed(runId, nodeId)),
+      unsealedSchema.parse,
+      json("POST", { key }),
+    );
+  }
+  // llmlint: ignore-end[secrets_stay_server_side]
+  // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
   // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` and every route call in `@onepipeline-ui/telemetry-client` — the runs, host, agents and subscription records live here the same way, and `docs/dag-ui.md` holds the app to declaring no schema or API path of its own — and the plan names these two packages as the ones this change touches. A human-item package of its own would be the only API domain split out of that layout.
   /**

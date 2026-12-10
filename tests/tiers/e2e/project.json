@@ -88,6 +88,7 @@
       "{workspaceRoot}/tests/support/live_journal.rs",
       "{workspaceRoot}/apps/dag-ui-e2e/load/journal.ts",
       "{workspaceRoot}/tests/support/scratch_repo.rs",
+      "{workspaceRoot}/tests/support/sealed_run.rs",
       "{workspaceRoot}/tests/support/serving.rs",
       "{workspaceRoot}/tests/support/sibling.rs",
       "{workspaceRoot}/tests/support/github_board.rs",

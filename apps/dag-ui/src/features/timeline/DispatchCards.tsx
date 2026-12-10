@@ -198,6 +198,7 @@ function TurnGroupView({
             {duration !== undefined &&
               !Number.isNaN(duration) &&
               ` · ${formatDuration(Math.max(0, duration))}`}
+            {group.sealedUsage !== undefined && ` · ${group.sealedUsage}`}
           </span>
         </button>
         {/* The turn itself, opened at its start: what a turn with no row of its

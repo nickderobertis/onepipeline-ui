@@ -15,6 +15,7 @@ import type {
 import { type EventType, eventType } from "@onepipeline-ui/timeline-categories";
 import { createElement } from "react";
 import { argvOf, commandLine } from "../../lib/command-line";
+import { sealedLine } from "../../lib/sealed/shape";
 import { type EventCategory, eventCategory } from "./event-category";
 import { MarkerReading } from "./item-reading";
 
@@ -1512,6 +1513,8 @@ function eventRow(event: TimelineEvent): TimelineRow {
     displayLabel: byAuthor(
       redirected ??
         surfaced ??
+        // A sealed node's record by its shape alone, which is all it was served.
+        (event.sealed === undefined ? undefined : sealedLine(event.sealed)) ??
         // A tool call's one line, exactly as the server described it: a shell
         // call's command, a file tool's verb and path, a search's pattern. Never
         // derived here, so this list and `onepipeline transcript` say the same.

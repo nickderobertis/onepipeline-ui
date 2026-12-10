@@ -33,7 +33,8 @@ use oneagentgraph::event::{ActivityTranscript, Transcript};
 use onepipeline::agents::{AgentScope, NODE_LABEL};
 use onepipeline::event::Envelope;
 use onepipeline::views::transcript::{
-    resolve as engine_resolve, Resolved, Text, ToolKind, TranscriptRef, Unresolved, Why,
+    resolve_entry as engine_resolve, sealed_line, sealed_of, Entry as Resolved, Resolved as Of,
+    Text, ToolKind, TranscriptRef, Unresolved, Why,
 };
 use onepipeline::views::RunPaths;
 use serde_json::{json, Value};
@@ -53,6 +54,67 @@ pub(crate) enum Read {
     Cut(Resolved),
     /// A reference that resolved to nothing, and why.
     Unavailable(Unresolved),
+    /// A sealed node's record: its shape alone, as the engine reads it off the
+    /// record, and never a word of what it carried.
+    Sealed(Sealed),
+}
+
+/// A sealed node's record as its shape: the domain it is sealed in, its kind, the
+/// tool category its producer classified it under and how many characters it
+/// carried — the engine's `Resolved::Sealed`, held here so a read cannot reach
+/// past it to the record's content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Sealed {
+    /// The domain it is sealed in.
+    pub(crate) domain: String,
+    /// The record's kind (`tool_call`, `message`, …, or the record's own kind).
+    pub(crate) kind: String,
+    /// The tool category, where its producer named one.
+    pub(crate) category: Option<String>,
+    /// How many characters it carried, where its producer counted them.
+    pub(crate) chars: Option<u64>,
+}
+
+impl Sealed {
+    /// The record's shape, as the wire's `sealed` object carries it.
+    pub(crate) fn to_value(&self) -> Value {
+        let mut shape = serde_json::Map::new();
+        shape.insert("domain".into(), json!(self.domain));
+        shape.insert("kind".into(), json!(self.kind));
+        if let Some(category) = &self.category {
+            shape.insert("category".into(), json!(category));
+        }
+        if let Some(chars) = self.chars {
+            shape.insert("chars".into(), json!(chars));
+        }
+        Value::Object(shape)
+    }
+}
+
+/// A sealed node's record as its shape, or `None` for a record of an unsealed node.
+///
+/// The activity's own `kind` (`tool_call`, `message`, `reasoning`) is the shape's
+/// kind where the record names one; any other record is its record kind.
+pub(crate) fn sealed(event: &Envelope) -> Option<Sealed> {
+    let kind = match event.payload.get("kind").and_then(Value::as_str) {
+        Some(kind) => kind,
+        None if event.kind.0 == "turn-message" => "message",
+        None => &event.kind.0,
+    };
+    match sealed_of(kind, &event.payload)? {
+        Of::Sealed {
+            domain,
+            kind,
+            category,
+            chars,
+        } => Some(Sealed {
+            domain,
+            kind,
+            category,
+            chars,
+        }),
+        _ => None,
+    }
 }
 
 impl Read {
@@ -62,6 +124,12 @@ impl Read {
         match self {
             Self::Whole(resolved) | Self::Cut(resolved) => resolved.description.clone(),
             Self::Unavailable(unresolved) => unresolved.to_string(),
+            Self::Sealed(sealed) => sealed_line(
+                &sealed.domain,
+                &sealed.kind,
+                sealed.category.as_deref(),
+                sealed.chars,
+            ),
         }
     }
 
@@ -69,7 +137,15 @@ impl Read {
     pub(crate) fn text(&self) -> Option<&Text> {
         match self {
             Self::Whole(resolved) | Self::Cut(resolved) => Some(&resolved.text),
-            Self::Unavailable(_) => None,
+            Self::Unavailable(_) | Self::Sealed(_) => None,
+        }
+    }
+
+    /// The record's shape, where it is a sealed node's.
+    pub(crate) fn sealed(&self) -> Option<&Sealed> {
+        match self {
+            Self::Sealed(sealed) => Some(sealed),
+            _ => None,
         }
     }
 
@@ -263,6 +339,11 @@ pub(crate) fn referenced(event: &Envelope) -> Option<Transcript> {
 /// What one relayed record's content reads as, or `None` for a record that
 /// carries no turn content.
 pub(crate) fn read(event: &Envelope, sources: Option<&dyn Candidates>) -> Option<Read> {
+    // A sealed record is its shape and nothing else: it carries no reference to
+    // resolve, and the empty text fields it does carry are not a copy of anything.
+    if let Some(sealed) = sealed(event) {
+        return Some(Read::Sealed(sealed));
+    }
     let reference = match TranscriptRef::of(&event.kind.0, &event.payload)? {
         Ok(reference) => reference,
         Err(unresolved) => return Some(Read::Unavailable(unresolved)),

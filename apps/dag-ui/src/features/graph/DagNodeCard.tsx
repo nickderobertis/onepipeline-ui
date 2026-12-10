@@ -16,6 +16,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { DomainBadge } from "../../lib/sealed/Sealed";
 
 /**
  * Each node kind's icon on its card's pill, named by the kind for a reader who
@@ -45,6 +46,8 @@ export interface DagNodeData extends Record<string, unknown> {
    * releases it awaits — `awaits crate of engine +1`. Absent for every other node.
    */
   readonly awaits?: string;
+  /** The confidentiality domain the node is sealed in, as the plan serves it. */
+  readonly domain?: string;
 }
 
 export type DagFlowNode = Node<DagNodeData, "dagNode">;
@@ -79,6 +82,7 @@ export function DagNodeCard({ data }: NodeProps<DagFlowNode>) {
           <KindIcon aria-label={data.kind} role="img" size={10} />
           {data.kind}
         </Badge>
+        {data.domain !== undefined && <DomainBadge domain={data.domain} />}
         <Icon className={cn(data.style === "active" && "spin")} size={17} />
       </div>
       <strong>{data.label}</strong>

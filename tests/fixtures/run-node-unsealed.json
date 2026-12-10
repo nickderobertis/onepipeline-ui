@@ -1,0 +1,36 @@
+{
+  "api_version": 2,
+  "telemetry_schema_version": 32,
+  "observed_at": "2026-08-07T12:00:00Z",
+  "run_id": "run-20261201-5ea1ed",
+  "node": "vault-reconcile",
+  "domain": "vault",
+  "items": [
+    {
+      "kind": "instruction",
+      "text": "Reconcile the records. CANARY-QZ7-INSTRUCTION-ODDLY-SPECIFIC",
+      "description": "Reconcile the records. CANARY-QZ7-INSTRUCTION-ODDLY-SPECIFIC"
+    },
+    {
+      "kind": "tool_call",
+      "name": "Bash",
+      "input": {
+        "command": "cat intake/CANARY-QZ7-TOOL-INPUT-ODDLY-SPECIFIC.csv"
+      },
+      "output": null,
+      "description": "cat intake/CANARY-QZ7-TOOL-INPUT-ODDLY-SPECIFIC.csv"
+    },
+    {
+      "kind": "tool_result",
+      "name": "Bash",
+      "input": null,
+      "output": "row 1: CANARY-QZ7-TOOL-OUTPUT-ODDLY-SPECIFIC",
+      "description": "row 1: CANARY-QZ7-TOOL-OUTPUT-ODDLY-SPECIFIC"
+    },
+    {
+      "kind": "message",
+      "text": "Merged them. CANARY-QZ7-MESSAGE-ODDLY-SPECIFIC",
+      "description": "Merged them. CANARY-QZ7-MESSAGE-ODDLY-SPECIFIC"
+    }
+  ]
+}

@@ -9452,6 +9452,8 @@ fn classified_report(kind: oneharness_core::domain::signals::FailureKind) -> Str
     };
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -9936,6 +9938,8 @@ fn unclosed_judge_report() -> String {
     assessment.push_str("and that is the whole of it.");
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -10586,6 +10590,8 @@ fn unanswered_report(prompt: &str) -> String {
         cost_usd: Some(2.5),
     };
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             // A system preamble opens no turn and answers none: it is neither
@@ -10801,7 +10807,7 @@ fn each_judge_of_a_stacked_panel_is_served_on_the_turn_it_judged() {
     assert_eq!(stored["truncated"], json!(false), "{stored}");
     let report: Value = serde_json::from_str(stored["content"].as_str().expect("the bytes"))
         .expect("the stored report parses");
-    assert_eq!(report["schema_version"], json!(15), "{report}");
+    assert_eq!(report["schema_version"], json!(16), "{report}");
     let judged = report["judge_decisions"]
         .as_array()
         .expect("the report's judge decisions");
@@ -11164,6 +11170,8 @@ fn stacked_panel_report() -> String {
         .collect();
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -11257,6 +11265,8 @@ fn report_of(messages: &[(&str, &str)]) -> String {
     use onejudge::{Message, PartyTelemetry, Report, Role, Telemetry, Transcript};
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: messages
@@ -12264,6 +12274,8 @@ fn a_reports_recorded_words_are_its_text_and_reasoning_and_never_its_tool_calls(
         ..event("tool_result", 2, Some("check passed"))
     };
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -12424,6 +12436,8 @@ fn a_members_words_are_served_in_the_order_its_history_recorded_them() {
         tool_call_id: Some("t1".into()),
     };
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -12800,6 +12814,8 @@ fn a_report_held_turn_is_stamped_and_measured_by_what_the_report_holds() {
     const REOPENED: &str = "2026-08-07T12:01:03.000Z";
 
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: vec![
@@ -14172,6 +14188,7 @@ fn a_correlated_verdict_on_a_settled_run_reaches_its_listener_and_requests_no_co
         .ask::<Surface, Value>(
             &QueueName::try_from("surfaces").expect("the surfaces queue"),
             Surface {
+                domain: None,
                 id: 0,
                 kind: "planner-question".to_owned(),
                 message: "the run settled: is its work complete?".to_owned(),
@@ -14728,6 +14745,9 @@ fn harness_report(
         config_files: Vec::new(),
         control: None,
         results: vec![RunResult {
+            domain: None,
+            skills_invoked: None,
+            text_chars: None,
             harness: "claude-code".into(),
             variant: None,
             harness_id: "claude-code".into(),
@@ -14779,6 +14799,8 @@ fn harness_report(
 fn harness_step(index: usize, command: &str) -> [oneharness_core::domain::events::ActionEvent; 2] {
     use oneharness_core::domain::events::ActionEvent;
     let call = ActionEvent {
+        category: None,
+        chars: None,
         kind: "tool_call".into(),
         name: Some("bash".into()),
         input: Some(json!({ "command": command })),
@@ -14792,6 +14814,8 @@ fn harness_step(index: usize, command: &str) -> [oneharness_core::domain::events
         timing_source: None,
     };
     let observation = ActionEvent {
+        category: None,
+        chars: None,
         kind: "tool_result".into(),
         name: None,
         input: None,

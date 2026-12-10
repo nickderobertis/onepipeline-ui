@@ -123,6 +123,8 @@ fn judged_report() -> String {
     };
     let turns = 1..=u32::try_from(SETTLED_TURNS).expect("a small count");
     let report = Report {
+        domain: None,
+        sealed_report: None,
         schema_version: onejudge::SCHEMA_VERSION,
         transcript: Transcript {
             messages: turns

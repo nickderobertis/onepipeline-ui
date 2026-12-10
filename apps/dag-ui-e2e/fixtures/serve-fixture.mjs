@@ -116,6 +116,7 @@ import {
   buildReviewLoopRuns,
   buildRunStateRuns,
   buildRuns,
+  buildSealedRuns,
   buildShutdownRuns,
   buildTranscriptRuns,
   churnLive,
@@ -146,6 +147,7 @@ import {
   reviewLoopFacts,
   runStateFacts,
   SUPERVISOR_SESSION,
+  sealedFacts,
   settleDashboard,
   shutdownFacts,
   transcriptFacts,
@@ -469,6 +471,11 @@ async function serve(workspace, port, ui, corpus) {
       // The binary `dag-ui:build-api-server` compiled after `dag-ui:build`, so
       // the view it embeds is the bundle every other origin here previews.
       ...(ui ? ["--ui"] : []),
+      // How long the view keeps a confidentiality domain's key, for the journey
+      // that holds the page to a lifetime other than the default.
+      ...(args["domain-key-ttl-days"] === undefined
+        ? []
+        : ["--domain-key-ttl-days", args["domain-key-ttl-days"]]),
     ],
     {
       stdio: ["ignore", "inherit", "inherit"],
@@ -557,6 +564,7 @@ function parseArgs(argv) {
     "--parent-loop-corpus",
     "--live-updates-corpus",
     "--transcripts-corpus",
+    "--sealed-corpus",
     "--review-corpus",
     "--review-loop-corpus",
     "--command-steps-corpus",
@@ -589,6 +597,7 @@ function parseArgs(argv) {
     "--live-driver-pid",
     "--human-items-world",
     "--judge-turns-step",
+    "--domain-key-ttl-days",
   ]);
   const out = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -955,6 +964,10 @@ if (args.stall) {
         // Turns read whole from their transcripts: a history store beside the
         // runs root, built from sessions recorded on a real host.
         corpus = { build: buildTranscriptRuns, facts: transcriptFacts };
+      } else if (args["sealed-corpus"]) {
+        // Two nodes sealed in one confidentiality domain, their conversations
+        // encrypted into the domain's store beside the runs root.
+        corpus = { build: buildSealedRuns, facts: sealedFacts };
       } else if (args["live-updates-corpus"]) {
         // The load corpus's shapes at the journeys' size: a live run, other
         // live runs, stopped and settled runs, as `load/corpus.mjs` writes them.

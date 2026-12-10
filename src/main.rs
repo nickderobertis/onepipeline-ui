@@ -45,6 +45,10 @@ fn serve(args: &ServeArgs) -> ExitCode {
             return ExitCode::from(EXIT_SOFTWARE);
         }
     };
+    // What the page is told about this server, fixed before anything is served.
+    onepipeline_ui::payload::settings::install(onepipeline_ui::payload::settings::Settings {
+        domain_key_ttl_days: args.domain_key_ttl_days,
+    });
     // Exported before threads start: the SDK's listing reads channels under
     // ONEPIPELINE_RUNS_DIR, and its advice reads the acting session. Those reads
     // must agree with the root and session the server was given.

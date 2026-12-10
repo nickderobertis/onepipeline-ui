@@ -115,6 +115,23 @@ pub struct ServeArgs {
     #[arg(long, value_name = "DIR", requires = "ui")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_dist: Option<UiDist>,
+
+    /// Days the browser view keeps a confidentiality domain's key before
+    /// asking for it again; `0` keeps none past the page's session.
+    ///
+    /// The view reads it off a run's detail (`settings.domain_key_ttl_days`).
+    /// The key itself never reaches this server's settings, disk or logs: the
+    /// browser holds it and sends it only in the body of the unseal route.
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_DOMAIN_KEY_TTL_DAYS)]
+    #[serde(default = "default_domain_key_ttl_days")]
+    pub domain_key_ttl_days: u32,
+}
+
+/// One month: how long the view keeps a domain's key unless told otherwise.
+pub const DEFAULT_DOMAIN_KEY_TTL_DAYS: u32 = crate::payload::settings::DEFAULT_DOMAIN_KEY_TTL_DAYS;
+
+fn default_domain_key_ttl_days() -> u32 {
+    DEFAULT_DOMAIN_KEY_TTL_DAYS
 }
 
 /// The variable the launching session is read from when `--session` names
