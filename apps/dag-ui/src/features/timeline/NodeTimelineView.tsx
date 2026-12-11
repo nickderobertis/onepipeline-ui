@@ -104,6 +104,11 @@ import {
 import { useStableEntries } from "./useStableEntries";
 import { useTimelineHistory } from "./useTimelineHistory";
 
+/** SPIKE (spike-visual): mocked plan-task skills, keyed by node id. */
+const SPIKE_SKILLS: Record<string, string[]> = {
+  dashboard: ["rewriter", "release"],
+};
+
 /**
  * One node, read as what it did rather than as a column of stacked blocks.
  *
@@ -258,6 +263,26 @@ export function NodeTimelineView({
             <div>
               <dt>Outcome</dt>
               <dd>{formatValue(node.result?.detail)}</dd>
+            </div>
+            {/* SPIKE (spike-visual): a plan task's required skills, in authored
+                order. Hard-wired for the dashboard node until the SDK serves them. */}
+            <div>
+              <dt>Skills</dt>
+              <dd>
+                {!runLoaded ? (
+                  LOADING_TEXT
+                ) : (SPIKE_SKILLS[node.id] ?? []).length === 0 ? (
+                  "None"
+                ) : (
+                  <ol aria-label="Skills" className="sets-served">
+                    {SPIKE_SKILLS[node.id]?.map((skill) => (
+                      <li key={skill}>
+                        <code>{skill}</code>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </dd>
             </div>
             {/* The node's own overrides, in the order its next dispatch applies
                 them after the run-wide list; an edit replaces the whole list. */}
