@@ -129,7 +129,7 @@ const SPIKE_SKILLS: Record<
       { name: "deploy-notes", unlinked: "not on GitHub at that commit" },
     ],
   },
-  followup: {
+  "local-direct": {
     dispatch: 2,
     skills: [
       { name: "rewriter", href: `${SPIKE_BLOB}/skills/rewriter/SKILL.md` },
@@ -318,6 +318,10 @@ export function NodeTimelineView({
                               href={skill.href}
                               target="_blank"
                               rel="noreferrer"
+                              style={{
+                                color: "#8ab4f8",
+                                textDecoration: "underline",
+                              }}
                             >
                               <code>{skill.name}</code>
                             </a>
