@@ -104,9 +104,38 @@ import {
 import { useStableEntries } from "./useStableEntries";
 import { useTimelineHistory } from "./useTimelineHistory";
 
-/** SPIKE (spike-visual): mocked plan-task skills, keyed by node id. */
-const SPIKE_SKILLS: Record<string, string[]> = {
-  dashboard: ["rewriter", "release"],
+/**
+ * SPIKE (spike-visual): mocked plan-task skills, keyed by node id. Each skill links
+ * to the `SKILL.md` its worker received at the dispatched commit, or carries the
+ * reason no link could be resolved; `dispatch` names which dispatch the links belong
+ * to when the node was dispatched more than once.
+ */
+type SpikeSkill = { name: string; href?: string; unlinked?: string };
+const SPIKE_BLOB =
+  "https://github.com/nickderobertis/dero-skills/blob/3f9c2a1e7b4d";
+const SPIKE_SKILLS: Record<
+  string,
+  { dispatch?: number; skills: SpikeSkill[] }
+> = {
+  dashboard: {
+    skills: [
+      { name: "rewriter", href: `${SPIKE_BLOB}/skills/rewriter/SKILL.md` },
+      { name: "release", href: `${SPIKE_BLOB}/skills/release/SKILL.md` },
+    ],
+  },
+  publish: {
+    skills: [
+      { name: "release", href: `${SPIKE_BLOB}/skills/release/SKILL.md` },
+      { name: "deploy-notes", unlinked: "not on GitHub at that commit" },
+    ],
+  },
+  followup: {
+    dispatch: 2,
+    skills: [
+      { name: "rewriter", href: `${SPIKE_BLOB}/skills/rewriter/SKILL.md` },
+      { name: "triage", href: `${SPIKE_BLOB}/skills/triage/SKILL.md` },
+    ],
+  },
 };
 
 /**
@@ -271,16 +300,39 @@ export function NodeTimelineView({
               <dd>
                 {!runLoaded ? (
                   LOADING_TEXT
-                ) : (SPIKE_SKILLS[node.id] ?? []).length === 0 ? (
+                ) : (SPIKE_SKILLS[node.id]?.skills ?? []).length === 0 ? (
                   "None"
                 ) : (
-                  <ol aria-label="Skills" className="sets-served">
-                    {SPIKE_SKILLS[node.id]?.map((skill) => (
-                      <li key={skill}>
-                        <code>{skill}</code>
-                      </li>
-                    ))}
-                  </ol>
+                  <>
+                    {SPIKE_SKILLS[node.id]?.dispatch !== undefined ? (
+                      <p style={{ color: "var(--muted-foreground)", margin: "0 0 4px" }}>
+                        As dispatch {SPIKE_SKILLS[node.id]?.dispatch} received
+                        them
+                      </p>
+                    ) : null}
+                    <ol aria-label="Skills" className="sets-served">
+                      {SPIKE_SKILLS[node.id]?.skills.map((skill) => (
+                        <li key={skill.name}>
+                          {skill.href !== undefined ? (
+                            <a
+                              href={skill.href}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <code>{skill.name}</code>
+                            </a>
+                          ) : (
+                            <>
+                              <code>{skill.name}</code>{" "}
+                              <span style={{ color: "var(--muted-foreground)" }}>
+                                — no link: {skill.unlinked}
+                              </span>
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
                 )}
               </dd>
             </div>

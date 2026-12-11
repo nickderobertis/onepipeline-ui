@@ -12,7 +12,7 @@ const out = resolve(process.env.SHOTS_OUT ?? "shots/local/task-skills");
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-for (const node of ["dashboard", "foundation"]) {
+for (const node of ["dashboard", "foundation", "publish", "followup"]) {
   test(`captures ${node}'s Task tab`, async ({ page }) => {
     mkdirSync(out, { recursive: true });
     await page.clock.setFixedTime(CAPTURE_INSTANT_MS);
