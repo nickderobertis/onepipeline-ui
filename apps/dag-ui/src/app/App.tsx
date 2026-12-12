@@ -43,7 +43,6 @@ import { HumanItemsPage } from "../features/human-items/HumanItemsPage";
 import { useHumanItemsSelection } from "../features/human-items/useHumanItems";
 import { RunNavigation } from "../features/navigation/RunNavigation";
 import { ProjectPageMock, useSpikePage } from "../spike/ProjectPageMock";
-import { SPIKE_MODE, spikeRows } from "../spike/fixture";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
@@ -413,11 +412,7 @@ export function App({
         <TimelinePopoverLayer>
           <div className="app-shell">
             <RunNavigation
-              rows={
-                SPIKE_MODE === undefined
-                  ? telemetry.navigationRows
-                  : spikeRows(SPIKE_MODE)
-              }
+              rows={telemetry.navigationRows}
               failed={
                 telemetry.rows === undefined && telemetry.error !== undefined
               }
