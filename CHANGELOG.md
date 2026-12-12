@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.100.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.99.0...v0.100.0) - 2026-12-12
+
+### Added
+
+- *(dag-ui)* [**breaking**] link each plan task's skills on its node to the SKILL.md its worker received ([#971](https://github.com/nickderobertis/onepipeline-ui/pull/971))
+
 ## [0.99.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.98.0...v0.99.0) - 2026-12-12
 
 ### Fixed
