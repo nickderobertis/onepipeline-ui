@@ -1640,6 +1640,46 @@
       },
       "hash": "aaefbc6749a28463dfdb8825f96cb83a4340293c64476692d59ba77a137d8266",
       "image": "44-sealed-drawer-unlocked-390x844.png"
+    },
+    {
+      "name": "45-node-skills",
+      "toggles": {
+        "viewport": "1024x768"
+      },
+      "hash": "188623b6eb3721d2d5bbf1d18d59bc43da10cdd0358e9434e9e169f2cef18e62",
+      "image": "45-node-skills-1024x768.png"
+    },
+    {
+      "name": "45-node-skills",
+      "toggles": {
+        "viewport": "1280x800"
+      },
+      "hash": "0059ac26856bebe1486378e135316159a080ed4855c5d7e3a62c00b8f60a4fdd",
+      "image": "45-node-skills-1280x800.png"
+    },
+    {
+      "name": "45-node-skills",
+      "toggles": {
+        "viewport": "1440x900"
+      },
+      "hash": "a238b289847f0d3a93aa0b5708d27e9733911bfa254d67add0c8238d9c422c55",
+      "image": "45-node-skills-1440x900.png"
+    },
+    {
+      "name": "45-node-skills",
+      "toggles": {
+        "viewport": "1920x1080"
+      },
+      "hash": "a12282e1012827ce0d57b1538ad379a3b0cb3d0b45e5c53fde467b2fccfb21a8",
+      "image": "45-node-skills-1920x1080.png"
+    },
+    {
+      "name": "45-node-skills",
+      "toggles": {
+        "viewport": "390x844"
+      },
+      "hash": "d5a7a0f223c1008139a2147556313468019f89a8fcfe665d550046003651b667",
+      "image": "45-node-skills-390x844.png"
     }
   ]
 }
