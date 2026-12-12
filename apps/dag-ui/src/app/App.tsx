@@ -42,6 +42,8 @@ import { useHostListing } from "../features/host/useHostListing";
 import { HumanItemsPage } from "../features/human-items/HumanItemsPage";
 import { useHumanItemsSelection } from "../features/human-items/useHumanItems";
 import { RunNavigation } from "../features/navigation/RunNavigation";
+import { ProjectPageMock, useSpikePage } from "../spike/ProjectPageMock";
+import { SPIKE_MODE, spikeRows } from "../spike/fixture";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
@@ -95,6 +97,7 @@ export function App({
   readonly onDrawn?: () => void;
 }) {
   const selection = useUrlSelection();
+  const spikePage = useSpikePage();
   // The action-items page is a view of the host's attention rather than of a
   // run, so while it is open nothing picks a run: its subscription carries the
   // sidebar and the items, and nothing of any run.
@@ -410,7 +413,11 @@ export function App({
         <TimelinePopoverLayer>
           <div className="app-shell">
             <RunNavigation
-              rows={telemetry.navigationRows}
+              rows={
+                SPIKE_MODE === undefined
+                  ? telemetry.navigationRows
+                  : spikeRows(SPIKE_MODE)
+              }
               failed={
                 telemetry.rows === undefined && telemetry.error !== undefined
               }
@@ -460,7 +467,9 @@ export function App({
               />
             )}
             <main className="workspace" inert={drawer.open}>
-              {runless ? (
+              {spikePage !== undefined ? (
+                <ProjectPageMock label={spikePage} />
+              ) : runless ? (
                 <>
                   {header(undefined)}
                   {notices}
