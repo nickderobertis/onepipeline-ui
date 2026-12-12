@@ -2075,6 +2075,17 @@ fn plan_task(node: &Node) -> Value {
     if !node.sets.is_empty() {
         task.insert("sets".into(), json!(node.sets));
     }
+    // The repository skills the node's workers must use, one object per name in
+    // the order the plan states them; [`skill_links`] adds what each dispatch
+    // recorded of them. A node naming none carries no key.
+    if !node.skills.is_empty() {
+        let skills: Vec<Value> = node
+            .skills
+            .iter()
+            .map(|name| json!({ "name": name }))
+            .collect();
+        task.insert("skills".into(), Value::Array(skills));
+    }
     if node.expects_no_diff {
         task.insert("expects_no_diff".into(), json!(true));
     }
@@ -2434,6 +2445,7 @@ fn graph_state(view: &Run<'_>) -> Option<Value> {
             }
         }
     }
+    skill_links(view, &plan, &mut plan_doc);
     let mut out = Map::new();
     out.insert("run_id".into(), json!(view.paths.run));
     out.insert("plan".into(), plan_doc);
@@ -2467,6 +2479,87 @@ fn graph_state(view: &Run<'_>) -> Option<Value> {
         out.insert("run_node_sets".into(), json!(run_node_sets));
     }
     Some(Value::Object(out))
+}
+
+/// What the journal recorded of each skills-bearing node's dispatches, added to
+/// that node's served plan task: `dispatches`, how many `node-dispatched` records
+/// it has, and from the `skills-linked` record of its latest dispatch that wrote
+/// one, `skills_attempt` and each named skill's `link` as recorded.
+///
+/// The record is read through the engine's own [`onepipeline::skills::SkillsLinked`]
+/// and its `link` served as onevcs serialized it, linked or not, so an unlinked
+/// skill keeps its recorded reason. A dispatch that journalled none — a run
+/// recorded before the engine wrote the record — leaves an earlier dispatch's links
+/// standing, and a node with no record carries no `skills_attempt` and no `link`.
+/// Read from the whole journal, never a filtered share of it: a filter shapes the
+/// events a payload lists, never what a node's task says it was given.
+fn skill_links(view: &Run<'_>, plan: &Plan, document: &mut Value) {
+    let skilled: BTreeSet<&str> = plan
+        .tasks
+        .iter()
+        .filter(|node| !node.skills.is_empty())
+        .map(|node| node.id.as_str())
+        .collect();
+    if skilled.is_empty() {
+        return;
+    }
+    let mut dispatches: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut linked: BTreeMap<&str, onepipeline::skills::SkillsLinked> = BTreeMap::new();
+    for event in &view.whole.events {
+        let Some(node) = event
+            .labels
+            .node
+            .as_deref()
+            .filter(|node| event.source == Source::Pipeline && skilled.contains(node))
+        else {
+            continue;
+        };
+        match PipelineKind::from_wire(&event.kind) {
+            Some(PipelineKind::NodeDispatched) => *dispatches.entry(node).or_default() += 1,
+            Some(PipelineKind::SkillsLinked) => {
+                let Ok(record) = serde_json::from_value::<onepipeline::skills::SkillsLinked>(
+                    Value::Object(event.payload.clone()),
+                ) else {
+                    continue;
+                };
+                if linked
+                    .get(node)
+                    .is_none_or(|latest| record.attempt >= latest.attempt)
+                {
+                    linked.insert(node, record);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(tasks) = document.get_mut("tasks").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for task in tasks {
+        let Some(id) = task.get("id").and_then(Value::as_str).map(str::to_owned) else {
+            continue;
+        };
+        if let Some(count) = dispatches.get(id.as_str()) {
+            task["dispatches"] = json!(count);
+        }
+        let Some(record) = linked.get(id.as_str()) else {
+            continue;
+        };
+        let Some(skills) = task.get_mut("skills").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for skill in skills.iter_mut() {
+            let named = skill.get("name").and_then(Value::as_str);
+            if let Some(recorded) = record
+                .skills
+                .iter()
+                .find(|recorded| Some(recorded.name.as_str()) == named)
+            {
+                skill["link"] = json!(recorded.link);
+            }
+        }
+        task["skills_attempt"] = json!(record.attempt);
+    }
 }
 
 /// The decision points holding subtrees back, in the run's own words.

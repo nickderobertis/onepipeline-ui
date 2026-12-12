@@ -1102,12 +1102,13 @@ which moves a run's launch-recorded hook onto a replacement and journals it as `
 This crate moves to it, with every sibling at the release 0.128.0's own lock resolves —
 oneagentgraph 0.18.0, oneharness-core 0.37.0, onejudge 0.27.0, onevcs 0.71.2 and the onetaskgraph
 family 0.18.1, onemessagebus staying 0.11.2 — so a host can hold its engine pin equal to the one
-this read API links, which is what lets that host adopt node skills at all. The read API serves
-nothing new: no route, payload shape or schema version moves, and the graph's plan task gains no
-`skills` key, because the wire's plan-task shape names its fields and that one is not among them.
-A node's skills are read back where the journal already carried the plan — the `run-started`
-record the timeline serves as recorded — and a journey launches such a run with the pinned engine
-and holds both. The timeline serves `hook-migrated`, `conversation-compacted` and oneagentgraph
+this read API links, which is what lets that host adopt node skills at all. At this release the
+read API served nothing new: no route, payload shape or schema version moved, and the graph's plan
+task gained no `skills` key, because the wire's plan-task shape named its fields and that one was
+not among them. That is no longer so: since 0.134.0 (below) the graph's plan task serves a node's
+`skills`, each with the link its dispatch recorded. A node's skills are also read back where the
+journal already carried the plan — the `run-started` record the timeline serves as recorded — and
+a journey launches such a run with the pinned engine and holds both. The timeline serves `hook-migrated`, `conversation-compacted` and oneagentgraph
 0.18.0's `judge-verdict` each as a record of its own; the browser files the first under its
 recoveries by an exception, the other two under its sessions and verifications by their
 `conversation` and `judge` words, and the every-kind corpus carries a `hook-migrated` in the
@@ -1164,3 +1165,17 @@ and writes its fields in one `WRITE_FIELD_VALUES` batch, so the loopback board
 `default_sources` naming a source its configuration lacks, so every server and CLI a journey starts
 meets none of the suite's own `ONETASKGRAPH_*` settings. The move is announced as a break:
 `ApiError::from_engine` takes 0.133's `onepipeline::Error`.
+
+0.134.0 is the engine that records which `SKILL.md` each required skill of a dispatch resolved to
+(op-skill-links): each dispatch requiring a skill journals `skills-linked`,
+`onepipeline::skills::SkillsLinked` (`{attempt, skills: [{name, link}]}`), whose `link` is
+`onevcs::FileLink` — a permalink at a commit the worktree's GitHub origin carries, or `unlinked`
+with onevcs's reason (`not-on-host`, `no-web-host`, `outside-repository`, `unreadable`). The record
+is the journal's alone, never a write-back key, because the repository it links may be private.
+This crate moves to it with onevcs 0.73.6, the release 0.134.0 requires, and every other sibling
+where 0.133.2 left it. The graph's plan task now serves the node's `skills`, one `{name, link?}`
+per skill in authored order, with `skills_attempt` (the attempt of the node's latest dispatch that
+recorded links) and `dispatches` (how many times the node was dispatched), each link read through
+`SkillsLinked` and served as recorded (`docs/contract.md`); the browser files `skills-linked` under
+its lifecycle by an exception, and the every-kind corpus carries one in the engine's own shape. The
+move is announced as a break: `ApiError::from_engine` takes 0.134's `onepipeline::Error`.

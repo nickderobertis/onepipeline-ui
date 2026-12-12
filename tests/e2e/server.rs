@@ -19733,8 +19733,10 @@ fn write_skilled_plan(dir: &Path, skills: &[&str]) -> PathBuf {
 /// beside `skills` included, and the journal's `run-started` record with the node's
 /// `skills` exactly as the task stated them, in their order.
 ///
-/// The graph's plan task gains no `skills` key of its own: the wire's plan-task
-/// shape names its fields, and that one is not among them.
+/// The graph's plan task serves the node's `skills`, one `{name}` per skill in the
+/// task's order: the node waits behind its approval, so no dispatch has recorded
+/// what its worker received, and neither a `link`, a `skills_attempt` nor a
+/// `dispatches` count is served beside them.
 ///
 /// A skill named twice is the failure a planner can cause: the engine refuses
 /// that plan where it is read, so no run is minted and the read API lists none.
@@ -19776,7 +19778,8 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
     let serving = Serving::start_in_as_with_env(workspace, fixture_run::SESSION, &[]);
 
     // The graph serves the skilled node with every field the wire's plan-task
-    // shape names for it, each as the task stated it, and nothing beside them.
+    // shape names for it, each as the task stated it, and nothing beside them:
+    // its skills by name alone, because it has not been dispatched.
     let detail = http::get(serving.address, &format!("/api/v2/runs/{run}"));
     assert_eq!(detail.status, 200, "{}", detail.body);
     let detail = detail.json();
@@ -19803,6 +19806,7 @@ fn a_run_whose_plan_node_names_skills_is_read_back_without_loss() {
             "deps": [fixture_run::APPROVAL_NODE_ID],
             "max_turns": 7,
             "sets": [SKILLED_NODE_SET],
+            "skills": NODE_SKILLS.map(|name| json!({ "name": name })),
             "title": "Ship the change",
         })
     );

@@ -869,6 +869,41 @@ export const sealedActivitySchema = z.object({
 });
 export type SealedActivity = z.infer<typeof sealedActivitySchema>;
 
+/**
+ * Where one required skill's `SKILL.md` is, exactly as a dispatch's worker
+ * received it: onevcs's `FileLink`, as the engine's `skills-linked` record holds
+ * it. `linked` is a permalink at the commit that carried those bytes; `unlinked`
+ * says why there is none. `reason` is open because onevcs may name a reason this
+ * build has no words for, which the view shows generically rather than refusing
+ * the run.
+ */
+export const skillLinkSchema = z.discriminatedUnion("state", [
+  openObject({
+    state: z.literal("linked"),
+    url: anyString.url(),
+    commit: nonEmptyString,
+    path: nonEmptyString,
+  }),
+  openObject({
+    state: z.literal("unlinked"),
+    reason: nonEmptyString,
+    path: optionalNonEmptyString,
+  }),
+]);
+export type SkillLink = z.infer<typeof skillLinkSchema>;
+
+/**
+ * One repository skill a plan node names, in the plan's order, with the link the
+ * node's latest skill-recording dispatch journalled for it. `link` is absent where
+ * no dispatch recorded one: the node has not been dispatched, or its run predates
+ * the record.
+ */
+export const planTaskSkillSchema = openObject({
+  name: nonEmptyString,
+  link: skillLinkSchema.optional(),
+});
+export type PlanTaskSkill = z.infer<typeof planTaskSkillSchema>;
+
 /** What the server tells the page about how it was configured. */
 export const serverSettingsSchema = openObject({
   /**
@@ -942,6 +977,15 @@ const planTaskFields = planStepSchema.extend({
   domain: optionalNonEmptyString,
   /** A sealed node's activity, counted from its records' shape alone. */
   sealed: sealedActivitySchema.optional(),
+  /** The repository skills the node's workers must use; absent where it names none. */
+  skills: z.array(planTaskSkillSchema).min(1).optional(),
+  /**
+   * The attempt of the node's latest dispatch that recorded its skills' links,
+   * which every `skills[].link` is read from; absent where none did.
+   */
+  skills_attempt: counter.positive().optional(),
+  /** How many times a skills-bearing node was dispatched; absent where it never was. */
+  dispatches: counter.positive().optional(),
 });
 export const planTaskSchema = planTaskFields.superRefine((task, context) => {
   if (task.steps === undefined && task.task === undefined) {
