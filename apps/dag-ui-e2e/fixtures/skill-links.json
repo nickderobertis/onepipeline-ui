@@ -1,0 +1,508 @@
+{
+  "runs": [
+    {
+      "run_id": "dag-ui-skill-links",
+      "stream": "a-recording-host-dag-ui-skill-links",
+      "launch": {
+        "run_id": "dag-ui-skill-links",
+        "plan": "plan.json",
+        "launcher": "claude-code",
+        "session": "claude-code-top-session",
+        "pid": 4281,
+        "host": "a-recording-host",
+        "started_at": "2026-12-01T12:00:00.000Z",
+        "heartbeat_interval": 1800,
+        "adoptions": 0
+      },
+      "records": [
+        {
+          "source": "pipeline",
+          "kind": "run-started",
+          "payload": {
+            "plan": {
+              "schema_version": 3,
+              "goal": {
+                "text": "Ship the widgets change with each worker's skills on record"
+              },
+              "name": "dag-ui-skill-links",
+              "concurrency": 4,
+              "tasks": [
+                {
+                  "id": "outline",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the outline change."
+                },
+                {
+                  "id": "retried",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the retried change.",
+                  "skills": ["api-contract", "release-notes"]
+                },
+                {
+                  "id": "single",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the single change.",
+                  "skills": ["api-contract"]
+                },
+                {
+                  "id": "earlier",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the earlier change.",
+                  "skills": ["api-contract", "release-notes"]
+                },
+                {
+                  "id": "unlinked-not-on-host",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the unlinked-not-on-host change.",
+                  "skills": ["release-notes"]
+                },
+                {
+                  "id": "unlinked-no-web-host",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the unlinked-no-web-host change.",
+                  "skills": ["release-notes"]
+                },
+                {
+                  "id": "unlinked-outside-repository",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the unlinked-outside-repository change.",
+                  "skills": ["release-notes"]
+                },
+                {
+                  "id": "unlinked-unreadable",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the unlinked-unreadable change.",
+                  "skills": ["release-notes"]
+                },
+                {
+                  "id": "waiting",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the waiting change.",
+                  "skills": ["api-contract", "release-notes"],
+                  "deps": ["retried"]
+                }
+              ]
+            },
+            "graph": null,
+            "dir": "/a-recording-host/workspace",
+            "heartbeat_interval": 1800
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "outline",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "outline",
+          "payload": {
+            "status": "done",
+            "detail": "Outlined the change."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "retried",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "retried",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "api-contract",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/1f0c3a9e5b7d2468ace013579bdf2468ace01357/.claude/skills/api-contract/SKILL.md",
+                  "commit": "1f0c3a9e5b7d2468ace013579bdf2468ace01357",
+                  "path": ".claude/skills/api-contract/SKILL.md"
+                }
+              },
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/1f0c3a9e5b7d2468ace013579bdf2468ace01357/.claude/skills/release-notes/SKILL.md",
+                  "commit": "1f0c3a9e5b7d2468ace013579bdf2468ace01357",
+                  "path": ".claude/skills/release-notes/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "retried",
+          "payload": {
+            "status": "failed",
+            "detail": "The first attempt's tests failed."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "single",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "single",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "api-contract",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/7e4d2c1b0a9f8e7d6c5b4a3928170615f4e3d2c1/.claude/skills/api-contract/SKILL.md",
+                  "commit": "7e4d2c1b0a9f8e7d6c5b4a3928170615f4e3d2c1",
+                  "path": ".claude/skills/api-contract/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "single",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped on its only dispatch."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "earlier",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "earlier",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "api-contract",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/1f0c3a9e5b7d2468ace013579bdf2468ace01357/.claude/skills/api-contract/SKILL.md",
+                  "commit": "1f0c3a9e5b7d2468ace013579bdf2468ace01357",
+                  "path": ".claude/skills/api-contract/SKILL.md"
+                }
+              },
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/1f0c3a9e5b7d2468ace013579bdf2468ace01357/.claude/skills/release-notes/SKILL.md",
+                  "commit": "1f0c3a9e5b7d2468ace013579bdf2468ace01357",
+                  "path": ".claude/skills/release-notes/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "earlier",
+          "payload": {
+            "status": "failed",
+            "detail": "The first attempt stopped short."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "retried",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 2
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "retried",
+          "payload": {
+            "attempt": 2,
+            "skills": [
+              {
+                "name": "api-contract",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/7e4d2c1b0a9f8e7d6c5b4a3928170615f4e3d2c1/.claude/skills/api-contract/SKILL.md",
+                  "commit": "7e4d2c1b0a9f8e7d6c5b4a3928170615f4e3d2c1",
+                  "path": ".claude/skills/api-contract/SKILL.md"
+                }
+              },
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "linked",
+                  "url": "https://github.com/example/widgets/blob/7e4d2c1b0a9f8e7d6c5b4a3928170615f4e3d2c1/.claude/skills/release-notes/SKILL.md",
+                  "commit": "7e4d2c1b0a9f8e7d6c5b4a3928170615f4e3d2c1",
+                  "path": ".claude/skills/release-notes/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "retried",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped on the second dispatch."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "earlier",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 2
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "earlier",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped by a dispatch that recorded no links."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "unlinked-not-on-host",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "unlinked-not-on-host",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "unlinked",
+                  "reason": "not-on-host",
+                  "path": ".claude/skills/release-notes/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "unlinked-not-on-host",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped with its skill unlinked (not-on-host)."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "unlinked-no-web-host",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "unlinked-no-web-host",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "unlinked",
+                  "reason": "no-web-host",
+                  "path": ".claude/skills/release-notes/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "unlinked-no-web-host",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped with its skill unlinked (no-web-host)."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "unlinked-outside-repository",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "unlinked-outside-repository",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "unlinked",
+                  "reason": "outside-repository",
+                  "path": ".claude/skills/release-notes/SKILL.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "unlinked-outside-repository",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped with its skill unlinked (outside-repository)."
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "unlinked-unreadable",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "skills-linked",
+          "node": "unlinked-unreadable",
+          "payload": {
+            "attempt": 1,
+            "skills": [
+              {
+                "name": "release-notes",
+                "link": {
+                  "state": "unlinked",
+                  "reason": "unreadable"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "unlinked-unreadable",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped with its skill unlinked (unreadable)."
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "dag-ui-skill-links-unrecorded",
+      "stream": "a-recording-host-dag-ui-skill-links-unrecorded",
+      "launch": {
+        "run_id": "dag-ui-skill-links-unrecorded",
+        "plan": "plan.json",
+        "launcher": "claude-code",
+        "session": "claude-code-top-session",
+        "pid": 4282,
+        "host": "a-recording-host",
+        "started_at": "2026-12-01T12:00:00.000Z",
+        "heartbeat_interval": 1800,
+        "adoptions": 0
+      },
+      "records": [
+        {
+          "source": "pipeline",
+          "kind": "run-started",
+          "payload": {
+            "plan": {
+              "schema_version": 3,
+              "goal": {
+                "text": "Ship the widgets change on an engine that recorded no skill links"
+              },
+              "name": "dag-ui-skill-links-unrecorded",
+              "concurrency": 4,
+              "tasks": [
+                {
+                  "id": "predates",
+                  "persona": "engineer",
+                  "task": "## What\n\nShip the predates change.",
+                  "skills": ["api-contract", "release-notes"]
+                }
+              ]
+            },
+            "graph": null,
+            "dir": "/a-recording-host/workspace",
+            "heartbeat_interval": 1800
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-dispatched",
+          "node": "predates",
+          "payload": {
+            "persona": "engineer",
+            "attempt": 1
+          }
+        },
+        {
+          "source": "pipeline",
+          "kind": "node-settled",
+          "node": "predates",
+          "payload": {
+            "status": "done",
+            "detail": "Shipped before skill links were recorded."
+          }
+        }
+      ]
+    }
+  ]
+}

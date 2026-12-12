@@ -118,6 +118,7 @@ import {
   buildRuns,
   buildSealedRuns,
   buildShutdownRuns,
+  buildSkillLinksRuns,
   buildTranscriptRuns,
   churnLive,
   commandStepsFacts,
@@ -150,6 +151,7 @@ import {
   sealedFacts,
   settleDashboard,
   shutdownFacts,
+  skillLinksFacts,
   transcriptFacts,
 } from "./runs.mjs";
 import { thisHost } from "./this-host.mjs";
@@ -565,6 +567,7 @@ function parseArgs(argv) {
     "--live-updates-corpus",
     "--transcripts-corpus",
     "--sealed-corpus",
+    "--skill-links-corpus",
     "--review-corpus",
     "--review-loop-corpus",
     "--command-steps-corpus",
@@ -982,6 +985,10 @@ if (args.stall) {
         corpus = { build: buildPreservedRuns, facts: preservedFacts };
       } else if (args["review-loop-corpus"]) {
         corpus = { build: buildReviewLoopRuns, facts: reviewLoopFacts };
+      } else if (args["skill-links-corpus"]) {
+        // Skills-bearing nodes in every shape of the links their dispatches
+        // recorded, and a run recorded before the engine linked skills.
+        corpus = { build: buildSkillLinksRuns, facts: skillLinksFacts };
       } else if (args["command-steps-corpus"]) {
         corpus = { build: buildCommandStepsRuns, facts: commandStepsFacts };
       } else if (args["conversation-focus-corpus"]) {

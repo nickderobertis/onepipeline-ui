@@ -5050,6 +5050,77 @@ function buildRecordedCorpus(root, corpus) {
   journal.write();
 }
 
+/**
+ * The skill-links corpus: a run whose skills-bearing nodes each take one shape
+ * of the links a dispatch records — dispatched twice with links each time, once,
+ * links from an earlier dispatch only, one unlinked reason each, never
+ * dispatched, and naming no skills — and a run recorded before the engine linked
+ * skills at all.
+ *
+ * The records are one document, `skill-links.json`, which `tests/contract.rs`
+ * writes through the engine's own envelope and `SkillsLinked` and serves from the
+ * same file, so the runs the Task tab renders here are the runs those contract
+ * tests hold the read API to.
+ */
+const SKILL_LINKS = z
+  .object({
+    runs: z
+      .array(
+        z.object({
+          run_id: z.string().regex(/^[A-Za-z0-9._-]+$/u),
+          stream: z.string().min(1),
+          launch: z.record(z.string(), z.unknown()),
+          records: z
+            .array(
+              z.object({
+                source: z.literal("pipeline"),
+                kind: z.string().min(1),
+                node: z.string().min(1).optional(),
+                payload: z.record(z.string(), z.unknown()),
+              }),
+            )
+            .min(1),
+        }),
+      )
+      .min(1),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(join(import.meta.dirname, "skill-links.json"), "utf8"),
+    ),
+  );
+
+/** Write every run of the skill-links corpus under `root`, records a second apart. */
+export function buildSkillLinksRuns(root) {
+  mkdirSync(root, { recursive: true });
+  for (const run of SKILL_LINKS.runs) {
+    const dir = runDir(root, run.run_id);
+    const [started] = run.records;
+    writeJson(join(dir, "plan.json"), started.payload.plan);
+    writeJson(join(dir, "launch.json"), {
+      ...run.launch,
+      started_at: stamp(HISTORIC),
+    });
+    const journal = new Journal(dir, run.stream, HISTORIC);
+    for (const [index, record] of run.records.entries()) {
+      const labels = {
+        run_id: run.run_id,
+        ...(record.node === undefined ? {} : { node: record.node }),
+      };
+      journal
+        .advance(index === 0 ? 0 : 1)
+        .emit(record.source, record.kind, labels, record.payload);
+    }
+    journal.write();
+  }
+}
+
+/** The skill-links corpus's runs, by what each holds. */
+export function skillLinksFacts() {
+  const [recorded, unrecorded] = SKILL_LINKS.runs;
+  return { run: recorded?.run_id, unrecorded: unrecorded?.run_id };
+}
+
 /** The event-list corpus and the every-kind corpus, as two runs under `root`. */
 export function buildEventListRuns(root) {
   mkdirSync(root, { recursive: true });

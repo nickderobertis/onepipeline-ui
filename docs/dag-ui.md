@@ -601,6 +601,16 @@ back by scrolling: there is nothing left to page.
   one shows none.
   Each recorded check URL opens its destination. The tab strip wraps at intermediate
   widths and scrolls on the phone so the timeline has room to be drawn.
+- the Task tab lists the node's **Skills** as a fact beside its graph overrides,
+  in the plan's order, or "None" where the plan names none. Each name links, in a
+  new tab, to the `SKILL.md` exactly as the node's latest skill-recording dispatch
+  received it (the served `skills[].link`), so a reader checks a worker's
+  instructions even after the skill has changed; where the node was dispatched more
+  than once, "As dispatch N received it" says whose they are. A name without a
+  faithful link is plain text beside why: the recorded reason in a reader's words
+  (not on GitHub at that commit, the repository has no GitHub host, outside the
+  repository, unreadable), or, with no link served, "not dispatched yet" or "this
+  run recorded no skill links" for a run recorded before the engine linked skills.
 
 Nothing in either surface grows with the size of the run that it need not. A loop
 however long reads as one block of one pass, and a conversation hands out
@@ -714,6 +724,7 @@ being photographed.
 | `42-sealed-node-timeline` | a sealed node's timeline: the sealed banner, each row by its kind and shape — calls by category, words by length — and the worker turn's token usage in its header |
 | `43-sealed-drawer` | a sealed node's drawer while this browser holds no key: the sealed notice, the node's counts, and the domain key's login form |
 | `44-sealed-drawer-unlocked` | the same drawer while this browser holds the domain's key: the node's whole conversation under the bar naming that key, with Forget key |
+| `45-node-skills` | a skills-bearing node's Task tab: each required skill linked to its `SKILL.md` as the second of two dispatches received it, under the label naming that dispatch |
 | `24-held-graph` | a run holding finished work for releases: a held-unlanded and a draft node, each card naming what it awaits |
 | `25-held-node` | the draft node's view, naming every release it awaits in full above the settlement's detail |
 | `26-action-items` | Action items: six long realistic cards under their priority headings, each saying when it was raised, Sort in the filter row or beside the folded filters at phone width, and the questions' answer boxes |

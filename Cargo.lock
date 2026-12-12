@@ -1901,9 +1901,9 @@ dependencies = [
 
 [[package]]
 name = "onepipeline"
-version = "0.133.2"
+version = "0.134.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "98e31efa78d704d99bec518728289baade7ec59250f6fa2a2fa0fce6b4da6150"
+checksum = "3701c2d4fdaf251d251f6b73133bfc3a5e4aeb9fc3b6de793fad9e7f33edc06c"
 dependencies = [
  "async-trait",
  "clap",
@@ -2084,9 +2084,9 @@ dependencies = [
 
 [[package]]
 name = "onevcs"
-version = "0.73.5"
+version = "0.73.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e462d18ec16ebb542c42e845a8021e38f15d55358b3c10f1483ce15a031ac94d"
+checksum = "222acc4132096dd321d802ccd4047c6dbae1dd1753a8a13c5f0bf322bde8bb8a"
 dependencies = [
  "clap",
  "dunce",

@@ -2090,6 +2090,15 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   overflow-wrap: anywhere;
 }
 
+.skills-dispatch {
+  margin: 0 0 4px;
+  color: var(--muted-foreground);
+}
+
+.skill-unlinked {
+  color: var(--muted-foreground);
+}
+
 .watch-frame {
   display: flex;
   flex-wrap: wrap;

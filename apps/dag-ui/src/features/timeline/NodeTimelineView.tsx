@@ -35,6 +35,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -49,6 +50,7 @@ import {
   nodeKindWord,
   recordedReason,
 } from "../../lib/run-model";
+import { skillShown, skillsDispatchLabel } from "./skill-links";
 
 const OFF_GRAPH_TASK =
   "This node is not on the run's graph, so the plan holds no task for it.";
@@ -277,6 +279,20 @@ export function NodeTimelineView({
                       </li>
                     ))}
                   </ol>
+                )}
+              </dd>
+            </div>
+            {/* The repository skills the node's workers must use, in the plan's
+                order, each linked to the `SKILL.md` a dispatch's worker received. */}
+            <div>
+              <dt>Skills</dt>
+              <dd>
+                {!runLoaded ? (
+                  LOADING_TEXT
+                ) : node.task?.skills === undefined ? (
+                  "None"
+                ) : (
+                  <NodeSkills task={node.task} />
                 )}
               </dd>
             </div>
@@ -1268,6 +1284,55 @@ function acceptanceCriteria(task: PlanTask): string {
   return body === undefined || body.length === 0
     ? "No acceptance criteria recorded in this node's task."
     : body;
+}
+
+/**
+ * A node's required skills, in the plan's order: each a link to the `SKILL.md`
+ * exactly as the node's latest skill-recording dispatch received it, opening in a
+ * new tab as the header's change request does, or its name with the reason there
+ * is no faithful link. Where the node was dispatched more than once, which
+ * dispatch the links are is said above them.
+ */
+function NodeSkills({ task }: { readonly task: PlanTask }) {
+  const dispatch = skillsDispatchLabel(task);
+  const labelId = useId();
+  return (
+    <>
+      {dispatch !== undefined && (
+        <p className="skills-dispatch" id={labelId}>
+          {dispatch}
+        </p>
+      )}
+      <ol
+        aria-describedby={dispatch === undefined ? undefined : labelId}
+        aria-label="Skills"
+        className="sets-served skills-served"
+      >
+        {(task.skills ?? []).map((skill) => {
+          const shown = skillShown(task, skill);
+          return (
+            <li key={skill.name}>
+              {"url" in shown ? (
+                <a
+                  className="node-view-pr"
+                  href={shown.url}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  {shown.name} <ExternalLink size={12} />
+                </a>
+              ) : (
+                <>
+                  <code>{shown.name}</code>{" "}
+                  <span className="skill-unlinked">({shown.reason})</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
 }
 
 function Publication({ node }: { readonly node: NodeView }) {

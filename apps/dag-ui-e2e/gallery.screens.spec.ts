@@ -994,6 +994,24 @@ const SURFACES: readonly Surface[] = [
     },
   },
   {
+    name: "45-node-skills",
+    title:
+      "A node's Task tab: its skills, linked as its second dispatch received them",
+    open: async (page) => {
+      await openCorpus(
+        page,
+        "skill-links-corpus",
+        "/?run=dag-ui-skill-links&node=retried&tab=task",
+      );
+      await expect(
+        page
+          .getByRole("list", { name: "Skills" })
+          .getByRole("link", { name: "release-notes" }),
+      ).toBeVisible();
+      await settleReads(page);
+    },
+  },
+  {
     name: "24-held-graph",
     title: "Graph view: finished work held for releases",
     open: async (page) => {

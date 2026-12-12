@@ -4766,3 +4766,212 @@ fn the_judge_rulings_the_view_words_are_the_ones_onejudge_reads() {
         "the fixture holds both kinds"
     );
 }
+
+/// The skill-links corpus's runs, served: the graph's plan tasks of `run`, by id.
+fn skill_link_tasks(run: &str) -> std::collections::BTreeMap<String, Value> {
+    let (_workspace, root) = fixture_run::workspace();
+    fixture_run::write_skill_links(&root);
+    let served = store_over(&root)
+        .run(
+            &RunId::try_from(run).expect("valid"),
+            &RunQuery {
+                include_conversations: false,
+                filter: None,
+            },
+        )
+        .expect("the skill-links run serves");
+    served.payload["graph"]["plan"]["tasks"]
+        .as_array()
+        .expect("the graph's plan tasks")
+        .iter()
+        .map(|task| {
+            (
+                task["id"].as_str().expect("a task id").to_owned(),
+                task.clone(),
+            )
+        })
+        .collect()
+}
+
+/// The `skills` of the corpus's `skills-linked` record for `node`'s dispatch
+/// `attempt`, exactly as `SkillsLinked` wrote them.
+fn recorded_skill_links(node: &str, attempt: u64) -> Value {
+    let corpus: Value =
+        serde_json::from_str(fixture_run::SKILL_LINKS_CORPUS).expect("the corpus is JSON");
+    corpus["runs"]
+        .as_array()
+        .expect("the corpus's runs")
+        .iter()
+        .flat_map(|run| run["records"].as_array().expect("a run's records"))
+        .find(|record| {
+            record["kind"] == "skills-linked"
+                && record["node"] == node
+                && record["payload"]["attempt"] == attempt
+        })
+        .unwrap_or_else(|| panic!("the corpus records {node}'s dispatch {attempt}'s links"))
+        ["payload"]["skills"]
+        .clone()
+}
+
+/// **A node dispatched twice serves its skills in the order the plan names them,
+/// each linked to the `SKILL.md` its second dispatch's worker received.** Both
+/// dispatches recorded links, at different commits; the served links are the
+/// second's, `skills_attempt` names it, and `dispatches` counts both. A node
+/// dispatched once serves its one record's links under `skills_attempt` 1.
+#[test]
+fn a_node_dispatched_twice_serves_its_skills_linked_from_the_second_dispatch() {
+    let tasks = skill_link_tasks(fixture_run::SKILL_LINKS_RUN);
+    let retried = &tasks["retried"];
+    assert_eq!(
+        retried["skills"],
+        recorded_skill_links("retried", 2),
+        "{retried}"
+    );
+    assert_ne!(
+        recorded_skill_links("retried", 1),
+        recorded_skill_links("retried", 2),
+        "the corpus's two dispatches link different commits, or this proves nothing"
+    );
+    let names: Vec<&Value> = retried["skills"]
+        .as_array()
+        .expect("skills")
+        .iter()
+        .map(|skill| &skill["name"])
+        .collect();
+    assert_eq!(names, [&json!("api-contract"), &json!("release-notes")]);
+    assert_eq!(retried["skills_attempt"], json!(2), "{retried}");
+    assert_eq!(retried["dispatches"], json!(2), "{retried}");
+
+    let single = &tasks["single"];
+    assert_eq!(
+        single["skills"],
+        recorded_skill_links("single", 1),
+        "{single}"
+    );
+    assert_eq!(single["skills_attempt"], json!(1), "{single}");
+    assert_eq!(single["dispatches"], json!(1), "{single}");
+}
+
+/// **Where a node's latest dispatch journalled no `skills-linked` record and an
+/// earlier one did, the links and `skills_attempt` are the earlier record's**, and
+/// `dispatches` still counts the later dispatch, which is how a reader is told the
+/// links are not the latest dispatch's.
+#[test]
+fn a_dispatch_that_recorded_no_links_leaves_the_earlier_dispatchs_standing() {
+    let tasks = skill_link_tasks(fixture_run::SKILL_LINKS_RUN);
+    let earlier = &tasks["earlier"];
+    assert_eq!(
+        earlier["skills"],
+        recorded_skill_links("earlier", 1),
+        "{earlier}"
+    );
+    assert_eq!(earlier["skills_attempt"], json!(1), "{earlier}");
+    assert_eq!(earlier["dispatches"], json!(2), "{earlier}");
+}
+
+/// Every reason onevcs records a skill unlinked, read off the schema the linked
+/// engine publishes for `skills-linked` — onevcs's `UnlinkedReason` is
+/// `#[non_exhaustive]`, so no match in this crate can list its variants, and the
+/// engine states its wire form word for word.
+fn unlinked_reasons() -> Vec<String> {
+    let registry = onepipeline::payload::registry();
+    let id = onepipeline::payload::schema_of(onepipeline::event::PipelineKind::SkillsLinked);
+    let schema = registry
+        .schema(&id)
+        .unwrap_or_else(|| panic!("the engine publishes no schema under {id}"));
+    let reasons: Vec<String> = schema["$defs"]["UnlinkedReason"]["oneOf"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the unlinked reasons are a closed choice: {schema}"))
+        .iter()
+        .map(|reason| {
+            reason["const"]
+                .as_str()
+                .expect("each reason is a constant")
+                .to_owned()
+        })
+        .collect();
+    assert!(!reasons.is_empty(), "{schema}");
+    reasons
+}
+
+/// **Every reason onevcs records a skill unlinked is served intact**: one node per
+/// reason the engine's schema names, each skill's `link` exactly the recorded
+/// `{state: "unlinked", reason, path?}`, which reads back as onevcs's own
+/// `FileLink::Unlinked` with that reason.
+#[test]
+fn every_unlinked_reason_is_served_with_its_reason_intact() {
+    use onevcs::{FileLink, UnlinkedReason};
+    let tasks = skill_link_tasks(fixture_run::SKILL_LINKS_RUN);
+    for word in unlinked_reasons() {
+        let reason: UnlinkedReason =
+            serde_json::from_value(json!(word)).expect("onevcs reads its own reason");
+        let node = format!("unlinked-{word}");
+        let task = tasks
+            .get(&node)
+            .unwrap_or_else(|| panic!("the skill-links corpus has no node {node}"));
+        assert_eq!(task["skills"], recorded_skill_links(&node, 1), "{task}");
+        let link = &task["skills"][0]["link"];
+        assert_eq!(link["state"], json!("unlinked"), "{task}");
+        assert_eq!(link["reason"], json!(word), "{task}");
+        let read: FileLink = serde_json::from_value(link.clone()).expect("onevcs reads the link");
+        assert!(
+            matches!(read, FileLink::Unlinked { reason: served, .. } if served == reason),
+            "{node}: {link}"
+        );
+        assert_eq!(task["skills_attempt"], json!(1), "{task}");
+    }
+}
+
+/// The browser's words for each unlinked reason are a copy of onevcs's vocabulary
+/// TypeScript cannot read, so this is the gate on it: every reason the engine's
+/// schema names has its own reader-facing words in the Task tab's table. The
+/// browser journey takes its cases from the corpus's `unlinked-<reason>` nodes,
+/// which [`every_unlinked_reason_is_served_with_its_reason_intact`] holds to the
+/// same schema.
+#[test]
+fn the_browser_words_every_unlinked_reason_the_engine_records() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("apps/dag-ui/src/features/timeline/skill-links.ts");
+    let words =
+        fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+    for reason in unlinked_reasons() {
+        assert!(
+            words.contains(&format!("\"{reason}\": \""))
+                || words.contains(&format!("\n  {reason}: \"")),
+            "skill-links.ts has no words for the unlinked reason `{reason}`, which the engine \
+             records"
+        );
+    }
+}
+
+/// **A skills-bearing node with no `skills-linked` record serves its names and no
+/// link**: one dispatched in a run recorded before the engine wrote the record, and
+/// one never dispatched, which also carries no `skills_attempt` or `dispatches`. A
+/// node naming no skills carries none of the three keys.
+#[test]
+fn a_node_without_a_skills_record_serves_its_names_alone() {
+    let unrecorded = skill_link_tasks(fixture_run::SKILL_LINKS_UNRECORDED_RUN);
+    let predates = &unrecorded["predates"];
+    assert_eq!(
+        predates["skills"],
+        json!([{ "name": "api-contract" }, { "name": "release-notes" }]),
+        "{predates}"
+    );
+    assert_eq!(predates.get("skills_attempt"), None, "{predates}");
+    assert_eq!(predates["dispatches"], json!(1), "{predates}");
+
+    let tasks = skill_link_tasks(fixture_run::SKILL_LINKS_RUN);
+    let waiting = &tasks["waiting"];
+    assert_eq!(
+        waiting["skills"],
+        json!([{ "name": "api-contract" }, { "name": "release-notes" }]),
+        "{waiting}"
+    );
+    for key in ["skills_attempt", "dispatches"] {
+        assert_eq!(waiting.get(key), None, "{key}: {waiting}");
+    }
+    let outline = &tasks["outline"];
+    for key in ["skills", "skills_attempt", "dispatches"] {
+        assert_eq!(outline.get(key), None, "{key}: {outline}");
+    }
+}

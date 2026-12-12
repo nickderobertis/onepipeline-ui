@@ -8123,30 +8123,119 @@ pub fn write_command_steps(root: &Path) -> PathBuf {
             let _: onepipeline::channel::Command = serde_json::from_value(command.clone())
                 .expect("the refused command is the engine's");
         }
-        let mut labels = json!({ "run_id": run });
-        if let Some(node) = record.get("node") {
-            labels["node"] = node.clone();
-        }
-        let at = (start + time::Duration::seconds(seq))
-            .format(&time::macros::format_description!(
-                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
-            ))
-            .expect("a stamp");
-        let envelope: Envelope = serde_json::from_value(json!({
-            "v": 1,
-            "ts": at,
-            "stream": corpus["stream"],
-            "seq": seq,
-            "source": record["source"],
-            "kind": kind,
-            "labels": labels,
-            "payload": payload,
-            "artifacts": [],
-        }))
-        .expect("a record the engine's envelope reads");
-        lines.push_str(&serde_json::to_string(&envelope).expect("the envelope serializes"));
-        lines.push('\n');
+        lines.push_str(&corpus_line(&corpus, run, start, seq, record, payload));
     }
     fs::write(dir.join("events.jsonl"), lines).expect("the journal");
     dir
+}
+
+/// One corpus record as the journal line the engine's own [`Envelope`] serializes
+/// for it: labelled with `run` and the record's `node`, from `corpus_run`'s
+/// `stream`, `seq` seconds after `start`, carrying `payload`.
+fn corpus_line(
+    corpus_run: &Value,
+    run: &str,
+    start: time::OffsetDateTime,
+    seq: i64,
+    record: &Value,
+    payload: Value,
+) -> String {
+    let mut labels = json!({ "run_id": run });
+    if let Some(node) = record.get("node") {
+        labels["node"] = node.clone();
+    }
+    let at = (start + time::Duration::seconds(seq))
+        .format(&time::macros::format_description!(
+            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+        ))
+        .expect("a stamp");
+    let envelope: Envelope = serde_json::from_value(json!({
+        "v": 1,
+        "ts": at,
+        "stream": corpus_run["stream"],
+        "seq": seq,
+        "source": record["source"],
+        "kind": record["kind"],
+        "labels": labels,
+        "payload": payload,
+        "artifacts": [],
+    }))
+    .expect("a record the engine's envelope reads");
+    let mut line = serde_json::to_string(&envelope).expect("the envelope serializes");
+    line.push('\n');
+    line
+}
+
+/// The runs the skill-links corpus records, one document,
+/// `apps/dag-ui-e2e/fixtures/skill-links.json`, which the browser tier writes into
+/// its own runs root as well, so the runs a contract test serves and the runs the
+/// Task tab renders are the same records.
+///
+/// [`SKILL_LINKS_RUN`] holds a node of every shape a skills-bearing node's links
+/// take: one dispatched twice whose dispatches each recorded links, one dispatched
+/// once, one whose latest dispatch recorded none after an earlier one did, one per
+/// reason onevcs records a skill unlinked, one never dispatched, and one naming no
+/// skills. [`SKILL_LINKS_UNRECORDED_RUN`] is a run of an engine that wrote no
+/// `skills-linked` record at all.
+pub const SKILL_LINKS_CORPUS: &str =
+    include_str!("../../apps/dag-ui-e2e/fixtures/skill-links.json");
+
+/// The run of the skill-links corpus whose dispatches recorded their links.
+pub const SKILL_LINKS_RUN: &str = "dag-ui-skill-links";
+
+/// The run of the skill-links corpus recorded before the engine linked skills.
+pub const SKILL_LINKS_UNRECORDED_RUN: &str = "dag-ui-skill-links-unrecorded";
+
+/// Write every run of the skill-links corpus under `root` as the engine records
+/// one: its launch record, the plan its `run-started` carried read as the engine's
+/// `Plan`, and its journal, each payload held to the schema the linked engine
+/// publishes for its kind. Every `skills-linked` payload is read into the engine's
+/// own [`onepipeline::skills::SkillsLinked`] and journalled as that type serializes
+/// itself, and the corpus must already be exactly that, so the browser tier — which
+/// writes the corpus's bytes — renders the records the engine writes.
+pub fn write_skill_links(root: &Path) {
+    let corpus: Value =
+        serde_json::from_str(SKILL_LINKS_CORPUS).expect("the skill-links corpus is JSON");
+    let start = time::OffsetDateTime::parse(START, &time::format_description::well_known::Rfc3339)
+        .expect("the fixture's start");
+    let registry = onepipeline::payload::registry();
+    for corpus_run in corpus["runs"].as_array().expect("the corpus's runs") {
+        let run = corpus_run["run_id"].as_str().expect("a corpus run's id");
+        let dir = root.join(run);
+        fs::create_dir_all(&dir).expect("the run directory");
+        fs::write(dir.join("launch.json"), pretty(&corpus_run["launch"]))
+            .expect("the launch record");
+        let records = corpus_run["records"].as_array().expect("the run's records");
+        let plan = &records[0]["payload"]["plan"];
+        let _: onepipeline::plan::Plan =
+            serde_json::from_value(plan.clone()).expect("the corpus's plan is the engine's");
+        fs::write(dir.join("plan.json"), pretty(plan)).expect("the plan");
+        let mut lines = String::new();
+        for (seq, record) in (0_i64..).zip(records) {
+            let kind = record["kind"].as_str().expect("a record's kind");
+            let declared = onepipeline::event::PipelineKind::from_wire(
+                &onepipeline::event::EventKind(kind.to_owned()),
+            )
+            .unwrap_or_else(|| panic!("`{kind}` is not a kind the linked engine journals"));
+            let mut payload = record["payload"].clone();
+            if declared == onepipeline::event::PipelineKind::SkillsLinked {
+                let linked: onepipeline::skills::SkillsLinked =
+                    serde_json::from_value(payload.clone())
+                        .expect("the corpus's record is the engine's `SkillsLinked`");
+                let written = serde_json::to_value(&linked).expect("`SkillsLinked` serializes");
+                assert_eq!(
+                    written, payload,
+                    "the corpus's `skills-linked` record is not what `SkillsLinked` writes"
+                );
+                payload = written;
+            }
+            if let Err(refused) =
+                registry.check(&onepipeline::payload::schema_of(declared), &payload)
+            {
+                panic!("the corpus's `{kind}` record departs from the engine's schema: {refused}");
+            }
+            lines.push_str(&corpus_line(corpus_run, run, start, seq, record, payload));
+        }
+        fs::write(dir.join("events.jsonl"), lines).expect("the journal");
+    }
 }
