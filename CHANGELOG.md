@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.99.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.98.0...v0.99.0) - 2026-12-12
+
+### Fixed
+
+- *(deps)* [**breaking**] link the engine that reads each check execution once and copies only a write's own human task ([#969](https://github.com/nickderobertis/onepipeline-ui/pull/969))
+
 ## [0.98.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.97.0...v0.98.0) - 2026-12-10
 
 ### Added
