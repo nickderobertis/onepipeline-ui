@@ -16922,7 +16922,13 @@ fn provisioned_onepipeline_output(
     environment: &[(&str, &str)],
     arguments: &[&str],
 ) -> std::process::Output {
-    std::process::Command::new(sibling::binary())
+    let mut command = std::process::Command::new(sibling::binary());
+    // Nor the host's plan-store settings in the environment, which that store
+    // merges over its user layer.
+    for name in fixture_run::host_plan_store_variables() {
+        command.env_remove(name);
+    }
+    command
         .args(arguments)
         .current_dir(dir)
         .env(onepipeline_ui::store::RUNS_DIR_ENV, root)

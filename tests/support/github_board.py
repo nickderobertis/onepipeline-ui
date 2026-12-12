@@ -303,23 +303,73 @@ def batched_fields(query, variables):
     return data
 
 
+WIDE_FIELD = re.compile(r"\bfield(\d+):updateProjectV2ItemFieldValue\(input:\$field\1\) "
+                        r"@include\(if:\$send\1\)")
+
+
+def wide_fields(query, variables):
+    """`WRITE_FIELD_VALUES`: every `field<n>` update whose `$send<n>` holds, in slot order."""
+    slots = [int(n) for n in WIDE_FIELD.findall(query)]
+    if not slots:
+        raise ValueError("a wide field update names no slot")
+    data = {}
+    for n in slots:
+        send = variables.get("send%d" % n)
+        if not isinstance(send, bool):
+            raise ValueError("slot %d of a wide field update has no send flag" % n)
+        if send:
+            data["field%d" % n] = write_field(variables.get("field%d" % n))
+    return data
+
+
 def create_issue(supplied):
     """`createIssue`: a new open issue in the board's one repository, numbered after every
-    issue it holds, linked under its parent when one is named, and GitHub's own URL for it."""
+    issue it holds, linked under its parent when one is named, filed on the board when
+    `projectV2Ids` names it, and GitHub's own URL for it."""
     if (not isinstance(supplied, dict) or supplied.get("repositoryId") != "REPOSITORY"
             or not isinstance(supplied.get("title"), str) or not supplied["title"].strip()
             or not isinstance(supplied.get("body", ""), str)
-            or set(supplied) - {"repositoryId", "title", "body", "parentIssueId"}
+            or set(supplied) - {"repositoryId", "title", "body", "parentIssueId", "projectV2Ids"}
+            or supplied.get("projectV2Ids") not in [None, ["BOARD"]]
             or supplied.get("parentIssueId") not in [None, *state["issues"]]):
         raise ValueError("invalid createIssue input")
     number = max([held["number"] for held in state["issues"].values()], default=0) + 1
     name = "%sI_%d" % (seed.get("created_prefix", ""), number)
     state["issues"][name] = {"body": supplied.get("body", ""), "status": None, "state": "OPEN",
                              "reason": None, "title": supplied["title"], "number": number,
-                             "parent": supplied.get("parentIssueId"), "member": False,
+                             "parent": supplied.get("parentIssueId"),
+                             "member": supplied.get("projectV2Ids") is not None,
                              "url": "https://github.com/%s/issues/%d" % (state["repository"],
                                                                          number)}
     return name
+
+
+CREATED_ITEM = re.compile(r"\bi(\d+):node\(id:\$id\1\) @include\(if:\$read\1\)")
+
+
+def created_board_items(query, variables):
+    """`CREATED_BOARD_ITEMS`: every `i<n>` alias whose `$read<n>` holds, answered as the issue
+    `$id<n>` with the board items it is on, each with its `Status` as the board set it; an
+    issue not yet on the board is on none."""
+    slots = [int(n) for n in CREATED_ITEM.findall(query)]
+    if not slots or not isinstance(variables.get("statusName"), str):
+        raise ValueError("a read of created board items names no slot or status field")
+    data = {}
+    for n in slots:
+        read = variables.get("read%d" % n)
+        if not isinstance(read, bool):
+            raise ValueError("slot %d of a read of created board items has no read flag" % n)
+        if not read:
+            continue
+        name = variables.get("id%d" % n)
+        if not isinstance(name, str) or name not in state["issues"]:
+            raise ValueError("slot %d of a read of created board items names no issue" % n)
+        held = state["issues"][name]
+        items = ([{"id": "ITEM-" + name, "project": {"id": "BOARD"},
+                   "status": None if held["status"] is None else {"name": held["status"]}}]
+                 if held.get("member") else [])
+        data["i%d" % n] = {"id": name, "projectItems": connection(items)}
+    return data
 
 
 def add_item(supplied):
@@ -427,6 +477,8 @@ class Handler(BaseHTTPRequestHandler):
                                              "subIssue": {"id": supplied["subIssueId"]}}}}
         if "addProjectV2ItemById(" in query:
             return {"data": {"addProjectV2ItemById": add_item(variables.get("input"))}}
+        if WIDE_FIELD.search(query):
+            return {"data": wide_fields(query, variables)}
         if "second:updateProjectV2ItemFieldValue(" in query:
             return {"data": batched_fields(query, variables)}
         if "updateProjectV2ItemFieldValue(" in query:
@@ -439,6 +491,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"data": {"updateProjectV2ItemFieldValue": written}}
         if "clearProjectV2ItemFieldValue(" in query:
             return {"data": {"clearProjectV2ItemFieldValue": write_field(variables.get("input"), True)}}
+        if CREATED_ITEM.search(query):
+            return {"data": created_board_items(query, variables)}
         if "node(id:" in query:
             name = variables.get("id")
             if not isinstance(name, str) or name not in state["issues"]:
