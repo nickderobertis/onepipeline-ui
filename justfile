@@ -718,3 +718,7 @@ lint-llm-diff base="origin/main" *nx_args:
     # run-commands output on `close`.
     export NX_RUN_COMMANDS_DIRECTLY=false
     LLMLINT_DIFF_BASE_SHA="$sha" exec bash scripts/nx.sh run onepipeline-ui-judged-diff:lint-llm-diff "$@"
+
+# Throwaway visual spike: re-captures the plan-current-version-only mock.
+spike-plan-current-screens *ARGS:
+    @node scripts/spike-plan-current-screens.mjs {{ARGS}}

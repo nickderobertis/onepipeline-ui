@@ -8,7 +8,32 @@ import {
   TooltipTrigger,
 } from "@oneharness/ui";
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
-import { Activity, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  Activity,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  Hand,
+  LoaderCircle,
+  type LucideIcon,
+} from "lucide-react";
+
+/** The icon the run state badge gives each state (spike mock). */
+const SPIKE_STATE_ICONS: Record<string, LucideIcon> = {
+  running: LoaderCircle,
+  complete: CircleCheck,
+  waiting: Hand,
+  failed: CircleX,
+};
+import {
+  CUSTOM_KINDS,
+  KIND_COLOURS,
+  SPIKE_MODE,
+  shortName,
+} from "../../spike/fixture";
+import { openSpikePage } from "../../spike/ProjectPageMock";
 import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
 
 /** The nesting level a row is drawn at, as the custom property its CSS indents by. */
@@ -151,9 +176,30 @@ export function RunNavigation({
                         )
                       }
                     />
+                    {SPIKE_MODE === "after" && (
+                      <span
+                        aria-hidden="true"
+                        className="spike-swatch"
+                        style={{ background: KIND_COLOURS[kind] ?? "#94a3b8" }}
+                      />
+                    )}
                     {kind}
+                    {SPIKE_MODE === "after" && CUSTOM_KINDS.has(kind) && (
+                      <span className="spike-custom">custom</span>
+                    )}
                   </label>
                 ))}
+                {SPIKE_MODE === "after" && (
+                  <label>
+                    <input defaultChecked type="checkbox" />
+                    <span
+                      aria-hidden="true"
+                      className="spike-swatch"
+                      style={{ background: "#94a3b8" }}
+                    />
+                    No kind
+                  </label>
+                )}
               </fieldset>
             </details>
           )}
@@ -293,7 +339,11 @@ function ProjectGroup({
         />
         <button
           className="project-open"
-          onClick={() => navigation.openProject(project.key)}
+          onClick={() =>
+            SPIKE_MODE === "after"
+              ? openSpikePage(project.label)
+              : navigation.openProject(project.key)
+          }
           title={project.label}
           type="button"
         >
@@ -315,6 +365,7 @@ function ProjectGroup({
             <RunRow
               depth={depth + 1}
               key={run.row.id}
+              label={project.label}
               navigation={navigation}
               onSelect={onSelect}
               run={run}
@@ -334,12 +385,14 @@ function ProjectGroup({
  */
 function RunRow({
   run,
+  label,
   depth,
   navigation,
   selectedRunId,
   onSelect,
 }: {
   readonly run: RunBranch;
+  readonly label: string;
   readonly depth: number;
   readonly navigation: ProjectNavigation;
   readonly selectedRunId?: string;
@@ -372,17 +425,44 @@ function RunRow({
           type="button"
           {...{ [ROW_KEY_ATTRIBUTE]: `run:${row.id}` }}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role="img"
-                aria-label={row.state}
-                className={cn("run-dot", stateDotClass(row.state))}
-              />
-            </TooltipTrigger>
-            <TooltipContent>{row.state}</TooltipContent>
-          </Tooltip>
-          <span className="run-link-name">{row.name}</span>
+          {SPIKE_MODE === "after" && (
+            <span
+              aria-hidden="true"
+              className="spike-kind-line"
+              style={{
+                background: row.kind ? KIND_COLOURS[row.kind] : "#94a3b8",
+              }}
+            />
+          )}
+          {SPIKE_MODE === "after" ? (
+            (() => {
+              const Icon = SPIKE_STATE_ICONS[row.state] ?? CircleDashed;
+              return (
+                <Icon
+                  aria-label={row.state}
+                  className="spike-state-icon"
+                  role="img"
+                  size={13}
+                />
+              );
+            })()
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  role="img"
+                  aria-label={row.state}
+                  className={cn("run-dot", stateDotClass(row.state))}
+                />
+              </TooltipTrigger>
+              <TooltipContent>{row.state}</TooltipContent>
+            </Tooltip>
+          )}
+          <span className="run-link-name">
+            {SPIKE_MODE === "after"
+              ? shortName(row.name, label, row.kind)
+              : row.name}
+          </span>
         </button>
       </div>
       {open && (
@@ -391,6 +471,7 @@ function RunRow({
             <RunRow
               depth={depth + 1}
               key={child.row.id}
+              label={label}
               navigation={navigation}
               onSelect={onSelect}
               run={child}

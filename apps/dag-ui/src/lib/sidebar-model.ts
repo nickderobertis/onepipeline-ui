@@ -1,6 +1,7 @@
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { nodeCountSummary } from "./run-model";
 import { NO_PROJECT_KEY } from "./useUrlSelection";
+import { oneRowPerProject, SPIKE_MODE } from "../spike/fixture";
 
 /** One project of the sidebar, derived from the trimmed rows a subscription pushes. */
 export interface SidebarGroup {
@@ -254,13 +255,14 @@ export function navigationTree(
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
         left.key.localeCompare(right.key),
     );
-  return {
+  const tree = {
     sessions,
     groups: projectsOf(
       roots.filter((row) => row.session === null),
       "project",
     ),
   };
+  return SPIKE_MODE === "after" ? oneRowPerProject(tree) : tree;
 }
 
 /** Where `runId` is drawn in `tree`, or `undefined` where it is not drawn. */

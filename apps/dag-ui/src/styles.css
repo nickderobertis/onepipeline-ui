@@ -4359,3 +4359,85 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Throwaway visual spike (plan-current-version-only): mocked kind lines, the
+   waiting hand, the kind swatches and the project page's Outputs section. */
+.spike-kind-line {
+  align-self: stretch;
+  width: 3px;
+  min-height: 14px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.spike-state-icon {
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.spike-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+.spike-custom {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--muted-foreground);
+}
+.spike-project {
+  padding: 32px;
+  max-width: 880px;
+}
+.spike-project h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 4px 0 24px;
+}
+.spike-outputs h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.spike-outputs > ul > li {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+}
+.spike-outputs a {
+  color: var(--info);
+  font-weight: 500;
+  text-decoration: underline;
+}
+.spike-outputs p {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  margin: 4px 0 8px;
+}
+.spike-outputs li ul {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.spike-chip {
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.spike-chip[data-state="valid"] {
+  color: var(--success);
+  border-color: var(--success);
+}
+.spike-chip[data-state="void"] {
+  color: var(--destructive);
+  border-color: var(--destructive);
+}
+.spike-chip[data-state="none"] {
+  color: var(--muted-foreground);
+}
+.run-link:has(> .spike-kind-line) {
+  grid-template-columns: 3px 13px minmax(0, 1fr);
+  gap: 6px;
+}
