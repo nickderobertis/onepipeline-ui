@@ -1146,3 +1146,21 @@ its domain and its records' shape on every route, and its whole conversation onl
 `POST /api/v2/runs/{run}/nodes/{node}/unsealed` to a body carrying the domain's key, under the
 reader `dag-view` (`docs/contract.md`). The move is announced as a break:
 `ApiError::from_engine` takes 0.130's `onepipeline::Error`.
+
+0.133.2 is the engine carrying both fixes to the largest measured drains on a host's shared
+GitHub allowance: 0.133.1 links onevcs 0.73.5, whose publication watch reads each check execution
+once (onepipeline#2050, onevcs#632), and 0.133.2 copies to the board only the task a human-items
+write wrote, retrying an owed projection by its own next write or a rate-limited recovery pass
+(onepipeline#2044, #1703). A host holds this reader to the engine its dispatches run, so it could
+adopt neither fix until this line moved. Between them 0.131 to 0.133.0 add a domain's reply
+export, keep a private task's identities out of a public branch name, wait on cross-run
+dependencies and report each pending note's wait in status; every field they add to a record this
+crate serves is optional and passes through as recorded. This crate moves to it with onevcs 0.73.5,
+onejudge 0.29.1 and the onetaskgraph family at 0.19.2, the releases 0.133.2 requires, and every
+other sibling where 0.130.0 left it. onetaskgraph 0.19's GitHub plugin files a created issue on its
+board through `createIssue`'s `projectV2Ids`, reads the board item back with `CREATED_BOARD_ITEMS`
+and writes its fields in one `WRITE_FIELD_VALUES` batch, so the loopback board
+(`tests/support/github_board.py`) answers those documents; and it refuses an environment
+`default_sources` naming a source its configuration lacks, so every server and CLI a journey starts
+meets none of the suite's own `ONETASKGRAPH_*` settings. The move is announced as a break:
+`ApiError::from_engine` takes 0.133's `onepipeline::Error`.

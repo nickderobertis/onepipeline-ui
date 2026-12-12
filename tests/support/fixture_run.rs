@@ -28,6 +28,18 @@ pub const RUNS_DIR: &str = "runs";
 /// every directory under a runs root is a claim to be a run.
 pub const GRAPH_RECORDS_DIR: &str = "oneagentgraph";
 
+/// Every `ONETASKGRAPH_*` variable this suite's own environment carries: the plan-store
+/// settings of the dispatch running it — its sources and its `default_sources` — which a
+/// server or CLI a journey starts must meet none of, because the plan-store library merges
+/// them into the configuration it reads and refuses a `default_sources` naming a source
+/// that configuration lacks. A journey that wants one sets it after removing these.
+pub fn host_plan_store_variables() -> Vec<String> {
+    std::env::vars_os()
+        .filter_map(|(name, _)| name.into_string().ok())
+        .filter(|name| name.starts_with("ONETASKGRAPH_"))
+        .collect()
+}
+
 /// A fresh workspace laid out the way every served root here is: the runs
 /// root under [`RUNS_DIR`], with room beside it for the graph records under
 /// [`GRAPH_RECORDS_DIR`]. Returns the workspace — dropped, it is gone — and the

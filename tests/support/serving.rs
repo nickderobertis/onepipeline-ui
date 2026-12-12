@@ -443,7 +443,12 @@ impl Serving {
                 .env_remove(onepipeline_ui::store::GRAPH_RECORDS_ENV)
                 .env("HOME", home),
         };
-        for name in removed {
+        // Nor the operator's plan-store settings in the environment, which the
+        // store an adopted driver links merges over the user layer above.
+        for name in fixture_run::host_plan_store_variables()
+            .iter()
+            .chain(removed)
+        {
             command.env_remove(name);
         }
         command.envs(environment.iter().copied());
