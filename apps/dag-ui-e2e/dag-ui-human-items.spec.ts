@@ -692,7 +692,12 @@ test("the sidebar's kinds stay on Action items and a run selected from it leaves
     0,
   );
   await expect(page.getByRole("heading", { name: "Outputs" })).toBeVisible();
-  await nav.locator(".run-link").first().click();
+  await nav
+    .getByRole("list", { name: /^Runs of / })
+    .getByRole("button")
+    .filter({ has: page.getByRole("img") })
+    .first()
+    .click();
   await expect(page).toHaveURL(/[?&]run=/u);
   const run = new URL(page.url()).searchParams.get("run");
   if (run === null) throw new Error(`no run selected at ${page.url()}`);
