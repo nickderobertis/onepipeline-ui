@@ -227,7 +227,9 @@ test("offers no kind to filter when no served run carries a kind, only the colou
       ),
     ).toEqual([]);
     await expect(navigation(page).getByRole("button").first()).toBeVisible();
-    await navigation(page).getByText(/^Run kinds: 0 of 0$/).click();
+    await navigation(page)
+      .getByText(/^Run kinds: 0 of 0$/)
+      .click();
     await expect(navigation(page).getByRole("checkbox")).toHaveCount(0);
     await expect(
       navigation(page).getByRole("group", { name: "Run kinds", exact: true }),

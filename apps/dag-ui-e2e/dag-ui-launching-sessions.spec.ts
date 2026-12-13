@@ -80,7 +80,9 @@ const projectToggle = (group: Locator, label: string): Locator =>
   });
 /** A run's row: its state word, then its whole id. */
 const runRow = (scope: Locator, id: string): Locator =>
-  scope.getByRole("button", { name: new RegExp(`^[A-Za-z ]+ ${literal(id)}$`) });
+  scope.getByRole("button", {
+    name: new RegExp(`^[A-Za-z ]+ ${literal(id)}$`),
+  });
 /** Every run row under `scope`, chevrons left out. */
 const runRows = (scope: Locator): Locator =>
   scope.getByRole("button", { name: /^[A-Za-z ]+ dag-ui-session-/ });

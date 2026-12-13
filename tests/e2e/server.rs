@@ -45,10 +45,10 @@ fn two_runs() -> Serving {
     })
 }
 
-/// Every successful response carries the schema-version preamble.
+/// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(32), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(33), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -410,6 +410,9 @@ fn every_route_over(
         // `unavailable` over a runs root like this one, and
         // `tests/e2e/human_items.rs` drives every one of them.
         .filter(|route| !route.path.starts_with(routes::HUMAN_ITEMS))
+        // Outputs read the plan store, not the run; plan_outputs.rs drives
+        // their SDK-owned response without the run projection's envelope.
+        .filter(|route| route.path != routes::PROJECT_OUTPUTS)
         .map(|route| route.path)
         .map(|template| {
             let path = template

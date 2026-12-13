@@ -25,7 +25,10 @@ export const PROJECT_OUTPUTS_DIR = join(
  * The journeys one whole run of the project-page journeys records: the page's
  * own reads, and the budget's workload — a compressed hour of two tabs.
  */
-export const PROJECT_OUTPUT_JOURNEYS = ["page-reads", "hour-of-two-tabs"] as const;
+export const PROJECT_OUTPUT_JOURNEYS = [
+  "page-reads",
+  "hour-of-two-tabs",
+] as const;
 
 /** The journey whose tabs' outputs requests, summed, are the budget's figure. */
 export const HOUR_JOURNEY = "hour-of-two-tabs";

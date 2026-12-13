@@ -14,7 +14,9 @@
 //! request is the regression this guards.
 
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::path::Path;
+#[cfg(target_os = "linux")]
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -25,9 +27,11 @@ use crate::plan_outputs_support as plan;
 use crate::serving::Serving;
 
 /// The golden the route's body is pinned in.
+#[cfg(target_os = "linux")]
 const GOLDEN: &str = "project-outputs.json";
 
 /// How long a live update may take to reach a tab.
+#[cfg(target_os = "linux")]
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// The route for `project`, its id path-encoded as a browser sends it.
@@ -64,6 +68,7 @@ fn plan_workspace() -> (tempfile::TempDir, std::path::PathBuf, plan::PlanOutputs
 
 /// The listing `onepipeline plan outputs --json` prints from `dir`: the engine's
 /// own serialization of its `PlanOutputs`.
+#[cfg(target_os = "linux")]
 fn engines_listing(dir: &Path, root: &Path, config: &Path) -> Value {
     let mut command = std::process::Command::new(crate::sibling::binary());
     for name in fixture_run::host_plan_store_variables() {
@@ -92,6 +97,7 @@ fn engines_listing(dir: &Path, root: &Path, config: &Path) -> Value {
 
 /// `listing` with what moves between two runs of a journey made stable: each
 /// document's path under the workspace and each attestation's instant.
+#[cfg(target_os = "linux")]
 fn pinned(listing: &Value, dir: &Path) -> Value {
     let prefix = dir.display().to_string();
     let mut pinned = listing.clone();
@@ -107,6 +113,7 @@ fn pinned(listing: &Value, dir: &Path) -> Value {
 }
 
 /// Hold `served` to the golden, or rewrite it under `UPDATE_CONTRACT_FIXTURES`.
+#[cfg(target_os = "linux")]
 fn pin_golden(served: &Value) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
@@ -127,6 +134,7 @@ fn pin_golden(served: &Value) {
 }
 
 /// Open a sidebar subscription's stream, answering its stream.
+#[cfg(target_os = "linux")]
 fn sidebar_tab(serving: &Serving) -> http::Stream {
     let subscribed = http::post(
         serving.address,
@@ -150,6 +158,7 @@ fn sidebar_tab(serving: &Serving) -> http::Stream {
 
 /// Append one record to the plan's run and wait for the `run.changed` frame it
 /// sends the tab.
+#[cfg(target_os = "linux")]
 fn invalidate(serving: &Serving, tab: &mut http::Stream, marker: &str) {
     let journal = serving.run_dir(fixture_run::RUN_ID).join("events.jsonl");
     crate::live_journal::append_lines(
