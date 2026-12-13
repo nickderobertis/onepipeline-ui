@@ -556,9 +556,37 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
       "request-load-budget.mjs",
       "drawer-open-budget.mjs",
       "drawer-open.ts",
+      "project-outputs-budget.mjs",
+      "project-outputs.ts",
     ])
       cpSync(`apps/dag-ui-e2e/${file}`, join(tree, file));
     mkdirSync(join(tree, "telemetry/drawer-open"), { recursive: true });
+    mkdirSync(join(tree, "telemetry/project-outputs"), { recursive: true });
+    const outputs = (requests) => {
+      for (const journey of ["page-reads", "hour-of-two-tabs"])
+        writeFileSync(
+          join(tree, `telemetry/project-outputs/${journey}.json`),
+          JSON.stringify({
+            journey,
+            recorded_at: "2026-12-13T00:00:00.000Z",
+            tabs: [
+              {
+                opens: 6,
+                refreshes: 4,
+                frames: 300,
+                outputs_requests: requests,
+              },
+              {
+                opens: 6,
+                refreshes: 4,
+                frames: 300,
+                outputs_requests: requests,
+              },
+            ],
+          }),
+        );
+    };
+    outputs(10);
     symlinkSync(resolve("node_modules"), join(scratch, "node_modules"), "dir");
     const { command } = JSON.parse(
       readFileSync("apps/dag-ui-e2e/project.json", "utf8"),
@@ -599,7 +627,11 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
     );
     assert.deepEqual(
       Object.keys(before).sort(),
-      [...DAG_UI.map(([id]) => id), DRAWER_OPEN].sort(),
+      [
+        ...DAG_UI.map(([id]) => id),
+        DRAWER_OPEN,
+        "dag-ui-project-outputs-reads-per-hour",
+      ].sort(),
       held.stderr,
     );
     assert.equal(before[DRAWER_OPEN].verdict, "within", held.stderr);
@@ -621,6 +653,16 @@ test("dag-ui-e2e:budgets still fails on each figure over its line", () => {
         id,
       );
     }
+    outputs(11);
+    const tooManyOutputs = check(committed);
+    assert.equal(tooManyOutputs.status, 1, tooManyOutputs.stderr);
+    assert.equal(
+      JSON.parse(tooManyOutputs.stdout).results.find(
+        (result) => result.id === "dag-ui-project-outputs-reads-per-hour",
+      ).verdict,
+      "over",
+    );
+    outputs(10);
     opened(100000);
     const slow = check(committed);
     assert.equal(slow.status, 1, slow.stderr);
