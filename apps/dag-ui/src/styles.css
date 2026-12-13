@@ -2659,6 +2659,11 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   .update-setting select {
     height: 44px;
   }
+  /* A swatch is pressed by a thumb as a checkbox's label is. */
+  .kind-swatch {
+    width: 44px;
+    height: 44px;
+  }
   /* The words are the summary's whole height, so pressing them is pressing it. */
   .kind-filter > summary {
     padding-block: 0;

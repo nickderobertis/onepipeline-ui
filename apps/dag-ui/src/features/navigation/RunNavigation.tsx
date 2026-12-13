@@ -426,7 +426,7 @@ function RunRow({
         )}
         <button
           aria-current={selected ? "page" : undefined}
-          aria-label={row.id}
+          aria-label={`${state.word} ${row.id}`}
           className="run-link"
           data-active={selected}
           data-kind={row.kind ?? undefined}

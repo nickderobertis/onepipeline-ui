@@ -680,14 +680,20 @@ test("the sidebar's kinds stay on Action items and a run selected from it leaves
   await expect(
     page.getByRole("heading", { name: "Action items" }),
   ).toBeVisible();
+  // A project's name leaves the page for the project's own, and one of its
+  // runs for that run's.
   await nav
     .getByRole("button", { name: /shown runs$/ })
     .first()
     .click();
   await expect(page).not.toHaveURL(/human-items/u);
+  await expect(page).toHaveURL(/[?&]project=/u);
   await expect(page.getByRole("heading", { name: "Action items" })).toHaveCount(
     0,
   );
+  await expect(page.getByRole("heading", { name: "Outputs" })).toBeVisible();
+  await nav.locator(".run-link").first().click();
+  await expect(page).toHaveURL(/[?&]run=/u);
   const run = new URL(page.url()).searchParams.get("run");
   if (run === null) throw new Error(`no run selected at ${page.url()}`);
   await expect(page.getByRole("region", { name: "Run header" })).toBeVisible();

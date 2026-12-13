@@ -27,6 +27,7 @@
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
  *                      | --readability-corpus | --human-items-world NAME
+ *                      | --plan-navigation-corpus
  *                      | --run-state-corpus --live-driver-pid PID]
  *                                                  build the fixture and serve it,
  *                                                  the browser view beside it with --ui;
@@ -59,7 +60,10 @@
  *                                                  (`human-items-world.mjs`);
  *                                                  the run-state badge's with
  *                                                  --run-state-corpus, a run on
- *                                                  this host driven by PID
+ *                                                  this host driven by PID; one
+ *                                                  plan's runs across sessions,
+ *                                                  and its registered outputs,
+ *                                                  with --plan-navigation-corpus
  *   serve-fixture.mjs --workspace DIR --settle-dashboard | --remove-run ID
  *                     | --remove-page-runs | --grow-worker-session N
  *                     | --record-activity NAME --activity-detail TEXT
@@ -100,6 +104,7 @@ import {
 } from "./facts-file.ts";
 import harnessBinaries from "./harness-binaries.json" with { type: "json" };
 import { humanItemsWorld } from "./human-items-world.mjs";
+import { ENGINE, planId, writePlanHost } from "./plan-outputs-world.mjs";
 import {
   buildCommandStepsRuns,
   buildConversationFocusRuns,
@@ -108,6 +113,7 @@ import {
   buildJudgeTurnsRuns,
   buildLargeRunViews,
   buildParentLoopRuns,
+  buildPlanNavigationRuns,
   buildPreservedRuns,
   buildProjectCentricRuns,
   buildReadabilityRuns,
@@ -135,6 +141,7 @@ import {
   launchingHistoryDir,
   overridesDir,
   parentLoopFacts,
+  planNavigationFacts,
   preservedFacts,
   projectCentricFacts,
   readabilityFacts,
@@ -167,6 +174,42 @@ import { thisHost } from "./this-host.mjs";
 const WORKSPACE_PREFIX = "dag-ui-e2e-";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/**
+ * A plan's four registered outputs, every one linked from its front matter, the
+ * spike report edited after its review.
+ */
+const PROJECT_CENTRIC_OUTPUTS = [
+  {
+    file: "design",
+    template: "design-doc",
+    description: "The plan's design, approved before it is built.",
+    title: "The design",
+    url: "https://docs.example.com/project-centric/design",
+  },
+  {
+    file: "spike",
+    template: "spike-report",
+    description: "What a spike found.",
+    title: "What the spike found",
+    url: "https://docs.example.com/project-centric/spike",
+    editedAfterReview: true,
+  },
+  {
+    file: "rollout",
+    template: "rollout-plan",
+    description: "How the change reaches every host.",
+    title: "The rollout",
+    url: "https://docs.example.com/project-centric/rollout",
+  },
+  {
+    file: "retro",
+    template: "retrospective",
+    description: "What the plan taught, once it landed.",
+    title: "The retrospective",
+    url: "https://docs.example.com/project-centric/retro",
+  },
+];
 
 /**
  * Where a server over `workspace` traces its requests: one file per fixture
@@ -446,6 +489,9 @@ async function serve(workspace, port, ui, corpus) {
   // Nor the operator's own configuration: their `human_items` and plan-store
   // settings are their host's, and a corpus that wants some names its own.
   delete fixtureEnvironment.ONEPIPELINE_CONFIG;
+  // Nor which template root registers a plan's outputs: a corpus whose plans
+  // have outputs names its own.
+  delete fixtureEnvironment.ONEPIPELINE_TEMPLATE_ROOT;
   fixtureEnvironment.XDG_CONFIG_HOME = join(workspace, "config");
   // What a corpus's own world must not inherit from this caller: the action-
   // items world's plan-store sources and host configuration are its own.
@@ -563,6 +609,7 @@ function parseArgs(argv) {
     "--unresolved-workspaces",
     "--preserved-corpus",
     "--project-centric-corpus",
+    "--plan-navigation-corpus",
     "--parent-loop-corpus",
     "--live-updates-corpus",
     "--transcripts-corpus",
@@ -936,17 +983,19 @@ if (args.stall) {
         // Two runs whose parent labels name each other.
         corpus = { build: buildParentLoopRuns, facts: parentLoopFacts };
       } else if (args["project-centric-corpus"]) {
+        // The plan host the server is started in: the project-centric plan's
+        // four registered outputs, every one linked and one edited after its
+        // review, and the ordering plan, which has none.
+        const host = join(workspace, "plan-host");
         corpus = {
           build: (root) => {
             buildProjectCentricRuns(root);
-            const engine = join(
-              REPO_ROOT,
-              ".tools",
-              "bin",
-              process.platform === "win32" ? "onepipeline.exe" : "onepipeline",
-            );
+            writePlanHost(host, {
+              "project-centric": PROJECT_CENTRIC_OUTPUTS,
+              ordering: [],
+            });
             execFileSync(
-              engine,
+              ENGINE,
               [
                 "label",
                 "project-before-labels",
@@ -961,7 +1010,37 @@ if (args.stall) {
               },
             );
           },
-          facts: projectCentricFacts,
+          facts: () => ({
+            ...projectCentricFacts(),
+            outputs: {
+              plan: planId("project-centric"),
+              listed: PROJECT_CENTRIC_OUTPUTS,
+              empty: planId("ordering"),
+              // A source the host's store does not configure: the engine
+              // refuses the listing.
+              refused: "github:example/other",
+            },
+          }),
+          cwd: host,
+          environment: {
+            ONEPIPELINE_TEMPLATE_ROOT: join(host, "template-host"),
+          },
+        };
+      } else if (args["plan-navigation-corpus"]) {
+        const host = join(workspace, "plan-host");
+        corpus = {
+          build: (root) => {
+            buildPlanNavigationRuns(root, workspace);
+            writePlanHost(host, {
+              "approval-board": PROJECT_CENTRIC_OUTPUTS.slice(0, 2),
+            });
+          },
+          facts: planNavigationFacts,
+          cwd: host,
+          environment: {
+            ONEHARNESS_HISTORY_DIR: launchingHistoryDir(workspace),
+            ONEPIPELINE_TEMPLATE_ROOT: join(host, "template-host"),
+          },
         };
       } else if (args["transcripts-corpus"]) {
         // Turns read whole from their transcripts: a history store beside the
