@@ -22,6 +22,8 @@
       "//": "Its conversation-focus journeys record what each opening of panels' worker conversation cost the page, which `budgets` reads (drawer-open.ts).",
       "command": "npx playwright test --config apps/dag-ui-e2e/playwright.config.ts",
       "outputs": [
+        "{projectRoot}/telemetry/project-outputs/page-reads.json",
+        "{projectRoot}/telemetry/project-outputs/hour-of-two-tabs.json",
         "{projectRoot}/telemetry/drawer-open/open-in-place-1440x900.json",
         "{projectRoot}/telemetry/drawer-open/open-in-place-390x844.json",
         "{projectRoot}/telemetry/drawer-open/close-from-inside-1440x900.json",
@@ -95,6 +97,11 @@
         "{projectRoot}/telemetry/request-load.json",
         "{projectRoot}/drawer-open-budget.mjs",
         "{projectRoot}/drawer-open.ts",
+        "{projectRoot}/project-outputs-budget.mjs",
+        "{projectRoot}/project-outputs.ts",
+        {
+          "dependentTasksOutputFiles": "**/telemetry/project-outputs/*.json"
+        },
         {
           "dependentTasksOutputFiles": "**/telemetry/drawer-open/*.json"
         },

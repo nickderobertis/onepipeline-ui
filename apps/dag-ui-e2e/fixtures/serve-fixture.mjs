@@ -508,7 +508,9 @@ async function serve(workspace, port, ui, corpus) {
       // A quarter of the default: the live-update journeys wait for the stream to
       // notice a change on disk, and that wait is the slowest part of each of them.
       "--poll-interval-ms",
-      "125",
+      // The compressed hour still crosses the real sidebar's ten-poll
+      // coalescing window for each update, without spending an hour on it.
+      args["project-outputs-hour"] ? "5" : "125",
       // The session the server acts as: the one the supervising runs were
       // launched by, so a stop on one of them is the owner's and a stop on any
       // other run is refused naming its owner — and the unwatched report is
@@ -609,6 +611,7 @@ function parseArgs(argv) {
     "--unresolved-workspaces",
     "--preserved-corpus",
     "--project-centric-corpus",
+    "--project-outputs-hour",
     "--plan-navigation-corpus",
     "--parent-loop-corpus",
     "--live-updates-corpus",
@@ -1018,7 +1021,7 @@ if (args.stall) {
               empty: planId("ordering"),
               // A source the host's store does not configure: the engine
               // refuses the listing.
-              refused: "github:example/other",
+              refused: "github:other",
             },
           }),
           cwd: host,

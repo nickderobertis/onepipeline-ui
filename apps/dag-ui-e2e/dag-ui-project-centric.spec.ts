@@ -169,9 +169,23 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
     const filteredLanding = new URL(page.url());
     filteredLanding.searchParams.delete("run");
     await page.goto(filteredLanding.href);
-    await expect(page).toHaveURL(/run=project-design/);
+    await expect(page).toHaveURL(/[?&]project=local-md%3Aproject-centric(&|$)/);
+    expect(new URL(page.url()).searchParams.has("run")).toBe(false);
+    expect(new URL(page.url()).searchParams.getAll("hide-kind")).toEqual([
+      "planning",
+      "spikes",
+      "follow-ups",
+    ]);
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "project-centric",
+        exact: true,
+      }),
+    ).toBeVisible();
     await nav.getByText(/^Run kinds:/).click();
     await expandProjects(page);
+    await group.getByRole("button", { name: / project-design$/ }).click();
     for (const kind of ["planning", "spikes", "follow-ups"]) {
       await expect(
         nav.getByRole("checkbox", { name: kind, exact: true }),
@@ -225,7 +239,7 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
     for (const [index, id] of expectedOrder.entries())
       await expect(
         ordering.getByRole("list").getByRole("button").nth(index),
-      ).toContainText(id);
+      ).toHaveAccessibleName(new RegExp(` ${id}$`));
     await ordering.getByRole("button", { name: /shown runs$/ }).click();
     await expect(page).toHaveURL(/[?&]project=local-md%3Aordering(&|$)/);
     await openProject.click();
@@ -343,11 +357,17 @@ async function openPage(
   reads: TabReads,
   address: string,
 ): Promise<void> {
+  const subscribed = page.waitForResponse(
+    (response) =>
+      response.headers()["content-type"]?.startsWith("text/event-stream") ===
+      true,
+  );
   await page.goto(address);
   reads.opens += 1;
   await expect(
     outputsSection(page).getByRole("list", { name: "Plan outputs" }),
   ).toBeVisible();
+  await subscribed;
 }
 
 /** Refresh the Outputs section from its own control and wait for the read. */
@@ -397,7 +417,11 @@ test("a project's page lists its plan's outputs, says when there are none, and s
     const list = outputsSection(page).getByRole("list", {
       name: "Plan outputs",
     });
-    await expect(list.getByRole("listitem", { name: /./ })).toHaveCount(4);
+    await expect(
+      list.getByRole("listitem").filter({
+        has: page.getByRole("link"),
+      }),
+    ).toHaveCount(4);
     for (const output of outputs.listed) {
       const row = list.getByRole("listitem", {
         name: output.title,
@@ -406,7 +430,9 @@ test("a project's page lists its plan's outputs, says when there are none, and s
       await expect(
         row.getByRole("link", { name: output.title, exact: true }),
       ).toHaveAttribute("href", output.url);
-      await expect(row.getByText(output.description, { exact: true })).toBeVisible();
+      await expect(
+        row.getByText(output.description, { exact: true }),
+      ).toBeVisible();
       await expect(
         row.getByRole("list", { name: `Attestations of ${output.title}` }),
       ).toHaveText(
@@ -419,7 +445,11 @@ test("a project's page lists its plan's outputs, says when there are none, and s
     expect(reads.outputs_requests).toBe(1);
     await refreshOutputs(page, reads);
     expect(reads.outputs_requests).toBe(2);
-    await expect(list.getByRole("listitem", { name: /./ })).toHaveCount(4);
+    await expect(
+      list.getByRole("listitem").filter({
+        has: page.getByRole("link"),
+      }),
+    ).toHaveCount(4);
     recordProjectOutputs("page-reads", [reads]);
 
     // A plan the store holds with no registered output says so.
@@ -458,6 +488,7 @@ test("an hour of two tabs on a plan's project page reads its outputs once per op
   test.setTimeout(300_000);
   const server = await startFixtureServer("project-outputs-hour", [
     "--project-centric-corpus",
+    "--project-outputs-hour",
   ]);
   try {
     const { outputs } = outputsFactsSchema.parse(server.facts);
@@ -489,21 +520,20 @@ test("an hour of two tabs on a plan's project page reads its outputs once per op
     const perOpen = HOUR.frames / HOUR.opens;
     for (let open = 0; open < HOUR.opens; open += 1) {
       for (const tab of tabs) await openPage(tab.page, tab.reads, address);
-      // Every tab takes this open's share of the hour's frames before the next
-      // record is written: a record written while a tab is still subscribing
-      // is folded into its snapshot rather than sent as a frame, so it is
-      // written again until each tab has had it as one.
-      const target = tabs.map((tab) => tab.reads.frames + perOpen);
-      while (tabs.some((tab, at) => tab.reads.frames < (target[at] ?? 0))) {
+      // Both streams are open before writing, and both receive each update
+      // before the next append, so coalescing cannot shorten the workload.
+      for (let frame = 0; frame < perOpen; frame += 1) {
         const before = tabs.map((tab) => tab.reads.frames);
         append();
         await expect
           .poll(
-            () => tabs.every((tab, at) => tab.reads.frames > (before[at] ?? 0)),
-            { timeout: 5_000 },
+            () =>
+              tabs.every(
+                (tab, at) => tab.reads.frames === (before[at] ?? 0) + 1,
+              ),
+            { timeout: 5_000, intervals: [20, 50] },
           )
-          .toBe(true)
-          .catch(() => undefined);
+          .toBe(true);
       }
       if (open < HOUR.refreshes)
         for (const tab of tabs) await refreshOutputs(tab.page, tab.reads);
@@ -513,7 +543,7 @@ test("an hour of two tabs on a plan's project page reads its outputs once per op
     for (const reads of counted) {
       expect(reads.opens).toBe(HOUR.opens);
       expect(reads.refreshes).toBe(HOUR.refreshes);
-      expect(reads.frames).toBeGreaterThanOrEqual(HOUR.frames);
+      expect(reads.frames).toBe(HOUR.frames);
       // One listing per open and per refresh, and none for any frame.
       expect(reads.outputs_requests).toBe(HOUR.opens + HOUR.refreshes);
     }
