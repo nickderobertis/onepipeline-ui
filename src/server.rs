@@ -184,6 +184,7 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
         .route(routes::EVENTS, get(events))
         .route(routes::PROJECTS, get(projects))
         .route(routes::PROJECT, get(project))
+        .route(routes::PROJECT_OUTPUTS, get(project_outputs))
         .route(routes::RUN_STOP, post(stop))
         .route(routes::SHUTDOWN, post(shutdown))
         .route(routes::UNWATCHED, get(unwatched))
@@ -1132,6 +1133,18 @@ async fn project_agents(State(serving): Store, Path(project): Path<String>) -> R
         Err(error) => return error.into_response(),
     };
     answer(move || serving.store.project_agents(&project)).await
+}
+
+/// `GET /api/v2/projects/{project}/outputs`: the engine's listing, served as
+/// the SDK serializes it. Its one read of the plan store is this request's.
+// llmlint: ignore[authorization_enforced_server_side] This is the same host-wide read surface as the project route: `docs/contract.md` has no caller principal, and the server binds to loopback by default. The host controls access to a wider bind; this handler validates the project id before asking the SDK to read its configured plan store.
+async fn project_outputs(Path(project): Path<String>) -> Response {
+    // Decoded by the router and parsed here, exactly as the project route does.
+    let project = match ProjectId::try_from(project.as_str()) {
+        Ok(project) => project,
+        Err(error) => return error.into_response(),
+    };
+    answer_record(move || crate::plan_outputs::list(&project)).await
 }
 
 /// The item a human-item route is about, validated.

@@ -164,6 +164,23 @@ function brightestChannel(color: string): number {
  * the custom property back gives its declaration text, which is never the `rgb(…)` the
  * browser reports for a `background-color`, so the two could not be compared directly.
  */
+/**
+ * The colour `styles.css` declares for a run-state slug — the one rule the
+ * run page's badge and a navigation row's icon both read — as the browser
+ * computes it.
+ */
+async function runStateColor(page: Page, slug: string): Promise<string> {
+  return page.evaluate((state) => {
+    const probe = document.createElement("div");
+    probe.dataset.runState = state;
+    probe.style.backgroundColor = "var(--run-state)";
+    document.body.append(probe);
+    const computed = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return computed;
+  }, slug);
+}
+
 async function tokenColor(page: Page, token: string): Promise<string> {
   return page.evaluate((name) => {
     const probe = document.createElement("div");
@@ -567,7 +584,7 @@ test("lists a run the strict fold cannot read at all", async ({ page }) => {
   await expandProjects(page);
   const row = page.getByRole("button", { name: RegExp(runs().legacy) });
   await expect(row).toBeVisible();
-  await expect(row).toHaveAttribute("title", /active/);
+  await expect(row).toHaveAttribute("title", / · Running( · |$)/);
 });
 
 test("counts a run's own nodes on the row that opens it", async ({ page }) => {
@@ -2664,31 +2681,35 @@ test("navigates historical DAGs from the project sidebar", async ({ page }) => {
     0,
   );
 
-  // Every row states the run's own state and whether it is still moving, so the list
-  // is readable without opening a run.
+  // Every row states the run's one state, the word its page's badge says, so the
+  // list is readable without opening a run: as the badge's icon, named by that
+  // word, and in the row's tooltip.
   await expandProjects(page);
   const liveRow = page.getByRole("button", { name: RegExp(runs().live) });
   const historyRow = page.getByRole("button", { name: RegExp(runs().history) });
-  await expect(liveRow).toHaveAttribute("title", /active/);
-  await expect(historyRow).toHaveAttribute("title", /settled/);
+  await expect(liveRow).toHaveAttribute("title", / · Waiting on you( · |$)/);
+  await expect(historyRow).toHaveAttribute("title", / · Complete( · |$)/);
+  await expect(
+    liveRow.getByRole("img", { name: "Waiting on you", exact: true }),
+  ).toBeVisible();
+  await expect(
+    historyRow.getByRole("img", { name: "Complete", exact: true }),
+  ).toBeVisible();
 
-  // The state is carried a second time by the colour of the row's mark, and never
-  // by that colour alone: an active run and a settled one are two different tones,
-  // and both rows say the word as well.
+  // The state is carried a second time by the icon's colour, and never by that
+  // colour alone: a waiting run and a complete one are two different tones.
   const markColor = (row: Locator) =>
-    row.locator(".run-dot").evaluate((mark) => getComputedStyle(mark).color);
-  expect(await markColor(liveRow)).toBe(await tokenColor(page, "--info"));
-  expect(await markColor(historyRow)).toBe(await tokenColor(page, "--success"));
-  // And it is that mark rather than a pill of its own: the row keeps its width for
-  // the run id, which is the one thing a list has to be identifiable from.
+    row.getByRole("img").evaluate((mark) => getComputedStyle(mark).color);
+  expect(await markColor(liveRow)).toBe(
+    await runStateColor(page, "waiting-on-you"),
+  );
+  expect(await markColor(historyRow)).toBe(
+    await runStateColor(page, "complete"),
+  );
+  expect(await markColor(liveRow)).not.toBe(await markColor(historyRow));
+  // And it is that icon rather than a pill of its own: the row keeps its width for
+  // the run's name, which is the one thing a list has to be identifiable from.
   await expect(liveRow.locator('[data-slot="badge"]')).toHaveCount(0);
-
-  // The live marker is a bare dot, so it carries a name of its own and repeats it on
-  // hover rather than leaving colour to say the only thing that distinguishes it.
-  const liveMarker = liveRow.getByRole("img", { name: "active" });
-  await expect(liveMarker).toBeVisible();
-  await liveMarker.hover();
-  await expect(page.getByRole("tooltip")).toContainText("active");
 
   await page.getByRole("button", { name: RegExp(runs().history) }).click();
   await expect(graphNodes(page, "done")).toContainText("archive");
@@ -3826,35 +3847,39 @@ test("tells each outcome apart by the palette's semantic tones", async ({
     await page.keyboard.press("Escape");
   }
 
-  // The run list is the other surface that states an outcome, and `settled` — the
-  // word this executor's own CLI prints — is a state the package's badge does not
-  // know at all.
+  // The run list is the other surface that states an outcome, in the run page's
+  // words and colours: `settled` — the word this executor's own CLI prints — reads
+  // Complete.
   const runRow = (runId: string): Locator =>
     page.getByRole("button", { name: RegExp(runId) });
-  const runMark = (runId: string): Locator => runRow(runId).locator(".run-dot");
+  const runMark = (runId: string): Locator => runRow(runId).getByRole("img");
   await expandProjects(page);
-  await expect(runRow(runs().history)).toHaveAttribute("title", /settled/);
+  await expect(runRow(runs().history)).toHaveAttribute(
+    "title",
+    / · Complete( · |$)/,
+  );
   await expect(runMark(runs().history)).toHaveCSS(
     "color",
-    await tokenColor(page, "--success"),
+    await runStateColor(page, "complete"),
   );
-  await expect(runRow(runs().live)).toHaveAttribute("title", /active/);
+  await expect(runRow(runs().live)).toHaveAttribute(
+    "title",
+    / · Waiting on you( · |$)/,
+  );
   await expect(runMark(runs().live)).toHaveCSS(
     "color",
-    await tokenColor(page, "--info"),
+    await runStateColor(page, "waiting-on-you"),
   );
-  // A run's state is an open string in the read contract, and the sibling run was
-  // stopped with work outstanding and its driver has exited — which the linked
-  // engine reads off the run-end hook as `ended-stopped`: a real state with no
-  // outcome in it. The list says the word and paints its mark with no meaning in
-  // it rather than borrowing one of the tones above.
+  // The sibling run was stopped with work outstanding and its driver has exited —
+  // which the linked engine reads off the run-end hook as `ended-stopped`: a real
+  // state with no outcome in it. The list says Stopped in its shared muted tone.
   await expect(runRow(runs().sibling)).toHaveAttribute(
     "title",
-    /ended-stopped/,
+    / · Stopped( · |$)/,
   );
   await expect(runMark(runs().sibling)).toHaveCSS(
     "color",
-    await tokenColor(page, "--muted-foreground"),
+    await runStateColor(page, "stopped"),
   );
 
   // And the canvas says the same things on its own surfaces, out of the same tokens

@@ -1,12 +1,4 @@
-import {
-  Button,
-  cn,
-  ScrollArea,
-  Separator,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@oneharness/ui";
+import { Button, ScrollArea, Separator } from "@oneharness/ui";
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
@@ -16,13 +8,16 @@ const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
   "--nav-depth": depth,
 });
 
-import { stateDotClass } from "../../lib/StateBadge";
+import { RunStateIcon, runStateSlug } from "../../lib/RunStateBadge";
 import {
   type ProjectBranch,
   type RunBranch,
   rowCountSummary,
+  rowState,
   type SessionBranch,
+  shortRunName,
 } from "../../lib/sidebar-model";
+import { KIND_PALETTE, type KindColours, useKindColours } from "./kind-colours";
 import {
   type ProjectNavigation,
   useProjectNavigation,
@@ -39,6 +34,7 @@ export function RunNavigation({
   selectedRunId,
   onSelect,
   onOpenProject,
+  projectCurrent,
   onOpenSession,
   sessionCurrent,
   onHost,
@@ -57,8 +53,13 @@ export function RunNavigation({
   readonly failed?: boolean;
   readonly selectedRunId?: string;
   readonly onSelect: (runId: string) => void;
-  /** A project row's choice of its newest shown run, which leaves its runs in reach. */
-  readonly onOpenProject?: (runId: string) => void;
+  /**
+   * Open a project's own page, by its qualified id. The runs with no project
+   * have no page: their row opens its newest shown run instead.
+   */
+  readonly onOpenProject?: (projectId: string) => void;
+  /** The project whose page is the one on screen. */
+  readonly projectCurrent?: string;
   /** Open a launching session's conversation, by its session key. */
   readonly onOpenSession?: (sessionKey: string) => void;
   /** The session whose conversation is the page on screen. */
@@ -77,13 +78,27 @@ export function RunNavigation({
   readonly drawerOpen?: boolean;
   readonly drawerRef?: Ref<HTMLElement>;
 }) {
-  const navigation = useProjectNavigation(
-    rows,
-    hiddenKinds,
-    selectedRunId,
-    onOpenProject ?? onSelect,
-  );
+  const navigation = useProjectNavigation(rows, hiddenKinds, selectedRunId);
   const { kinds } = navigation;
+  const colours = useKindColours();
+  const openProject = (key: string) => {
+    const branch = navigation.openProject(key);
+    if (branch === undefined) return;
+    if (branch.project !== null && onOpenProject !== undefined)
+      onOpenProject(branch.project);
+    else {
+      const first = branch.runs[0];
+      if (first) onSelect(first.row.id);
+    }
+  };
+  const groupProps = {
+    colours,
+    navigation,
+    onOpenProject: openProject,
+    onSelect,
+    projectCurrent,
+    selectedRunId,
+  };
   const list = useRef<HTMLDivElement>(null);
   // What is open moves rows as much as the rows themselves do.
   useRowMotion(list, navigation);
@@ -125,8 +140,10 @@ export function RunNavigation({
               </Button>
             )}
           </div>
-          {/* In flow rather than a popup: `.run-nav` clips what leaves it. */}
-          {kinds.length > 0 && (
+          {/* In flow rather than a popup: `.run-nav` clips what leaves it. Drawn
+              whenever a run is, so the colour of runs with no kind is in reach
+              when no run carries a kind. */}
+          {rows !== undefined && rows.length > 0 && (
             <details className="kind-filter">
               <summary>
                 <span>
@@ -138,22 +155,35 @@ export function RunNavigation({
               </summary>
               <fieldset>
                 <legend className="sr-only">Run kinds</legend>
+                <datalist id="run-kind-palette">
+                  {KIND_PALETTE.map((colour) => (
+                    <option key={colour} value={colour} />
+                  ))}
+                </datalist>
                 {kinds.map((kind) => (
-                  <label key={kind}>
-                    <input
-                      type="checkbox"
-                      checked={!hiddenKinds.includes(kind)}
-                      onChange={(event) =>
-                        onKindsChange(
-                          event.target.checked
-                            ? hiddenKinds.filter((value) => value !== kind)
-                            : [...hiddenKinds, kind],
-                        )
-                      }
-                    />
-                    {kind}
-                  </label>
+                  <div className="kind-choice" key={kind}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!hiddenKinds.includes(kind)}
+                        onChange={(event) =>
+                          onKindsChange(
+                            event.target.checked
+                              ? hiddenKinds.filter((value) => value !== kind)
+                              : [...hiddenKinds, kind],
+                          )
+                        }
+                      />
+                      {kind}
+                    </label>
+                    <KindSwatch colours={colours} kind={kind} label={kind} />
+                  </div>
                 ))}
+                {/* Runs with no kind are always shown: a colour and no checkbox. */}
+                <div className="kind-choice">
+                  <span className="kind-choice-name">No kind</span>
+                  <KindSwatch colours={colours} kind={null} label="No kind" />
+                </div>
               </fieldset>
             </details>
           )}
@@ -201,10 +231,8 @@ export function RunNavigation({
                         <ProjectGroup
                           depth={1}
                           key={project.key}
-                          navigation={navigation}
-                          onSelect={onSelect}
                           project={project}
-                          selectedRunId={selectedRunId}
+                          {...groupProps}
                         />
                       ))}
                   </fieldset>
@@ -214,10 +242,8 @@ export function RunNavigation({
                 <ProjectGroup
                   depth={0}
                   key={project.key}
-                  navigation={navigation}
-                  onSelect={onSelect}
                   project={project}
-                  selectedRunId={selectedRunId}
+                  {...groupProps}
                 />
               ))}
             </div>
@@ -258,24 +284,58 @@ function Chevron({
 }
 
 /**
+ * A kind's colour as a swatch that opens the browser's colour chooser; what is
+ * chosen applies at once to every row of that kind, `null` being the runs with
+ * no kind.
+ */
+function KindSwatch({
+  colours,
+  kind,
+  label,
+}: {
+  readonly colours: KindColours;
+  readonly kind: string | null;
+  readonly label: string;
+}) {
+  return (
+    <input
+      aria-label={`Colour of ${label}`}
+      className="kind-swatch"
+      list="run-kind-palette"
+      onChange={(event) => colours.choose(kind, event.target.value)}
+      title={`Choose the colour of ${label}`}
+      type="color"
+      value={colours.colourOf(kind)}
+    />
+  );
+}
+
+interface RowProps {
+  readonly colours: KindColours;
+  readonly navigation: ProjectNavigation;
+  readonly selectedRunId?: string;
+  readonly projectCurrent?: string;
+  readonly onSelect: (runId: string) => void;
+  readonly onOpenProject: (key: string) => void;
+}
+
+/**
  * One project row — its name and how many runs are drawn directly under it —
- * and, while it is open, those runs. Choosing the row opens its first run; its
- * chevron only opens or closes it.
+ * and, while it is open, those runs. Choosing its name opens the project's own
+ * page; its chevron only opens or closes its runs.
  */
 function ProjectGroup({
   project,
   depth,
-  navigation,
-  selectedRunId,
-  onSelect,
-}: {
+  ...props
+}: RowProps & {
   readonly project: ProjectBranch;
   readonly depth: number;
-  readonly navigation: ProjectNavigation;
-  readonly selectedRunId?: string;
-  readonly onSelect: (runId: string) => void;
 }) {
+  const { navigation, projectCurrent, onOpenProject } = props;
   const expanded = navigation.projectOpen(project.key);
+  const current =
+    project.project !== null && projectCurrent === project.project;
   return (
     <fieldset
       aria-label={`Project ${project.label}`}
@@ -292,8 +352,10 @@ function ProjectGroup({
           open={expanded}
         />
         <button
+          aria-current={current ? "page" : undefined}
           className="project-open"
-          onClick={() => navigation.openProject(project.key)}
+          data-active={current}
+          onClick={() => onOpenProject(project.key)}
           title={project.label}
           type="button"
         >
@@ -315,10 +377,9 @@ function ProjectGroup({
             <RunRow
               depth={depth + 1}
               key={run.row.id}
-              navigation={navigation}
-              onSelect={onSelect}
+              label={project.label}
               run={run}
-              selectedRunId={selectedRunId}
+              {...props}
             />
           ))}
         </ul>
@@ -328,29 +389,34 @@ function ProjectGroup({
 }
 
 /**
- * One run on one line — its state dot, a chevron where runs were launched for
- * it, and its name, cut short rather than wrapped — and, while it is open, its
- * child runs under it. What else a reader may want of it is its tooltip.
+ * One run on one line — a thin line in its kind's colour, its state as an icon,
+ * a chevron where runs were launched for it, and the part of its name that
+ * tells it apart within its project, cut short rather than wrapped — and,
+ * while it is open, its child runs under it. Its full id, kind, state and
+ * counts are its tooltip; its full id is its accessible name.
  */
 function RunRow({
   run,
   depth,
-  navigation,
-  selectedRunId,
-  onSelect,
-}: {
+  label,
+  ...props
+}: RowProps & {
   readonly run: RunBranch;
   readonly depth: number;
-  readonly navigation: ProjectNavigation;
-  readonly selectedRunId?: string;
-  readonly onSelect: (runId: string) => void;
+  /** The project row's label, which the shown name leaves out. */
+  readonly label: string;
 }) {
+  const { colours, navigation, selectedRunId, onSelect } = props;
   const { row, children } = run;
   const selected = selectedRunId === row.id;
   const open = children.length > 0 && navigation.runOpen(row.id);
-  const reading = [row.kind, row.state, rowCountSummary(row)]
+  const state = rowState(row);
+  const reading = [row.id, row.kind, state.word, rowCountSummary(row)]
     .filter(Boolean)
     .join(" · ");
+  const line: CSSProperties & { "--kind-colour": string } = {
+    "--kind-colour": colours.colourOf(row.kind || null),
+  };
   return (
     <li style={atDepth(depth)}>
       <div className="run-row">
@@ -365,24 +431,21 @@ function RunRow({
         )}
         <button
           aria-current={selected ? "page" : undefined}
+          aria-label={`${state.word} ${row.id}`}
           className="run-link"
           data-active={selected}
+          data-kind={row.kind ?? undefined}
           onClick={() => onSelect(row.id)}
+          style={line}
           title={reading}
           type="button"
           {...{ [ROW_KEY_ATTRIBUTE]: `run:${row.id}` }}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role="img"
-                aria-label={row.state}
-                className={cn("run-dot", stateDotClass(row.state))}
-              />
-            </TooltipTrigger>
-            <TooltipContent>{row.state}</TooltipContent>
-          </Tooltip>
-          <span className="run-link-name">{row.name}</span>
+          <span aria-hidden="true" className="run-kind-line" />
+          <span className="run-state-icon" data-run-state={runStateSlug(state)}>
+            <RunStateIcon size={13} state={state} />
+          </span>
+          <span className="run-link-name">{shortRunName(row.id, label)}</span>
         </button>
       </div>
       {open && (
@@ -391,10 +454,9 @@ function RunRow({
             <RunRow
               depth={depth + 1}
               key={child.row.id}
-              navigation={navigation}
-              onSelect={onSelect}
+              label={label}
               run={child}
-              selectedRunId={selectedRunId}
+              {...props}
             />
           ))}
         </ul>

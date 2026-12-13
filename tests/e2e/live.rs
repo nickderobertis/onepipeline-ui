@@ -610,7 +610,7 @@ fn every_appended_record_patches_each_view_into_what_a_fresh_read_serves() {
 }
 
 /// A run of the load corpus's shape, small: one live node appending activity.
-fn growing_run(root: &Path, run: &str) {
+pub(crate) fn growing_run(root: &Path, run: &str) {
     fixture_run::write(root, run);
     live_journal::receipt_for(&root.join(run).join("events.jsonl"));
 }
@@ -627,7 +627,7 @@ fn now_millis() -> String {
 
 /// One tool call a node's worker reported, as the next record of the run's own
 /// stream — the record a live run appends most.
-fn activity(journal: &Path, run: &str, node: &str, marker: &str) -> String {
+pub(crate) fn activity(journal: &Path, run: &str, node: &str, marker: &str) -> String {
     let text = fs::read_to_string(journal).expect("a journal");
     let last: Value = text
         .lines()

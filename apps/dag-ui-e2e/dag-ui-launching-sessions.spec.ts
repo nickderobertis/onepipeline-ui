@@ -13,6 +13,12 @@
  * then T2 in alpha, and U1 in beta. W in alpha names a
  * session with no recorded history, Q in alpha names none and has a child, and
  * O's parent is a run that does not exist.
+ *
+ * Each project is drawn once, under the session of its newest root launch: Q,
+ * which recorded no session, is alpha's, so alpha is drawn among the projects
+ * of no session; U1 is beta's, so beta is drawn under U with R2 and its
+ * children; O is gamma's only root. S and T keep their rows with no project
+ * under them.
  */
 
 import {
@@ -72,12 +78,18 @@ const projectToggle = (group: Locator, label: string): Locator =>
   group.getByRole("button", {
     name: new RegExp(`^(Expand|Collapse) ${literal(label)}$`),
   });
-/** A run's row: its state dot's name, then its own. */
+/** A run's row: its state word, then its whole id. */
 const runRow = (scope: Locator, id: string): Locator =>
-  scope.getByRole("button", { name: new RegExp(`^[a-z-]+ ${literal(id)}$`) });
+  scope
+    .getByRole("button", {
+      name: new RegExp(`^[A-Za-z ]+ ${literal(id)}$`),
+    })
+    .filter({ has: scope.page().getByRole("img") });
 /** Every run row under `scope`, chevrons left out. */
 const runRows = (scope: Locator): Locator =>
-  scope.getByRole("button", { name: /^[a-z-]+ dag-ui-session-/ });
+  scope
+    .getByRole("button", { name: /^[A-Za-z ]+ dag-ui-session-/ })
+    .filter({ has: scope.page().getByRole("img") });
 const runsOf = (scope: Locator, label: string): Locator =>
   scope.getByRole("list", { name: `Runs of ${label}`, exact: true });
 const childrenOf = (scope: Locator, id: string): Locator =>
@@ -168,18 +180,22 @@ test("the sidebar is one list: each session by its newest activity, then the pro
   expect(tTitle).toContain(started("t2"));
 
   // Sessions start expanded and every project row collapsed, to its count of
-  // the runs drawn directly under it.
+  // the runs drawn directly under it. Each project is drawn once, under the
+  // session of its newest root launch: beta's is U1, so beta — R2 of S's
+  // included — is U's; alpha's is Q, which recorded no session.
   const s = session(page, "claude-code");
-  await expect(projectOpen(projectIn(s, "alpha"), "alpha", 1)).toBeVisible();
-  await expect(projectOpen(projectIn(s, "beta"), "beta", 1)).toBeVisible();
-  await expect(runRows(s)).toHaveCount(0);
+  await expect(s.getByRole("group", { name: /^Project / })).toHaveCount(0);
   const t = session(page, tLabel);
-  await expect(t.getByRole("group", { name: /^Project / })).toHaveCount(1);
-  await expect(projectOpen(projectIn(t, "alpha"), "alpha", 2)).toBeVisible();
-  await expect(runRows(t)).toHaveCount(0);
-  // W, whose session has no history, and Q — not Q's child.
+  await expect(t.getByRole("group", { name: /^Project / })).toHaveCount(0);
+  const u = session(page, uLabel);
+  await expect(u.getByRole("group", { name: /^Project / })).toHaveCount(1);
+  await expect(projectOpen(projectIn(u, "beta"), "beta", 2)).toBeVisible();
+  await expect(runRows(u)).toHaveCount(0);
+  await expect(projectIn(nav, "alpha")).toHaveCount(1);
+  await expect(projectIn(nav, "beta")).toHaveCount(1);
+  // R1, T1, T2, W, whose session has no history, and Q — not Q's child.
   const alpha = plainProject(page, "alpha");
-  await expect(projectOpen(alpha, "alpha", 2)).toBeVisible();
+  await expect(projectOpen(alpha, "alpha", 5)).toBeVisible();
   await expect(runRows(alpha)).toHaveCount(0);
 
   // No row stands for W's session, whose history was never recorded, and W
@@ -194,38 +210,44 @@ test("the sidebar is one list: each session by its newest activity, then the pro
   await expect(runRow(runsOf(alpha, "alpha"), run("q"))).toBeVisible();
 });
 
-test("a project row opens its newest launch and its chevron only opens or closes it", async ({
+test("a project row's name opens its project page and its chevron only opens or closes it", async ({
   page,
   request,
 }) => {
-  const keys = await sessionKeys(request, ["t1"]);
+  const keys = await sessionKeys(request, ["u1"]);
   await openHost(page);
-  const s = session(page, "claude-code");
+  const u = session(page, codexLabel(keys.u1));
 
-  // S's alpha row: expanded, R1 chosen and its page open; beta stays shut.
-  await projectOpen(projectIn(s, "alpha"), "alpha", 1).click();
-  await expect(page).toHaveURL(new RegExp(`[?&]run=${run("r1")}(&|$)`));
-  await expect(runHeading(page, run("r1"))).toBeVisible();
-  await expect(runRows(runsOf(s, "alpha"))).toHaveText([run("r1")]);
-  await expect(runRow(s, run("r1"))).toHaveAttribute("aria-current", "page");
-  await expect(projectToggle(projectIn(s, "beta"), "beta")).toHaveAttribute(
-    "aria-expanded",
-    "false",
+  // U's beta row: its page, headed by its name, with no run chosen, and the
+  // row open on its runs — U1, its newest launch, then S's R2.
+  await projectOpen(projectIn(u, "beta"), "beta", 2).click();
+  await expect(page).toHaveURL(/[?&]project=local-md%3Abeta(&|$)/);
+  expect(new URL(page.url()).searchParams.get("run")).toBeNull();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "beta", exact: true }),
+  ).toBeVisible();
+  await expect(runRows(runsOf(u, "beta"))).toHaveText([run("u1"), run("r2")]);
+  await expect(projectOpen(projectIn(u, "beta"), "beta", 2)).toHaveAttribute(
+    "aria-current",
+    "page",
   );
+  expect(
+    await runRows(u).evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("aria-current")),
+    ),
+  ).not.toContain("page");
 
-  // T's alpha row opens T2, its newest launch, though T1 was active later.
-  const t = session(page, codexLabel(keys.t1));
-  await projectOpen(projectIn(t, "alpha"), "alpha", 2).click();
-  await expect(page).toHaveURL(new RegExp(`[?&]run=${run("t2")}(&|$)`));
-  await expect(runRows(runsOf(t, "alpha"))).toHaveText([run("t2"), run("t1")]);
-
-  // A chevron opens and closes, and chooses nothing.
+  // A chevron opens and closes, and chooses nothing: alpha's roots, newest
+  // launch first, whichever session launched each.
   const alpha = plainProject(page, "alpha");
   const before = page.url();
   await projectToggle(alpha, "alpha").click();
   await expect(runRows(runsOf(alpha, "alpha"))).toHaveText([
     run("q"),
     run("w"),
+    run("t2"),
+    run("t1"),
+    run("r1"),
   ]);
   expect(page.url()).toBe(before);
   await projectToggle(alpha, "alpha").click();
@@ -235,9 +257,11 @@ test("a project row opens its newest launch and its chevron only opens or closes
 
 test("an address naming a nested run opens every row over it, and nothing else", async ({
   page,
+  request,
 }) => {
+  const keys = await sessionKeys(request, ["u1"]);
   await page.goto(`/?run=${run("c3")}&view=graph`);
-  const s = session(page, "claude-code");
+  const s = session(page, codexLabel(keys.u1));
   const c3 = runRow(childrenOf(s, run("c2")), run("c3"));
   await expect(c3).toBeVisible();
   await expect(c3).toHaveAttribute("aria-current", "page");
@@ -246,7 +270,7 @@ test("an address naming a nested run opens every row over it, and nothing else",
       "aria-expanded",
       "true",
     );
-  // S's beta row is the one project row open.
+  // U's beta row is the one project row open.
   await expect(
     navigation(page).getByRole("button", { name: /^Collapse [a-z]+$/ }),
   ).toHaveCount(1);
@@ -258,15 +282,17 @@ test("an address naming a nested run opens every row over it, and nothing else",
 
 test("returning to a run after a session's page opens the rows over it again", async ({
   page,
+  request,
 }) => {
+  const keys = await sessionKeys(request, ["u1"]);
   await page.goto(`/?run=${run("c3")}&view=graph`);
-  const s = session(page, "claude-code");
+  const s = session(page, codexLabel(keys.u1));
   const c3 = runRow(childrenOf(s, run("c2")), run("c3"));
   await expect(c3).toBeVisible();
   // The reader closes the rows over C3, then leaves the run for S's page.
   await projectToggle(projectIn(s, "beta"), "beta").click();
   await expect(c3).toHaveCount(0);
-  await sessionButton(page, "claude-code").click();
+  await sessionButton(page, codexLabel(keys.u1)).click();
   await expect(page).toHaveURL(/[?&]session=/);
 
   // Back on C3, its project row and the runs it is nested under open again.
@@ -282,7 +308,9 @@ test("returning to a run after a session's page opens the rows over it again", a
 
 test("every row is one line of names, and child runs nest under the run they were launched for", async ({
   page,
+  request,
 }) => {
+  const keys = await sessionKeys(request, ["u1"]);
   await openHost(page);
   await expandProjects(page);
   const nav = navigation(page);
@@ -302,29 +330,34 @@ test("every row is one line of names, and child runs nest under the run they wer
     await long.evaluate((name) => name.scrollWidth > name.clientWidth),
   ).toBe(true);
 
-  // A run row is its dot and its name: no project, time, kind tag or count;
-  // its kind, state and counts are its tooltip.
+  // A run row is its kind line, its state icon and its name: no project,
+  // time, kind tag or count; its id, kind, state and counts are its tooltip.
+  // No id here starts with its project's name, so each is shown whole.
   for (const key of Object.keys(launched().runs)) {
     const row = runRow(nav, run(key));
     await expect(row).toHaveText(run(key));
     await expect(row.getByRole("note")).toHaveCount(0);
   }
-  await expect(runRow(nav, run("c2"))).toHaveAttribute("title", /^spikes · /);
+  await expect(runRow(nav, run("c2"))).toHaveAttribute(
+    "title",
+    new RegExp(`^${run("c2")} · spikes · `),
+  );
 
   // Each run is drawn once, under the run it was launched for: newest launch
   // first, though C1 was active after C1b.
   for (const key of ["c1", "c1b", "c2", "c3", "q_child"])
     await expect(runRow(nav, run(key))).toHaveCount(1);
-  const s = session(page, "claude-code");
-  await expect(runRows(childrenOf(s, run("r1")))).toHaveText([
+  const alpha = plainProject(page, "alpha");
+  const u = session(page, codexLabel(keys.u1));
+  await expect(runRows(childrenOf(alpha, run("r1")))).toHaveText([
     run("c1b"),
     run("c1"),
   ]);
-  await expect(runRows(childrenOf(s, run("r2")))).toHaveText([
+  await expect(runRows(childrenOf(u, run("r2")))).toHaveText([
     run("c2"),
     run("c3"),
   ]);
-  await expect(runRows(childrenOf(s, run("c2")))).toHaveText([run("c3")]);
+  await expect(runRows(childrenOf(u, run("c2")))).toHaveText([run("c3")]);
   await expect(
     runRows(childrenOf(plainProject(page, "alpha"), run("q"))),
   ).toHaveText([run("q_child")]);
@@ -338,13 +371,13 @@ test("a child whose parent label names a run id past 64 characters nests under i
   page,
 }) => {
   // R1's id is past what a label value held before onepipeline 0.123.1, and
-  // C1 and C1b name it as the run they were launched for; R2's is short.
+  // C1 and C1b name it as the run they were launched for; Q's, in the same
+  // project, is short.
   expect(run("r1").length).toBeGreaterThanOrEqual(99);
-  expect(run("r2").length).toBeLessThanOrEqual(64);
+  expect(run("q").length).toBeLessThanOrEqual(64);
   await openHost(page);
-  const s = session(page, "claude-code");
-  await projectToggle(projectIn(s, "alpha"), "alpha").click();
-  await projectToggle(projectIn(s, "beta"), "beta").click();
+  const s = plainProject(page, "alpha");
+  await projectToggle(s, "alpha").click();
 
   // Each parent's row: its chevron, then its dot and name, collapsed, one line.
   const drawn = async (id: string) => {
@@ -354,14 +387,14 @@ test("a child whose parent label names a run id past 64 characters nests under i
     const box = await row.boundingBox();
     expect(box).not.toBeNull();
     expect(box?.height ?? Number.POSITIVE_INFINITY).toBeLessThan(36);
-    // Drawn at the same depth, as a chevron and a button holding one dot.
+    // Drawn at the same depth, as a chevron and a button holding one icon.
     return {
       left: Math.round(box?.x ?? Number.NaN),
       dots: await row.getByRole("img").count(),
       chevrons: await runChevron(s, id).count(),
     };
   };
-  expect(await drawn(run("r1"))).toStrictEqual(await drawn(run("r2")));
+  expect(await drawn(run("r1"))).toStrictEqual(await drawn(run("q")));
 
   // Opened, the long id's children are under it, and only there.
   await runChevron(s, run("r1")).click();
@@ -375,16 +408,18 @@ test("a child whose parent label names a run id past 64 characters nests under i
 
 test("runs with children start collapsed and open one level at a time", async ({
   page,
+  request,
 }) => {
+  const keys = await sessionKeys(request, ["u1"]);
+  const uLabel = codexLabel(keys.u1);
   await openHost(page);
-  const s = session(page, "claude-code");
-  await projectToggle(projectIn(s, "alpha"), "alpha").click();
+  const s = session(page, uLabel);
   await projectToggle(projectIn(s, "beta"), "beta").click();
   const alpha = plainProject(page, "alpha");
   await projectToggle(alpha, "alpha").click();
   // R1, R2 and Q show a chevron and no count, and their children are closed.
   for (const [scope, id] of [
-    [s, run("r1")],
+    [alpha, run("r1")],
     [s, run("r2")],
     [alpha, run("q")],
   ] as const) {
@@ -395,8 +430,8 @@ test("runs with children start collapsed and open one level at a time", async ({
     await expect(childrenOf(scope, id)).toHaveCount(0);
     await expect(runRow(scope, id)).toHaveText(id);
   }
-  await runChevron(s, run("r1")).click();
-  await expect(runRows(childrenOf(s, run("r1")))).toHaveText([
+  await runChevron(alpha, run("r1")).click();
+  await expect(runRows(childrenOf(alpha, run("r1")))).toHaveText([
     run("c1b"),
     run("c1"),
   ]);
@@ -412,7 +447,7 @@ test("runs with children start collapsed and open one level at a time", async ({
   await expect(runRow(s, run("c2"))).toHaveCount(0);
   await expect(runRow(s, run("c3"))).toHaveCount(0);
   await s
-    .getByRole("button", { name: "Collapse session claude-code", exact: true })
+    .getByRole("button", { name: `Collapse session ${uLabel}`, exact: true })
     .click();
   await expect(s.getByRole("group")).toHaveCount(0);
   await expect(runRows(s)).toHaveCount(0);
@@ -420,19 +455,24 @@ test("runs with children start collapsed and open one level at a time", async ({
 
 test("a hidden kind's runs give their place to their shown children, and are counted there", async ({
   page,
+  request,
 }) => {
+  const keys = await sessionKeys(request, ["u1"]);
   await openHost(page, "&hide-kind=spikes");
-  const s = session(page, "claude-code");
+  const s = session(page, codexLabel(keys.u1));
   await expandProjects(page);
   await expect(runRow(s, run("c2"))).toHaveCount(0);
   await expect(runRows(childrenOf(s, run("r2")))).toHaveText([run("c3")]);
 
   await openHost(page, "&hide-kind=planning");
   const beta = projectIn(s, "beta");
-  await expect(projectOpen(beta, "beta", 1)).toBeVisible();
+  await expect(projectOpen(beta, "beta", 2)).toBeVisible();
   await projectToggle(beta, "beta").click();
   await expect(runRow(s, run("r2"))).toHaveCount(0);
-  await expect(runRows(runsOf(beta, "beta"))).toHaveText([run("c2")]);
+  await expect(runRows(runsOf(beta, "beta"))).toHaveText([
+    run("u1"),
+    run("c2"),
+  ]);
 });
 
 for (const key of ["c1", "c3", "r2", "w"])

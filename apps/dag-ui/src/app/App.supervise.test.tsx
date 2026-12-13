@@ -35,7 +35,7 @@ describe("projects", JOURNEY_TIMEOUT, () => {
   beforeEach(() => window.history.replaceState(null, "", "/"));
   afterEach(cleanup);
 
-  test("opens the newest project run directly and keeps host controls off the sidebar", async () => {
+  test("opens the project page from the project's name and keeps host controls off the sidebar", async () => {
     const { client } = telemetryHarness();
     render(<App client={client} />);
     const navigation = await screen.findByRole("navigation", {
@@ -47,8 +47,17 @@ describe("projects", JOURNEY_TIMEOUT, () => {
       }),
     );
     await waitFor(() =>
-      expect(window.location.search).toContain(`run=${LIVE_RUN}`),
+      expect(window.location.search).toContain(
+        "project=local-md%3Aobservatory",
+      ),
     );
+    expect(window.location.search).not.toContain("run=");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: LIVE_PROJECT_NAME }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText("This plan has no registered outputs."),
+    ).toBeTruthy();
     expect(within(navigation).queryByText(/session/)).toBeNull();
     expect(
       within(navigation).queryByRole("button", { name: /Shut down/ }),

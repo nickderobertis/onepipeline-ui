@@ -360,6 +360,29 @@ impl Serving {
         )
     }
 
+    /// Start an unattributed server over a workspace the caller already built,
+    /// started in `dir` — the directory the engine discovers the plan store and
+    /// the human-items configuration from — in an environment changed by
+    /// `environment`.
+    pub fn start_in_dir_with_env(
+        workspace: TempDir,
+        dir: &Path,
+        environment: &[(&str, &str)],
+    ) -> Self {
+        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        Self::spawn_in(
+            &binary,
+            workspace,
+            Some(dir),
+            environment,
+            &[],
+            false,
+            None,
+            None,
+            &[],
+        )
+    }
+
     #[allow(
         clippy::too_many_arguments,
         reason = "every way a journey shapes the one process it starts, passed on as given"
@@ -374,10 +397,41 @@ impl Serving {
         session: Option<&str>,
         arguments: &[&str],
     ) -> Self {
+        Self::spawn_in(
+            binary,
+            workspace,
+            None,
+            environment,
+            removed,
+            capture,
+            home,
+            session,
+            arguments,
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "every way a journey shapes the one process it starts, passed on as given"
+    )]
+    fn spawn_in(
+        binary: &Path,
+        workspace: TempDir,
+        dir: Option<&Path>,
+        environment: &[(&str, &str)],
+        removed: &[String],
+        capture: bool,
+        home: Option<&Path>,
+        session: Option<&str>,
+        arguments: &[&str],
+    ) -> Self {
         let runs = workspace.path().join(fixture_run::RUNS_DIR);
         std::fs::create_dir_all(workspace.path().join(ONEVCS_HOME_DIR))
             .expect("an empty onevcs state root");
         let mut command = Command::new(binary);
+        if let Some(dir) = dir {
+            command.current_dir(dir);
+        }
         command
             .arg("serve")
             .arg("--runs-root")

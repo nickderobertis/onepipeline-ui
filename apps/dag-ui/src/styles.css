@@ -174,11 +174,13 @@ p {
   font-size: 11px;
 }
 
-/* One line: the dot takes what it needs and the name the rest, cut short rather
-   than wrapped. A run's kind, state and counts are its tooltip. */
+/* One line: the kind's line and the state's icon take what they need — the same
+   on every row, so every icon and name starts at one offset from its line — and
+   the name the rest, cut short rather than wrapped. A run's full id, kind, state
+   and counts are its tooltip. */
 .run-link {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr);
+  grid-template-columns: 3px 13px minmax(0, 1fr);
   align-items: center;
   width: 100%;
   min-width: 0;
@@ -212,10 +214,50 @@ p {
   white-space: nowrap;
 }
 
-/* The halo a still-moving run's mark carries. It takes the mark's own colour —
-   which is the run's state — so the two readings the mark holds cannot disagree. */
-.run-dot[data-live="true"] {
-  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent);
+/* The row's one strong colour: its kind's, as the person chose it in the Run
+   kinds menu — a neutral grey for a run with no kind, so every row has one. */
+.run-kind-line {
+  align-self: stretch;
+  min-height: 14px;
+  border-radius: 2px;
+  background: var(--kind-colour);
+}
+
+/* The state reads second: its icon in the state's muted colour, the same one the
+   run state badge draws it in. */
+.run-state-icon {
+  display: grid;
+  place-items: center;
+  color: var(--run-state);
+}
+
+/* A kind's colour in the Run kinds menu: a swatch that opens the colour chooser. */
+.kind-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.kind-choice-name {
+  line-height: 22px;
+}
+.kind-swatch {
+  flex: none;
+  width: 22px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.kind-swatch::-webkit-color-swatch-wrapper {
+  padding: 1px;
+}
+.kind-swatch::-webkit-color-swatch {
+  border: none;
+  border-radius: 3px;
 }
 
 .workspace {
@@ -2617,6 +2659,11 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   .update-setting select {
     height: 44px;
   }
+  /* A swatch is pressed by a thumb as a checkbox's label is. */
+  .kind-swatch {
+    width: 44px;
+    height: 44px;
+  }
   /* The words are the summary's whole height, so pressing them is pressing it. */
   .kind-filter > summary {
     padding-block: 0;
@@ -4031,7 +4078,6 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 }
 .run-state,
 .run-failures {
-  --run-state: var(--muted-foreground);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -4055,29 +4101,47 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .run-failures > svg {
   flex-shrink: 0;
 }
-.run-state[data-run-state="complete"] {
-  --run-state: var(--success);
-}
-.run-state[data-run-state="failed"] {
-  --run-state: var(--destructive);
-}
-.run-state[data-run-state="stopped"] {
+/* Each word's colour: a muted tone of its family, lower in saturation than any
+   colour a run kind defaults to, still telling neighbouring states apart. Keyed
+   by the slug alone, so the badge and a navigation row draw a state alike. */
+[data-run-state] {
   --run-state: var(--muted-foreground);
 }
-.run-state[data-run-state="unfinished"] {
-  --run-state: color-mix(in srgb, var(--warning) 70%, var(--destructive));
+[data-run-state="complete"] {
+  --run-state: color-mix(in srgb, var(--success) 55%, var(--muted-foreground));
 }
-.run-state[data-run-state="waiting-on-you"] {
-  --run-state: var(--warning);
+[data-run-state="failed"] {
+  --run-state: color-mix(
+    in srgb,
+    var(--destructive) 55%,
+    var(--muted-foreground)
+  );
 }
-.run-state[data-run-state="driver-dead"] {
-  --run-state: color-mix(in srgb, var(--destructive) 70%, var(--foreground));
+[data-run-state="stopped"] {
+  --run-state: var(--muted-foreground);
 }
-.run-state[data-run-state="idle"] {
+[data-run-state="unfinished"] {
+  --run-state: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--warning) 70%, var(--destructive)) 55%,
+    var(--muted-foreground)
+  );
+}
+[data-run-state="waiting-on-you"] {
+  --run-state: color-mix(in srgb, var(--warning) 55%, var(--muted-foreground));
+}
+[data-run-state="driver-dead"] {
+  --run-state: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--destructive) 70%, var(--foreground)) 55%,
+    var(--muted-foreground)
+  );
+}
+[data-run-state="idle"] {
   --run-state: color-mix(in srgb, var(--muted-foreground) 65%, var(--info));
 }
-.run-state[data-run-state="running"] {
-  --run-state: var(--info);
+[data-run-state="running"] {
+  --run-state: color-mix(in srgb, var(--info) 55%, var(--muted-foreground));
 }
 .run-failures {
   --run-state: var(--destructive);
@@ -4358,4 +4422,89 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A project's own page: its label, then its plan's outputs. */
+.project-page {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+.project-page h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.plan-outputs {
+  display: grid;
+  gap: 10px;
+}
+.plan-outputs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-outputs-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.plan-outputs-error {
+  color: var(--destructive);
+}
+.plan-output-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-output {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.plan-output-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+}
+.plan-output-title a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.plan-output-path {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.plan-output-label {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.plan-output ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-output-attestation {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.plan-output-attestation[data-state="void"] {
+  border-color: var(--destructive);
+}
+.plan-output-kind {
+  font-weight: 600;
 }

@@ -241,6 +241,8 @@ function verbResponder(url: URL): Response | undefined {
         { error: { code: "project_not_found", message: "no such project" } },
         { status: 404 },
       );
+    if (verb === "outputs")
+      return Response.json({ project: id ?? "", outputs: [] });
     return verb === "agents"
       ? Response.json(projectAgents(id ?? ""))
       : Response.json({ ...projectList, ...group });
@@ -355,7 +357,11 @@ export function sidebarRowOf(run: {
     group:
       run.project === undefined || run.project === null
         ? null
-        : { project: run.project, name: run.project_name ?? run.project },
+        : {
+            project: run.project,
+            name: run.project_name ?? run.project,
+            own: true,
+          },
     kind: run.labels?.kind ?? null,
     state: run.state,
     nodes: {
@@ -363,6 +369,7 @@ export function sidebarRowOf(run: {
       done: count("done"),
       failed: count("failed"),
       running: count("running"),
+      waiting: count("waiting"),
     },
     updated_at: new Date((run.last_progress_at ?? 0) * 1000).toISOString(),
     ...(run.launch?.started_at === undefined

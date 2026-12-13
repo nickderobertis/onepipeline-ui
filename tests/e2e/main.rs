@@ -75,6 +75,7 @@ mod linux_wheel;
 mod nx_affected;
 mod nx_worker_startup;
 mod packaging;
+mod plan_outputs;
 mod release_probe;
 mod release_status;
 mod request_trace;
@@ -97,8 +98,12 @@ mod http;
 mod journal_schema;
 #[path = "../support/launching_sessions.rs"]
 mod launching_sessions;
+#[path = "../support/listings.rs"]
+mod listings;
 #[path = "../support/live_journal.rs"]
 mod live_journal;
+#[path = "../support/plan_outputs.rs"]
+mod plan_outputs_support;
 #[path = "../support/release_declaration.rs"]
 mod release_declaration;
 #[path = "../support/scratch_repo.rs"]

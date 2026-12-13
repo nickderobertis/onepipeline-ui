@@ -686,6 +686,26 @@ const SURFACES: readonly Surface[] = [
     },
   },
   {
+    name: "11-project-outputs",
+    title: "A project's registered outputs and their attestations",
+    open: async (page) => {
+      corpus = await startFixtureServer("gallery-project-outputs", [
+        "--project-centric-corpus",
+      ]);
+      const { outputs } = z
+        .object({ outputs: z.object({ plan: z.string().min(1) }) })
+        .parse(corpus.facts);
+      await visit(
+        page,
+        `${corpus.origin}/?project=${encodeURIComponent(outputs.plan)}`,
+      );
+      await expect(
+        page.getByRole("list", { name: "Plan outputs" }),
+      ).toBeVisible();
+      await settleReads(page);
+    },
+  },
+  {
     name: "12-host",
     title: "Host resources, unwatched runs and host shutdown",
     open: async (page) => {

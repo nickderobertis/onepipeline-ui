@@ -5749,6 +5749,170 @@ export function projectCentricFacts() {
 }
 
 /**
+ * One plan's runs as a host that plans, spikes and follows up on it records
+ * them: the main run launched from the plan's project by session S, its planning
+ * run launched from the planner's own project into the plan's group (`--group`)
+ * by session T — the plan's newest root run — a spikes run launched for the
+ * planning run, a follow-ups run launched for the main run, a run with no kind
+ * and no recorded session, and a run waiting on a person. Each run's id starts
+ * with the plan's name, but the planning run's, which starts with its own.
+ *
+ * `arrival` is a newer root run of the plan launched by S, written beside the
+ * runs root rather than in it: a journey moves it in to have it arrive.
+ */
+const PLAN_NAVIGATION = {
+  project: "local-md:approval-board",
+  name: "approval-board",
+  planner: { project: "local-md:planner", name: "planner" },
+  runs: {
+    main: "approval-board-main",
+    planning: "planner-approval-board",
+    spikes: "approval-board-spikes",
+    followUps: "approval-board-follow-ups",
+    noKind: "approval_board--adhoc",
+    waiting: "approval-board",
+  },
+  arrival: "approval-board-main-2",
+};
+
+/** The plan-navigation corpus's newest root run, held back until a journey moves it in. */
+export const planNavigationArrivals = (workspace) =>
+  join(workspace, "arrivals");
+
+/**
+ * Write one run of the plan-navigation corpus: its plan, its launch, its labels
+ * and a journal that leaves it in the state `shape` names, `minutes` after the
+ * corpus's hour began.
+ */
+function writePlanNavigationRun(root, run) {
+  const dir = runDir(root, run.id);
+  const project = run.project ?? PLAN_NAVIGATION.project;
+  const human = run.shape === "waiting";
+  const plan = {
+    schema_version: 3,
+    goal: { text: `Carry out ${run.id}` },
+    name: run.name ?? PLAN_NAVIGATION.name,
+    concurrency: 1,
+    tasks: human
+      ? [{ id: "approve", kind: "human", task: "Approve the change." }]
+      : [{ id: "work", persona: "worker", task: readableTask("Do it.") }],
+  };
+  writeJson(join(dir, "plan.json"), plan);
+  const start =
+    run.minutes === undefined
+      ? now() - 60 * 1000
+      : now() - 3 * 60 * 60 * 1000 + run.minutes * 60 * 1000;
+  // Driven here by a pid the kernel never gives out, so its driver is proved
+  // gone; anywhere else, how recently it wrote is all that says it is driven.
+  const here = ["waiting", "failed", "driver-dead"].includes(run.shape);
+  writeJson(join(dir, "launch.json"), {
+    ...launch(
+      run.id,
+      run.session === undefined ? "a-plain-shell" : run.session.launcher,
+      run.session?.key ?? "",
+      stamp(start),
+      here ? 0x7ffffff0 : 4260,
+    ),
+    project,
+    ...(here ? { host: thisHost() } : {}),
+    ...(run.group === undefined ? {} : { group: run.group }),
+  });
+  const journal = new Journal(dir, streamOf(run.id), start);
+  journal.emit("pipeline", "run-started", { run_id: run.id }, { plan });
+  if (run.shape === "complete") readableNode(journal, run.id, "work", "done");
+  else if (run.shape === "failed")
+    readableNode(journal, run.id, "work", "failed", { detail: "it broke" });
+  else if (run.shape === "stopped") {
+    readableNode(journal, run.id, "work");
+    journal.advance(2).emit("pipeline", "run-stopped", { run_id: run.id });
+  } else if (run.shape === "running") {
+    // Written a minute ago, from another host: driven, and at work.
+    journal.at = now() - 60 * 1000;
+    readableNode(journal, run.id, "work");
+  } else if (!human) readableNode(journal, run.id, "work");
+  journal.write();
+  const labels = {
+    ...(run.kind === undefined ? {} : { kind: run.kind }),
+    ...(run.parent === undefined ? {} : { parent: run.parent }),
+  };
+  if (Object.keys(labels).length > 0)
+    writeJson(join(dir, "labels.json"), {
+      schema_version: 1,
+      labels,
+      unlabel: [],
+      set_at: "2026-10-22T00:00:00Z",
+      set_by: { launcher: "journey", session: "journey" },
+    });
+}
+
+/**
+ * Write the plan-navigation corpus: the plan's runs under `root`, the
+ * launching sessions' history beside it, and its newer root run under
+ * {@link planNavigationArrivals}.
+ */
+export function buildPlanNavigationRuns(root, workspace) {
+  mkdirSync(root, { recursive: true });
+  cpSync(LAUNCHING_HISTORY, launchingHistoryDir(workspace), {
+    recursive: true,
+  });
+  const s = { key: SESSION_S, launcher: "claude-code" };
+  const t = { key: SESSION_T, launcher: "codex" };
+  const { runs, planner } = PLAN_NAVIGATION;
+  for (const run of [
+    { id: runs.main, kind: "main", session: s, minutes: 0, shape: "complete" },
+    {
+      id: runs.followUps,
+      kind: "follow-ups",
+      parent: runs.main,
+      session: s,
+      minutes: 10,
+      shape: "running",
+    },
+    { id: runs.noKind, minutes: 20, shape: "idle" },
+    {
+      id: runs.waiting,
+      kind: "review",
+      session: s,
+      minutes: 30,
+      shape: "waiting",
+    },
+    {
+      id: runs.planning,
+      kind: "planning",
+      project: planner.project,
+      name: planner.name,
+      group: PLAN_NAVIGATION.project,
+      session: t,
+      minutes: 40,
+      shape: "stopped",
+    },
+    {
+      id: runs.spikes,
+      kind: "spikes",
+      parent: runs.planning,
+      session: t,
+      minutes: 50,
+      shape: "failed",
+    },
+  ])
+    writePlanNavigationRun(root, run);
+  writePlanNavigationRun(planNavigationArrivals(workspace), {
+    id: PLAN_NAVIGATION.arrival,
+    kind: "main",
+    session: s,
+    shape: "driver-dead",
+  });
+}
+
+/** What the plan-navigation journeys read of their corpus. */
+export function planNavigationFacts() {
+  return {
+    ...PLAN_NAVIGATION,
+    sessions: { main: SESSION_S, planning: SESSION_T },
+  };
+}
+
+/**
  * The run whose turns are read whole from their transcripts, and the run recorded
  * before references whose sessions are read the best way each can be.
  */

@@ -10,7 +10,8 @@
         "name": "run-20260807-d4e5f6",
         "group": {
           "project": "authoring:contract-interface",
-          "name": "contract"
+          "name": "contract",
+          "own": true
         },
         "kind": null,
         "state": "settled",
@@ -18,7 +19,8 @@
           "total": 2,
           "done": 2,
           "failed": 0,
-          "running": 0
+          "running": 0,
+          "waiting": 0
         },
         "updated_at": "2026-08-07T12:00:30.000Z",
         "started_at": "2026-08-07T12:00:00.000Z",
@@ -30,7 +32,8 @@
         "name": "run-20260807-a1b2c3",
         "group": {
           "project": "authoring:contract-interface",
-          "name": "contract"
+          "name": "contract",
+          "own": true
         },
         "kind": null,
         "state": "parked",
@@ -38,7 +41,8 @@
           "total": 2,
           "done": 0,
           "failed": 0,
-          "running": 1
+          "running": 1,
+          "waiting": 0
         },
         "updated_at": "2026-08-07T12:00:09.000Z",
         "started_at": "2026-08-07T12:00:00.000Z",
@@ -57,7 +61,8 @@
       "name": "run-20260807-a1b2c3",
       "group": {
         "project": "authoring:contract-interface",
-        "name": "contract"
+        "name": "contract",
+        "own": true
       },
       "kind": null,
       "state": "parked",
@@ -65,7 +70,8 @@
         "total": 2,
         "done": 0,
         "failed": 0,
-        "running": 1
+        "running": 1,
+        "waiting": 0
       },
       "updated_at": "2026-08-07T12:00:10.000Z",
       "started_at": "2026-08-07T12:00:00.000Z",
@@ -283,7 +289,8 @@
           "name": "run-20260807-a1b2c3",
           "group": {
             "project": "authoring:contract-interface",
-            "name": "contract"
+            "name": "contract",
+            "own": true
           },
           "kind": null,
           "state": "parked",
@@ -291,7 +298,8 @@
             "total": 2,
             "done": 0,
             "failed": 0,
-            "running": 1
+            "running": 1,
+            "waiting": 0
           },
           "updated_at": "2026-08-07T12:00:10.000Z",
           "started_at": "2026-08-07T12:00:00.000Z",

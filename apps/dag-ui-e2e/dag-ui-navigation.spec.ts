@@ -206,7 +206,7 @@ for (const size of VIEWPORTS) {
   });
 }
 
-test("offers no kind filter when no served run carries a kind", async ({
+test("offers no kind to filter when no served run carries a kind, only the colour of runs with none", async ({
   page,
 }) => {
   const server = await startFixtureServer("no-kinds", [
@@ -214,8 +214,8 @@ test("offers no kind filter when no served run carries a kind", async ({
   ]);
   try {
     await page.goto(server.origin);
-    // This corpus records no `kind` label on any run, so a filter here would be a
-    // legend with nothing under it.
+    // This corpus records no `kind` label on any run: the menu has no kind to
+    // filter, and holds the one colour every row here is drawn in.
     const served = projectListSchema.parse(
       await (await page.request.get(`${server.origin}/api/v2/projects`)).json(),
     );
@@ -227,8 +227,18 @@ test("offers no kind filter when no served run carries a kind", async ({
       ),
     ).toEqual([]);
     await expect(navigation(page).getByRole("button").first()).toBeVisible();
-    await expect(navigation(page).getByText(/^Run kinds/)).toHaveCount(0);
+    await navigation(page)
+      .getByText(/^Run kinds: 0 of 0$/)
+      .click();
     await expect(navigation(page).getByRole("checkbox")).toHaveCount(0);
+    await expect(
+      navigation(page)
+        .getByRole("group", { name: "Run kinds", exact: true })
+        .getByText("No kind", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      navigation(page).getByLabel("Colour of No kind", { exact: true }),
+    ).toHaveValue("#8b919c");
   } finally {
     await server.stop();
   }

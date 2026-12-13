@@ -1241,7 +1241,9 @@ pub fn run_row(
 /// `null` for a run with no `kind` label. `session` is `{key, launcher}` for a
 /// run whose launching session's history the server's oneharness history
 /// directory holds, else `null`; `parent` is the run id the effective
-/// `labels.parent` names, else `null`.
+/// `labels.parent` names, else `null`. Under schema 33 `nodes.waiting` counts
+/// the nodes waiting on a person and `group.own` says whether the run was
+/// launched from its group's project itself.
 #[must_use]
 pub fn sidebar_row(run: &RunId, summary: &RunSummary, paths: &RunPaths) -> Value {
     let counts = summary_node_counts(summary, paths);
@@ -1260,6 +1262,10 @@ pub fn sidebar_row(run: &RunId, summary: &RunSummary, paths: &RunPaths) -> Value
             json!({
                 "project": group,
                 "name": summary.name.as_deref().filter(|name| !name.is_empty()).unwrap_or(native),
+                // Schema 33: whether the run was launched from this project
+                // itself, rather than grouped into it by an explicit group or a
+                // copy origin — so a planning run never relabels its plan.
+                "own": summary.project == *group,
             })
         }),
     );
@@ -1278,6 +1284,9 @@ pub fn sidebar_row(run: &RunId, summary: &RunSummary, paths: &RunPaths) -> Value
             "done": count("done"),
             "failed": count("failed"),
             "running": count("running"),
+            // Schema 33: from the same projection, so a row's state word agrees
+            // with the run page's.
+            "waiting": count("waiting"),
         }),
     );
     let started = summary

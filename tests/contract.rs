@@ -60,6 +60,9 @@ const ROUTE_FIXTURES: [(&str, &str); routes::COUNT] = [
     (routes::EVENTS, "events.json"),
     (routes::PROJECTS, "projects.json"),
     (routes::PROJECT, "project.json"),
+    // Unenveloped, as the engine serializes its own `PlanOutputs`; written from
+    // the real route by `tests/e2e/plan_outputs.rs` and reconciled below.
+    (routes::PROJECT_OUTPUTS, "project-outputs.json"),
     (routes::RUN_STOP, "run-stop.json"),
     (routes::SHUTDOWN, "shutdown.json"),
     (routes::UNWATCHED, "unwatched.json"),
@@ -1161,6 +1164,7 @@ fn every_enveloped_fixture_round_trips_byte_for_byte() {
             routes::SUBSCRIPTIONS,
             routes::SUBSCRIPTION,
             routes::RUN_TIMELINE_NODE_STREAM,
+            routes::PROJECT_OUTPUTS,
         ]
         .contains(&route)
             || route.starts_with(routes::HUMAN_ITEMS)
@@ -1224,7 +1228,7 @@ fn the_acting_sessions_key_round_trips_when_present_and_is_omitted_when_absent()
 #[test]
 fn the_schema_version_the_envelope_carries_is_the_one_the_contract_names() {
     // The contract names the version in prose; the constant is what is served.
-    assert_eq!(TELEMETRY_SCHEMA_VERSION, 32);
+    assert_eq!(TELEMETRY_SCHEMA_VERSION, 33);
     assert!(contract_text().contains(&format!("schema {TELEMETRY_SCHEMA_VERSION}")));
     // The timeline's own meaning moves on its own, so the document names it on its
     // own: a bump nobody wrote a paragraph for is a payload a client is told
@@ -1653,7 +1657,12 @@ fn the_error_envelope_round_trips_and_matches_the_error_it_renders() {
 fn every_error_maps_to_its_code_and_status() {
     let reason = "why".to_owned();
     let id = "why-1";
-    let cases: [(ApiError, &str, u16); 19] = [
+    let cases: [(ApiError, &str, u16); 20] = [
+        (
+            ApiError::PlanOutputsUnavailable(reason.clone()),
+            "plan_outputs_unavailable",
+            503,
+        ),
         (
             ApiError::InvalidRequest(reason.clone()),
             "invalid_request",
@@ -4974,4 +4983,214 @@ fn a_node_without_a_skills_record_serves_its_names_alone() {
     for key in ["skills", "skills_attempt", "dispatches"] {
         assert_eq!(outline.get(key), None, "{key}: {outline}");
     }
+}
+
+/// The member names a `z.strictObject({...})` block of the browser's model
+/// declares at `indent`, in order: the top level of `sidebarRowSchema` at two
+/// spaces, its `nodes` at four and its `group` at six.
+fn declared_members(block: &str, indent: usize) -> Vec<String> {
+    let prefix = " ".repeat(indent);
+    block
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix(&prefix)?;
+            let name = rest.split(':').next()?;
+            (!rest.starts_with(' ')
+                && rest.contains(':')
+                && !name.is_empty()
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+            .then(|| name.to_owned())
+        })
+        .collect()
+}
+
+/// `sidebarRowSchema`'s declaration in the browser's model, from its opening to
+/// its close.
+fn sidebar_row_schema_block() -> String {
+    let source = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("packages/dag-model/src/index.ts"),
+    )
+    .expect("the model reads");
+    let start = source
+        .find("export const sidebarRowSchema = z.strictObject({")
+        .expect("the model declares sidebarRowSchema");
+    let end = source[start..]
+        .find("\n});")
+        .expect("the declaration closes");
+    source[start..start + end].to_owned()
+}
+
+/// The keys of one JSON object, in order.
+fn keys_of(value: &Value) -> Vec<String> {
+    value
+        .as_object()
+        .unwrap_or_else(|| panic!("{value} is not an object"))
+        .keys()
+        .cloned()
+        .collect()
+}
+
+/// **The sidebar rows the real server builds are the rows the browser's
+/// `sidebarRowSchema` declares (schema 33).** Every run shape's row, built by
+/// `payload::sidebar_row` over a run directory the SDK reads, and every row the
+/// served subscription frames pinned in `tests/fixtures`, carries exactly the
+/// members the schema declares — `nodes.waiting` and `group.own` among them — in
+/// its order; `waiting` counts the run's waiting nodes, and `own` says whether
+/// the run's launched project is its group.
+#[test]
+fn the_sidebar_rows_the_server_builds_are_the_ones_the_browser_declares() {
+    let block = sidebar_row_schema_block();
+    let top = declared_members(&block, 2);
+    let nodes = declared_members(
+        &block[block.find("  nodes: z.strictObject({").expect("nodes")..],
+        4,
+    )
+    .into_iter()
+    .take_while(|name| name != "updated_at")
+    .collect::<Vec<_>>();
+    let group = declared_members(&block[block.find("  group: z").expect("group")..], 6)
+        .into_iter()
+        .take(3)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        nodes,
+        ["total", "done", "failed", "running", "waiting"],
+        "{block}"
+    );
+    assert_eq!(group, ["project", "name", "own"], "{block}");
+    let held_to = |row: &Value, at: &str| {
+        let mut keys = keys_of(row);
+        if row.get("started_at").is_none() {
+            keys.insert(
+                top.iter()
+                    .position(|key| key == "started_at")
+                    .expect("declared"),
+                "started_at".to_owned(),
+            );
+        }
+        assert_eq!(keys, top, "{at}: {row}");
+        assert_eq!(keys_of(&row["nodes"]), nodes, "{at}: {row}");
+        if !row["group"].is_null() {
+            assert_eq!(keys_of(&row["group"]), group, "{at}: {row}");
+            assert!(row["group"]["own"].is_boolean(), "{at}: {row}");
+        }
+    };
+
+    let mut waited = false;
+    let mut grouped = false;
+    for (shape, write) in shapes() {
+        let (_workspace, root) = fixture_run::workspace();
+        let run = write(&root);
+        let paths = RunPaths::under(&root, &run);
+        let summary = RunSummary::of(&paths).unwrap_or_else(|err| panic!("{shape}: {err}"));
+        let id = RunId::try_from(run.as_str()).expect("a usable run id");
+        let row = onepipeline_ui::payload::sidebar_row(&id, &summary, &paths);
+        held_to(&row, shape);
+        waited |= row["nodes"]["waiting"].as_u64().expect("a count") > 0;
+        if let Some(project) = summary.group.as_deref() {
+            grouped = true;
+            assert_eq!(
+                row["group"]["own"],
+                json!(summary.project == project),
+                "{shape}: {row}"
+            );
+        }
+    }
+    assert!(waited, "no shape's row counted a waiting node");
+    assert!(grouped, "no shape's row was in a project");
+
+    let frames: Value =
+        serde_json::from_str(&read_fixture("subscription-frames.json")).expect("the frames");
+    let mut served = 0;
+    for frame in frames.as_array().expect("frames") {
+        let rows = match frame["type"].as_str() {
+            Some("sidebar.snapshot") => frame["rows"].as_array().cloned().unwrap_or_default(),
+            Some("run.changed") => vec![frame["row"].clone()],
+            _ => Vec::new(),
+        };
+        for row in rows {
+            held_to(&row, "subscription-frames.json");
+            served += 1;
+        }
+    }
+    assert!(served > 0, "the pinned frames carry no sidebar row");
+}
+
+/// **The outputs route's golden is the engine's `PlanOutputs`.** The route sits
+/// under the project route, its body's top level is what the SDK serializes for
+/// a listing, each entry and attestation carries the members `docs/contract.md`
+/// names in that order, and every state and reason is one the SDK's own
+/// `PlanOutputState` and `PlanOutputVoidReason` serialize to. The golden itself
+/// is what the real route served (`tests/e2e/plan_outputs.rs`), which that
+/// journey also holds to what `onepipeline plan outputs --json` prints.
+#[test]
+fn the_outputs_golden_is_the_engines_plan_outputs() {
+    use onepipeline::templates::{PlanOutputState, PlanOutputVoidReason, TemplateOptions};
+
+    assert_eq!(
+        routes::PROJECT_OUTPUTS,
+        format!("{}/outputs", routes::PROJECT)
+    );
+    let golden: Value =
+        serde_json::from_str(&read_fixture("project-outputs.json")).expect("the golden");
+    let project = golden["project"].as_str().expect("a project");
+    ProjectId::try_from(project).expect("the golden names a qualified project");
+    let dir = tempfile::tempdir().expect("a directory");
+    let listed = onepipeline::verbs::plan_outputs(
+        project,
+        &TemplateOptions {
+            working_dir: dir.path().to_path_buf(),
+            ..TemplateOptions::default()
+        },
+    )
+    .expect("a listing with no template root reads nothing");
+    let listed = serde_json::to_value(&listed).expect("the listing serializes");
+    assert_eq!(keys_of(&listed), keys_of(&golden));
+    assert_eq!(listed["project"], golden["project"]);
+
+    let contract = contract_text();
+    let entry = [
+        "id",
+        "title",
+        "template",
+        "description",
+        "template_digest",
+        "url",
+        "path",
+        "attestations",
+    ];
+    let attestation = ["kind", "by", "at", "state", "reason"];
+    assert!(contract.contains(
+        "`{\"id\", \"title\", \"template\", \"description\", \"template_digest\", \"url\", \
+         \"path\", \"attestations\": [{\"kind\", \"by\", \"at\", \"state\", \"reason\"}]}`"
+    ));
+    let states: Vec<Value> = [PlanOutputState::Valid, PlanOutputState::Void]
+        .iter()
+        .map(|state| serde_json::to_value(state).expect("a state"))
+        .collect();
+    let reasons: Vec<Value> = [
+        PlanOutputVoidReason::ContentMoved,
+        PlanOutputVoidReason::BarMoved,
+        PlanOutputVoidReason::PlanChanged,
+    ]
+    .iter()
+    .map(|reason| serde_json::to_value(reason).expect("a reason"))
+    .collect();
+    let outputs = golden["outputs"].as_array().expect("outputs");
+    assert!(!outputs.is_empty(), "the golden pins some outputs");
+    let mut void = false;
+    for output in outputs {
+        assert_eq!(keys_of(output), entry, "{output}");
+        for held in output["attestations"].as_array().expect("attestations") {
+            assert_eq!(keys_of(held), attestation, "{held}");
+            assert!(states.contains(&held["state"]), "{held}");
+            if held["state"] == json!("void") {
+                void = true;
+                assert!(reasons.contains(&held["reason"]), "{held}");
+            } else {
+                assert!(held["reason"].is_null(), "{held}");
+            }
+        }
+    }
+    assert!(void, "the golden pins a void attestation and its reason");
 }

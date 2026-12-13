@@ -20,6 +20,8 @@ node_modules/
 # Recorded by the conversation-focus journeys on every run of dag-ui-e2e:test, and
 # read by dag-ui-e2e:budgets for dag-ui-drawer-open-thread-ms.
 /apps/dag-ui-e2e/telemetry/drawer-open/
+# Recorded by project-page journeys on every run and consumed by their budget.
+/apps/dag-ui-e2e/telemetry/project-outputs/
 /apps/*/playwright-report
 /packages/*/dist
 # Assembled by scripts/npm-build.mjs and by maturin; the committed sources are

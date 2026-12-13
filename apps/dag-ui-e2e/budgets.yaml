@@ -92,6 +92,24 @@ budgets:
     direction: max
     threshold: 0.5
     labels: [host, not-measured-on-pr]
+  - id: dag-ui-project-outputs-reads-per-hour
+    description: >-
+      Plan-store listings across two project-page tabs over one replayed hour,
+      compressed in time. The plan holds four registered outputs; each tab opens
+      six times, refreshes four times from the Outputs section and receives 300
+      run.changed frames from journal appends to the plan's live run. Count all
+      outputs requests across both tabs, never divide by tabs or views: the
+      route performs exactly one listing per request, held by
+      tests/e2e/plan_outputs.rs. Detail reports each tab's opens, refreshes,
+      received frames and outputs requests. Design: 20 page views cost 20
+      listings; refreshing on live updates would cost 620 against the shared
+      board's approximately 5,000-point hourly allowance. Telemetry analysis
+      only; the journey adds approximately 12 seconds.
+    measure: reported
+    command: [node, project-outputs-budget.mjs, --telemetry, apps/dag-ui-e2e/telemetry/project-outputs]
+    unit: listings/hour
+    direction: max
+    threshold: 20
   - id: dag-ui-drawer-open-thread-ms
     description: >-
       Main-thread time opening a worker's conversation drawer on a node page.

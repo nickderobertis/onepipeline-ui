@@ -233,6 +233,10 @@ fn asked(run: &str) -> Vec<(&'static str, String)> {
             routes::PROJECT,
             routes::PROJECT.replace("{project}", fixture_run::PLAN_PROJECT),
         ),
+        (
+            routes::PROJECT_OUTPUTS,
+            routes::PROJECT_OUTPUTS.replace("{project}", fixture_run::PLAN_PROJECT),
+        ),
         (routes::UNWATCHED, routes::UNWATCHED.to_owned()),
         (routes::HOST, routes::HOST.to_owned()),
         (routes::RUN_STATUS, for_run(routes::RUN_STATUS)),

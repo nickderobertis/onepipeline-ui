@@ -148,7 +148,11 @@ test("the journeys' tier declares every opening it records as its output, so a r
         readFileSync(join(import.meta.dirname, "project.json"), "utf8"),
       ),
     );
-  expect(project.targets.test.outputs.sort()).toEqual(
+  expect(
+    project.targets.test.outputs
+      .filter((path) => path.startsWith("{projectRoot}/telemetry/drawer-open/"))
+      .sort(),
+  ).toEqual(
     DRAWER_OPENINGS.map(
       (name) => `{projectRoot}/telemetry/drawer-open/${name}.json`,
     ).sort(),

@@ -60,6 +60,10 @@ pub enum ApiError {
     /// configuration does not enable them. Never fixture items in its place.
     #[error("{0}")]
     HumanItemsUnavailable(String),
+    /// A plan's outputs could not be listed: the engine's own refusal of a
+    /// template root, registration or plan store it cannot read, in its words.
+    #[error("{0}")]
+    PlanOutputsUnavailable(String),
     /// No human item this session may read carries that identifier.
     #[error("no human item {0}")]
     HumanItemNotFound(HumanItemId),
@@ -232,6 +236,7 @@ impl ApiError {
             Self::InvalidProjectId(_) => "invalid_project_id",
             Self::InvalidHumanItemId(_) => "invalid_human_item_id",
             Self::HumanItemsUnavailable(_) => "human_items_unavailable",
+            Self::PlanOutputsUnavailable(_) => "plan_outputs_unavailable",
             Self::HumanItemNotFound(_) => "human_item_not_found",
             Self::HumanItemNotOwner(_) => "human_item_not_owner",
             Self::HumanItemConflict(_) => "human_item_conflict",
@@ -286,7 +291,9 @@ impl ApiError {
             | Self::UnknownFilterProfile(_)
             | Self::HumanItemNotFound(_) => StatusCode::NOT_FOUND,
             Self::HumanItemNotOwner(_) => StatusCode::FORBIDDEN,
-            Self::HumanItemsUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::HumanItemsUnavailable(_) | Self::PlanOutputsUnavailable(_) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::ProjectionFailed(_)
             | Self::NotOwner { .. }
             | Self::NothingDriving(_)

@@ -241,6 +241,8 @@ export function useUrlSelection(): UrlSelection {
       update((next) => {
         if (key === undefined) next.delete("project");
         else next.set("project", key);
+        // A project's page is a page of its own, as the Host page is.
+        next.delete("page");
         next.delete("list");
         next.delete("run");
         next.delete("session");
