@@ -310,7 +310,6 @@ function KindSwatch({
   );
 }
 
-/** What every project row and run row is drawn with. */
 interface RowProps {
   readonly colours: KindColours;
   readonly navigation: ProjectNavigation;

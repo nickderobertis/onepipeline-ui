@@ -258,6 +258,30 @@ fn the_route_serves_the_engines_listing_and_reads_the_store_once_a_request() {
     pin_golden(&pinned(&served, &dir));
 }
 
+/// A relative template root is resolved from the server's checkout, not the
+/// caller's directory, and serves the same registrations as an absolute root.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_relative_template_root_serves_the_engines_listing_over_http() {
+    let (workspace, dir, host) = plan_workspace();
+    let expected = engines_listing(&dir, &host.template_root, &workspace.path().join("config"));
+    assert_eq!(expected["outputs"].as_array().expect("outputs").len(), 2);
+    let root = host
+        .template_root
+        .strip_prefix(&dir)
+        .expect("the template root is in the checkout")
+        .to_str()
+        .expect("the fixture path is text");
+    let serving = Serving::start_in_dir_with_env(
+        workspace,
+        &dir,
+        &[(onepipeline::templates::ROOT_ENVIRONMENT, root)],
+    );
+    let listed = http::get(serving.address, &outputs_path(&plan::project()));
+    assert_eq!(listed.status, 200, "{}", listed.body);
+    assert_eq!(listed.json(), expected);
+}
+
 /// **A server with no template root lists no outputs.** The engine is asked,
 /// and answers none without reading the store.
 #[test]
