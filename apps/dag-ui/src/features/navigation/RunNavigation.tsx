@@ -8,11 +8,6 @@ const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
   "--nav-depth": depth,
 });
 
-import {
-  KIND_PALETTE,
-  type KindColours,
-  useKindColours,
-} from "../../lib/kind-colours";
 import { RunStateIcon, runStateSlug } from "../../lib/RunStateBadge";
 import {
   type ProjectBranch,
@@ -22,6 +17,7 @@ import {
   type SessionBranch,
   shortRunName,
 } from "../../lib/sidebar-model";
+import { KIND_PALETTE, type KindColours, useKindColours } from "./kind-colours";
 import {
   type ProjectNavigation,
   useProjectNavigation,

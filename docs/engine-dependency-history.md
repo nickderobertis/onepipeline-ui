@@ -1180,11 +1180,11 @@ recorded links) and `dispatches` (how many times the node was dispatched), each 
 its lifecycle by an exception, and the every-kind corpus carries one in the engine's own shape. The
 move is announced as a break: `ApiError::from_engine` takes 0.134's `onepipeline::Error`.
 
-0.135.0 is the engine that lists a plan's outputs beyond its tasks (plan-outputs):
+0.135.1 is the engine that lists a plan's outputs beyond its tasks (plan-outputs):
 `onepipeline::verbs::plan_outputs(project, &TemplateOptions)` answers `templates::PlanOutputs`,
 every document the linked store files under the plan's project that was rendered from a name the
 host's template root registers with `plan_output: true`, each with its attestations and whether
-each holds. This crate moves to it with the onetaskgraph family at 0.19.3, the release 0.135.0
+each holds. This crate moves to it with the onetaskgraph family at 0.20.0, the release 0.135.1
 requires, and every other sibling where 0.134.0 left it, and serves that listing verbatim as
 `GET /api/v2/projects/{project}/outputs` (`docs/contract.md`). The move is announced as a break:
 `ApiError::from_engine` takes 0.135's `onepipeline::Error`.
