@@ -206,12 +206,12 @@ fn the_route_serves_the_engines_listing_and_reads_the_store_once_a_request() {
     let (workspace, dir, host) = plan_workspace();
     let root = host.template_root.display().to_string();
     let config = workspace.path().join("config");
+    let mut listings = crate::listings::Listings::watch(&host.documents);
     let serving = Serving::start_in_dir_with_env(
         workspace,
         &dir,
         &[(onepipeline::templates::ROOT_ENVIRONMENT, &root)],
     );
-    let mut listings = crate::listings::Listings::watch(&host.documents);
     let path = outputs_path(&plan::project());
 
     let first = http::get(serving.address, &path);
@@ -249,6 +249,7 @@ fn the_route_serves_the_engines_listing_and_reads_the_store_once_a_request() {
         "a run's invalidations and the project list read the plan store"
     );
 
+    drop(listings);
     assert_eq!(
         served,
         engines_listing(&dir, &host.template_root, &config),
@@ -367,4 +368,23 @@ fn a_non_text_template_root_is_refused_over_http() {
         refused.body
     );
     assert_eq!(http::get(serving.address, "/healthz").status, 200);
+}
+
+/// Two listings before the counter is drained must remain two operations.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_listing_counter_keeps_repeated_directory_opens() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut listings = crate::listings::Listings::watch(directory.path());
+    let first = fs::read_dir(directory.path()).expect("first listing");
+    let second = fs::read_dir(directory.path()).expect("second listing");
+    assert_eq!(
+        listings.take(),
+        2,
+        "overlapping directory opens do not merge"
+    );
+    drop((first, second));
+    assert_eq!(listings.take(), 0, "a drained count is empty");
+    drop(fs::read_dir(directory.path()).expect("next listing"));
+    assert_eq!(listings.take(), 1, "a subsequent listing is counted once");
 }

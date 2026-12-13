@@ -112,10 +112,9 @@ test tier or a release: the `bundled-ui` feature makes a missing bundle a build
 error, every release job that compiles the binary turns it on after `just
 build`, and `tests/packaging.rs` reads each of those jobs for both halves.
 
-**`just check` needs one tool no lockfile can pin: `strace`, on Linux.** The
-cost journeys count what the server asks the kernel for, and fail rather than
-skip without it; a bare `just test` does not need it. `ci.yml`'s `test-linux`
-installs it.
+**`just check` and `just test` need one tool no lockfile can pin: `strace`, on Linux.**
+The cost journeys and the plan-outputs listing counter read the server's syscalls,
+and fail rather than skip without it. `ci.yml`'s `test-linux` installs it.
 The judged tier's journeys likewise need the real `llmlint`, which `just
 setup-llmlint` installs; every CI job that can run them calls that recipe.
 

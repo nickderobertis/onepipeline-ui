@@ -669,6 +669,12 @@ impl Watch {
             "the tracer did not detach cleanly ({status}): {}",
             self.said.lock().expect("the tracer's log")
         );
+        self.accesses_so_far()
+    }
+
+    /// Completed calls already recorded by the tracer. A synchronous request
+    /// has returned only after strace wrote the syscalls that made its reads.
+    pub fn accesses_so_far(&self) -> Vec<Access> {
         let mut accesses = Vec::new();
         for entry in std::fs::read_dir(self.traces.path())
             .expect("the trace directory")
