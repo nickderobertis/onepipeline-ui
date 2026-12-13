@@ -811,6 +811,7 @@ test.describe("one plan's runs across sessions", () => {
       const value = await swatch(kind).inputValue();
       expect(channels(await lineColour(row))).toStrictEqual(channels(value));
       const line = await box(row.locator(".run-kind-line"));
+      // llmlint: ignore[e2e_uses_accessible_selectors] Alignment is the fixed grid cell's position; the accessible image is an SVG whose running animation rotates its painted bounds, so its bounding box cannot measure the cell's alignment.
       const icon = await box(row.locator(".run-state-icon"));
       const name = await box(row.locator(".run-link-name"));
       offsets.add(
