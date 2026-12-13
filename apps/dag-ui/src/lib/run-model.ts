@@ -259,13 +259,34 @@ export function runState({
   readonly liveness?: string;
   readonly statuses: Readonly<Record<string, string>>;
 }): RunState {
+  const all = Object.values(statuses);
+  return runStateOf({
+    state,
+    ...(liveness === undefined ? {} : { liveness }),
+    failed: all.filter((status) => status === "failed").length,
+    waiting: all.includes("waiting"),
+  });
+}
+
+/**
+ * {@link runState} over counts rather than every node's status: what a sidebar
+ * row carries — its failed nodes and whether any waits on a person — so a row
+ * and the run's page say the same word for the same run.
+ */
+export function runStateOf({
+  state,
+  liveness,
+  failed,
+  waiting,
+}: {
+  readonly state: string;
+  readonly liveness?: string;
+  readonly failed: number;
+  readonly waiting: boolean;
+}): RunState {
   const ended = ENDED_WORDS[state];
   if (ended !== undefined) return { word: ended, known: true, failed: 0 };
-  const failed = Object.values(statuses).filter(
-    (status) => status === "failed",
-  ).length;
   const driver = liveness ?? state.toUpperCase().replaceAll("-", " ");
-  const waiting = Object.values(statuses).includes("waiting");
   const word: RunStateWord | undefined =
     state === "paused" || (driver === "ACTIVE" && waiting)
       ? "Waiting on you"

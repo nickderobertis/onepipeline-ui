@@ -241,6 +241,8 @@ function verbResponder(url: URL): Response | undefined {
         { error: { code: "project_not_found", message: "no such project" } },
         { status: 404 },
       );
+    if (verb === "outputs")
+      return Response.json({ project: id ?? "", outputs: [] });
     return verb === "agents"
       ? Response.json(projectAgents(id ?? ""))
       : Response.json({ ...projectList, ...group });

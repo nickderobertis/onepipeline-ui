@@ -1,5 +1,5 @@
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
-import { nodeCountSummary } from "./run-model";
+import { nodeCountSummary, type RunState, runStateOf } from "./run-model";
 import { NO_PROJECT_KEY } from "./useUrlSelection";
 
 /** One project of the sidebar, derived from the trimmed rows a subscription pushes. */
@@ -58,10 +58,7 @@ export function sidebarGroups(rows: readonly SidebarRow[]): SidebarGroup[] {
     return {
       key,
       project,
-      label:
-        project === null
-          ? "Other runs"
-          : (ordered.find((row) => row.group?.name)?.group?.name ?? project),
+      label: projectLabel(project, members),
       rows: ordered,
       updatedAt,
     };
@@ -83,7 +80,10 @@ export interface RunBranch {
 
 /** One project row: a project's runs drawn directly under it. */
 export interface ProjectBranch {
-  /** Unique across the whole sidebar: the session it sits under, and its project. */
+  /**
+   * Unique across the whole sidebar, because a project is drawn once: its
+   * qualified id, or the no-project key.
+   */
   readonly key: string;
   readonly project: string | null;
   readonly label: string;
@@ -131,11 +131,24 @@ export const SESSION_KEY_SHOWN_CHARS = 4;
 const latest = (stamps: readonly string[]): string =>
   stamps.reduce((held, at) => (Date.parse(at) > Date.parse(held) ? at : held));
 
-/** A project's name as the sidebar shows it: its recorded plan name, else its id. */
-function projectLabel(project: string | null, rows: readonly SidebarRow[]) {
-  return project === null
-    ? "Other runs"
-    : (newestRows(rows).find((row) => row.group?.name)?.group?.name ?? project);
+/**
+ * A project's name as the sidebar shows it: the plan name recorded by the
+ * newest of its runs launched from that project itself (`group.own`), so a run
+ * grouped into it from elsewhere — a plan's planning run — never relabels it;
+ * where none was, its newest recorded name, else its id.
+ */
+export function projectLabel(
+  project: string | null,
+  rows: readonly SidebarRow[],
+): string {
+  if (project === null) return "Other runs";
+  const newest = newestRows(rows);
+  return (
+    newest.find((row) => row.group?.own === true && row.group.name)?.group
+      ?.name ??
+    newest.find((row) => row.group?.name)?.group?.name ??
+    project
+  );
 }
 
 /** Project rows in today's order: by latest activity, the runs with none last. */
@@ -195,27 +208,32 @@ export function navigationTree(
       reach(row.id);
     }
 
-  const projectsOf = (members: readonly SidebarRow[], scope: string) => {
-    const byProject = new Map<string, SidebarRow[]>();
-    for (const row of members) {
-      const key = row.group?.project ?? NO_PROJECT_KEY;
-      const group = byProject.get(key);
-      if (group === undefined) byProject.set(key, [row]);
-      else group.push(row);
-    }
-    return byActivity(
-      [...byProject].map(([key, group]): ProjectBranch => {
-        const project = group[0]?.group?.project ?? null;
-        return {
-          key: `${scope}|${key}`,
-          project,
-          label: projectLabel(project, group),
-          runs: drawn(group),
-          updatedAt: latest(group.map((row) => row.updated_at)),
-        };
-      }),
-    );
-  };
+  // Each project is drawn once: every root run of it, whichever session
+  // launched it or none, in one row placed under the launching session of its
+  // newest root run, or among the runs with no session where that run recorded
+  // none — so a project moves with its newest launch.
+  const byProject = new Map<string, SidebarRow[]>();
+  for (const row of roots) {
+    const key = row.group?.project ?? NO_PROJECT_KEY;
+    const group = byProject.get(key);
+    if (group === undefined) byProject.set(key, [row]);
+    else group.push(row);
+  }
+  const placed = new Map<string | null, ProjectBranch[]>();
+  for (const [key, group] of byProject) {
+    const project = group[0]?.group?.project ?? null;
+    const session = newestRows(group)[0]?.session?.key ?? null;
+    const branch: ProjectBranch = {
+      key,
+      project,
+      label: projectLabel(project, group),
+      runs: drawn(group),
+      updatedAt: latest(group.map((row) => row.updated_at)),
+    };
+    const there = placed.get(session);
+    if (there === undefined) placed.set(session, [branch]);
+    else there.push(branch);
+  }
 
   const bySession = new Map<string, SidebarRow[]>();
   for (const row of rows) {
@@ -242,10 +260,9 @@ export function navigationTree(
             : launcher,
           newest,
           updatedAt: latest(members.map((row) => row.updated_at)),
-          projects: projectsOf(
-            roots.filter((row) => row.session?.key === key),
-            `session:${key}`,
-          ),
+          // A session whose projects are all drawn under other sessions still
+          // has its row, which opens its conversation.
+          projects: byActivity(placed.get(key) ?? []),
         },
       ];
     })
@@ -254,13 +271,7 @@ export function navigationTree(
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
         left.key.localeCompare(right.key),
     );
-  return {
-    sessions,
-    groups: projectsOf(
-      roots.filter((row) => row.session === null),
-      "project",
-    ),
-  };
+  return { sessions, groups: byActivity(placed.get(null) ?? []) };
 }
 
 /** Where `runId` is drawn in `tree`, or `undefined` where it is not drawn. */
@@ -298,6 +309,48 @@ export function placeOf(
         };
     }
   return undefined;
+}
+
+/** A row's one state word, read as the run page's badge reads the same run. */
+export function rowState(row: SidebarRow): RunState {
+  return runStateOf({
+    state: row.state,
+    failed: row.nodes.failed,
+    waiting: row.nodes.waiting > 0,
+  });
+}
+
+/** Whether a character is a letter or a digit, in any script. */
+const ALNUM = /[\p{L}\p{N}]/u;
+
+/**
+ * A run's name as its row shows it: the run id with the leading text it shares
+ * with its project row's label removed — compared case-insensitively, each run
+ * of characters that are not letters or digits read as one separator — and the
+ * separators that then lead it dropped. Where nothing would remain, or nothing
+ * is shared, the whole id.
+ */
+export function shortRunName(runId: string, label: string): string {
+  const id = [...runId];
+  const named = [...label];
+  const separator = (char: string | undefined) =>
+    char !== undefined && !ALNUM.test(char);
+  let at = 0;
+  let along = 0;
+  while (at < id.length && along < named.length) {
+    if (separator(id[at]) && separator(named[along])) {
+      while (separator(id[at])) at += 1;
+      while (separator(named[along])) along += 1;
+      continue;
+    }
+    if (id[at]?.toLowerCase() !== named[along]?.toLowerCase()) break;
+    at += 1;
+    along += 1;
+  }
+  if (at === 0) return runId;
+  let rest = at;
+  while (separator(id[rest])) rest += 1;
+  return rest >= id.length ? runId : id.slice(rest).join("");
 }
 
 /** A row's node counts in words, as the sidebar shows them: `2 done · 1 running`. */

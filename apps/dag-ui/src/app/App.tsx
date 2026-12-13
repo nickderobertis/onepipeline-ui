@@ -43,6 +43,7 @@ import { HumanItemsPage } from "../features/human-items/HumanItemsPage";
 import { useHumanItemsSelection } from "../features/human-items/useHumanItems";
 import { RunNavigation } from "../features/navigation/RunNavigation";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
+import { ProjectPage } from "../features/projects/ProjectPage";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
   HostShutdownButtons,
@@ -62,7 +63,7 @@ import { navigationTree, sidebarGroups } from "../lib/sidebar-model";
 import { Timestamp } from "../lib/Timestamp";
 import { UpdateSetting } from "../lib/UpdateSetting";
 import { useUpdateSettings } from "../lib/update-settings";
-import { useUrlSelection } from "../lib/useUrlSelection";
+import { NO_PROJECT_KEY, useUrlSelection } from "../lib/useUrlSelection";
 import type { FirstRead } from "../main";
 
 const defaultClient = new TelemetryClient(window.location.origin, {
@@ -103,7 +104,22 @@ export function App({
   // is: nothing beneath it picks a run.
   const sessionPage =
     !selection.host && !humanItems.active && selection.sessionKey !== undefined;
-  const runless = selection.host || humanItems.active || sessionPage;
+  // A project's own page, as the address names it with no run open beneath it;
+  // the runs with no project have no page.
+  const projectPage =
+    !selection.host &&
+    !humanItems.active &&
+    !sessionPage &&
+    selection.runId === undefined &&
+    selection.projectKey !== undefined &&
+    selection.projectKey !== NO_PROJECT_KEY
+      ? selection.projectKey
+      : undefined;
+  const runless =
+    selection.host ||
+    humanItems.active ||
+    sessionPage ||
+    projectPage !== undefined;
   const humanItemsSelection = useHumanItemsSelection(humanItems.active);
   const updates = useUpdateSettings();
   const drawer = useNavigationDrawer();
@@ -130,6 +146,17 @@ export function App({
           ),
     [selection.sessionKey, rows],
   );
+  // The project page is headed by the label its navigation row carries.
+  const projectLabel = useMemo(() => {
+    if (projectPage === undefined) return undefined;
+    const tree = navigationTree(rows ?? [], []);
+    return (
+      [
+        ...tree.sessions.flatMap((session) => session.projects),
+        ...tree.groups,
+      ].find((branch) => branch.project === projectPage)?.label ?? projectPage
+    );
+  }, [projectPage, rows]);
   // A session the sidebar does not list has no recorded history to show, so an
   // address naming one is not a page: it lands where an address naming nothing
   // does.
@@ -419,7 +446,13 @@ export function App({
                 selection.selectRun(run);
                 drawer.close();
               }}
-              onOpenProject={selection.selectRun}
+              onOpenProject={(project) => {
+                selection.selectProject(project);
+                drawer.close();
+              }}
+              {...(projectPage === undefined
+                ? {}
+                : { projectCurrent: projectPage })}
               onOpenSession={(key) => {
                 selection.selectSession(key);
                 drawer.close();
@@ -480,6 +513,13 @@ export function App({
                         runId={launching.newest.id}
                       />
                     )
+                  ) : projectPage !== undefined ? (
+                    <ProjectPage
+                      client={client}
+                      key={projectPage}
+                      label={projectLabel ?? projectPage}
+                      projectId={projectPage}
+                    />
                   ) : humanItems.active ? (
                     <HumanItemsPage
                       client={client}

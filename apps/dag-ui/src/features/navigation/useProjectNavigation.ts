@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import {
   type NavigationTree,
   navigationTree,
+  type ProjectBranch,
   placeOf,
 } from "../../lib/sidebar-model";
 
@@ -46,8 +47,8 @@ export interface ProjectNavigation {
   /** Project rows start collapsed: these are the ones opened. */
   readonly projectOpen: (key: string) => boolean;
   readonly toggleProject: (key: string) => void;
-  /** Expand a project row and open the run it draws first. */
-  readonly openProject: (key: string) => void;
+  /** Expand a project row, answering it. */
+  readonly openProject: (key: string) => ProjectBranch | undefined;
   /** Runs with children start collapsed: these are the ones opened. */
   readonly runOpen: (id: string) => boolean;
   readonly toggleRun: (id: string) => void;
@@ -63,7 +64,6 @@ export function useProjectNavigation(
   rows: readonly SidebarRow[] | undefined,
   hiddenKinds: readonly string[],
   selectedRunId: string | undefined,
-  onOpenProject: (runId: string) => void,
 ): ProjectNavigation {
   const closedSessions = useToggles();
   const openProjects = useToggles();
@@ -104,11 +104,10 @@ export function useProjectNavigation(
       toggleProject: openProjects.toggle,
       openProject: (key) => {
         openProjects.add([key]);
-        const first = projects.find((project) => project.key === key)?.runs[0];
-        if (first) onOpenProject(first.row.id);
+        return projects.find((project) => project.key === key);
       },
       runOpen: (id) => openRuns.held.has(id),
       toggleRun: openRuns.toggle,
     };
-  }, [rows, tree, closedSessions, openProjects, openRuns, onOpenProject]);
+  }, [rows, tree, closedSessions, openProjects, openRuns]);
 }
