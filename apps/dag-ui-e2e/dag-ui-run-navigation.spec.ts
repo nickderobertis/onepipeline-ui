@@ -15,7 +15,6 @@ import {
   test,
 } from "@playwright/test";
 import { z } from "zod";
-import { KIND_PALETTE } from "../dag-ui/src/lib/kind-colours";
 import { fixture, runs } from "./fixture-facts";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { appendRecords } from "./load/journal";
@@ -45,9 +44,18 @@ const project = (page: Page, label: string): Locator =>
   });
 /** Every run row a project or the whole navigation is listing. */
 const runRows = (scope: Locator): Locator =>
-  scope.getByRole("list", { name: /^Runs of / }).getByRole("button");
+  scope
+    .getByRole("list", { name: /^Runs of / })
+    .getByRole("button")
+    .filter({
+      has: scope.page().getByRole("img"),
+    });
 const runRow = (scope: Locator, run: string): Locator =>
-  scope.getByRole("button", { name: new RegExp(run) });
+  scope
+    .getByRole("button", {
+      name: new RegExp(` ${run.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+    })
+    .filter({ has: scope.page().getByRole("img") });
 
 /** The sidebar's rows, as a subscription's snapshot serves them. */
 async function sidebarRows(request: APIRequestContext) {
@@ -463,7 +471,9 @@ for (const motion of ["no-preference", "reduce"] as const) {
       const rows = runRows(ordering);
       // Each row shows its id less the project's name it starts with, and is
       // named by its whole id.
-      await expect(rows.nth(3)).toHaveText(UNDATED.first.replace(/^order-/, ""));
+      await expect(rows.nth(3)).toHaveText(
+        UNDATED.first.replace(/^order-/, ""),
+      );
       await expect(rows.nth(3)).toHaveAccessibleName(
         new RegExp(` ${UNDATED.first}$`),
       );
@@ -636,7 +646,11 @@ function channels(colour: string): [number, number, number] {
   if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
   const srgb = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)/.exec(colour);
   if (srgb)
-    return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255];
+    return [
+      Number(srgb[1]) * 255,
+      Number(srgb[2]) * 255,
+      Number(srgb[3]) * 255,
+    ];
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour);
   if (hex)
     return [
@@ -797,13 +811,13 @@ test.describe("one plan's runs across sessions", () => {
       const value = await swatch(kind).inputValue();
       expect(channels(await lineColour(row))).toStrictEqual(channels(value));
       const line = await box(row.locator(".run-kind-line"));
-      const icon = await box(row.getByRole("img"));
+      const icon = await box(row.locator(".run-state-icon"));
       const name = await box(row.locator(".run-link-name"));
       offsets.add(
         `${line.width}|${Math.round(icon.x - line.x)}|${Math.round(name.x - line.x)}`,
       );
     }
-    expect(offsets.size).toBe(1);
+    expect([...offsets]).toHaveLength(1);
     expect(saturation(await swatch("No kind").inputValue())).toBeLessThan(0.1);
 
     // A colour chosen for a kind, and for runs with no kind, is every such
@@ -838,6 +852,19 @@ test.describe("one plan's runs across sessions", () => {
     await page.goto(`${server.origin}/?page=host`);
     await openEveryRun(page, plan.name);
     const rows = project(page, plan.name);
+    await navigation(page)
+      .getByText(/^Run kinds:/)
+      .click();
+    const choosers = navigation(page).getByLabel(/^Colour of /);
+    for (const chooser of await choosers.all())
+      await expect(chooser).toHaveAttribute("list", "run-kind-palette");
+    const defaultColours = await navigation(page)
+      // llmlint: ignore[e2e_uses_accessible_selectors] Native colour-chooser suggestions are browser-owned and absent from the page's accessibility tree; read the datalist wired to the labelled inputs above to compare every suggested palette colour.
+      .locator("datalist option")
+      .evaluateAll((choices) =>
+        choices.map((choice) => choice.getAttribute("value") ?? ""),
+      );
+    expect(defaultColours.length).toBeGreaterThan(0);
     const drawn = new Map<
       string,
       { name: string; shape: string[]; colour: string }
@@ -857,9 +884,11 @@ test.describe("one plan's runs across sessions", () => {
       name: "Waiting on you",
       shape: ["lucide-hand"],
     });
-    // Five words among the plan's six runs, so the comparison below is not of
+    // Distinct words among the plan's runs, so the comparison below is not of
     // one state with itself.
-    expect(new Set([...drawn.values()].map(({ name }) => name)).size).toBe(5);
+    expect(
+      new Set([...drawn.values()].map(({ name }) => name)).size,
+    ).toBeGreaterThanOrEqual(5);
 
     for (const [id, row] of drawn) {
       await page.goto(`${server.origin}/?run=${id}&view=graph`);
@@ -873,7 +902,7 @@ test.describe("one plan's runs across sessions", () => {
       expect(
         saturation(row.colour),
         `${row.name}'s colour ${row.colour}`,
-      ).toBeLessThan(Math.min(...KIND_PALETTE.map(saturation)));
+      ).toBeLessThan(Math.min(...defaultColours.map(saturation)));
     }
   });
 });

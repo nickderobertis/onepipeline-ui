@@ -8,7 +8,11 @@ const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
   "--nav-depth": depth,
 });
 
-import { type KindColours, useKindColours } from "../../lib/kind-colours";
+import {
+  KIND_PALETTE,
+  type KindColours,
+  useKindColours,
+} from "../../lib/kind-colours";
 import { RunStateIcon, runStateSlug } from "../../lib/RunStateBadge";
 import {
   type ProjectBranch,
@@ -155,6 +159,11 @@ export function RunNavigation({
               </summary>
               <fieldset>
                 <legend className="sr-only">Run kinds</legend>
+                <datalist id="run-kind-palette">
+                  {KIND_PALETTE.map((colour) => (
+                    <option key={colour} value={colour} />
+                  ))}
+                </datalist>
                 {kinds.map((kind) => (
                   <div className="kind-choice" key={kind}>
                     <label>
@@ -296,6 +305,7 @@ function KindSwatch({
     <input
       aria-label={`Colour of ${label}`}
       className="kind-swatch"
+      list="run-kind-palette"
       onChange={(event) => colours.choose(kind, event.target.value)}
       title={`Choose the colour of ${label}`}
       type="color"
