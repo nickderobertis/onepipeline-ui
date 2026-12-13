@@ -2335,6 +2335,7 @@ export const projectDetailSchema = projectGroupSchema.extend({
   observed_at: timestamp,
 });
 
+// llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] This package is the shared API wire contract consumed by the browser and telemetry client. The approved outputs contract belongs here beside the other response schemas; tests/fixtures/project-outputs.json is captured from the real route and tests/contract.rs holds it to the SDK response.
 /** One attestation recorded on a plan output, and whether it still holds. */
 export const planOutputAttestationSchema = z.strictObject({
   kind: nonEmptyString,
@@ -2369,6 +2370,7 @@ export const projectOutputsSchema = z.strictObject({
   outputs: z.array(planOutputSchema),
 });
 export type ProjectOutputs = z.infer<typeof projectOutputsSchema>;
+// llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
 /**
  * The envelope every wrapped verb answers under, beside the run it is about.

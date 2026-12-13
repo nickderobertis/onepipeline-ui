@@ -304,19 +304,67 @@ fn a_store_the_engine_cannot_read_is_refused_in_its_words() {
 /// engine's own refusal of the same environment.
 #[test]
 fn an_unreadable_template_root_is_refused_naming_the_variable() {
+    for root in ["no-such-root", "  "] {
+        let (workspace, dir, _host) = plan_workspace();
+        let serving = Serving::start_in_dir_with_env(
+            workspace,
+            &dir,
+            &[(onepipeline::templates::ROOT_ENVIRONMENT, root)],
+        );
+        let refused = http::get(serving.address, &outputs_path(&plan::project()));
+        assert_eq!(refused.status, 503, "{}", refused.body);
+        assert!(
+            refused
+                .body
+                .contains(onepipeline::templates::ROOT_ENVIRONMENT),
+            "{}",
+            refused.body
+        );
+    }
+}
+
+/// A directory removed after startup does not become an empty plan store.
+#[cfg(unix)]
+#[test]
+fn a_removed_working_directory_is_refused_and_the_server_still_answers() {
     let (workspace, dir, _host) = plan_workspace();
-    let serving = Serving::start_in_dir_with_env(
-        workspace,
-        &dir,
-        &[(onepipeline::templates::ROOT_ENVIRONMENT, "no-such-root")],
-    );
+    let serving = Serving::start_in_dir_with_env(workspace, &dir, &[]);
+    fs::remove_dir_all(&dir).expect("remove the server's working directory");
     let refused = http::get(serving.address, &outputs_path(&plan::project()));
     assert_eq!(refused.status, 503, "{}", refused.body);
+    assert_eq!(refused.json()["error"]["code"], "plan_outputs_unavailable");
     assert!(
-        refused
-            .body
-            .contains(onepipeline::templates::ROOT_ENVIRONMENT),
+        refused.body.contains("restart the server"),
         "{}",
         refused.body
     );
+    assert_eq!(http::get(serving.address, "/healthz").status, 200);
+}
+
+/// Unix can hand a real process an environment value that is not UTF-8.
+#[cfg(unix)]
+#[test]
+fn a_non_text_template_root_is_refused_over_http() {
+    use std::os::unix::fs::PermissionsExt;
+    let wrapper_dir = tempfile::tempdir().expect("a launcher directory");
+    let wrapper = wrapper_dir.path().join("serve-with-non-text-root");
+    fs::write(&wrapper, "#!/bin/sh\nexport ONEPIPELINE_TEMPLATE_ROOT=\"$(printf '\\377')\"\nexec \"$REAL_API\" \"$@\"\n").expect("a launcher passing non-text bytes");
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).expect("executable launcher");
+    let (workspace, _runs) = fixture_run::workspace();
+    let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+    let serving = Serving::start_binary_in_as_with_env(
+        &wrapper,
+        workspace,
+        "test-session",
+        &[("REAL_API", binary.to_str().expect("binary path is text"))],
+    );
+    let refused = http::get(serving.address, &outputs_path(&plan::project()));
+    assert_eq!(refused.status, 503, "{}", refused.body);
+    assert_eq!(refused.json()["error"]["code"], "plan_outputs_unavailable");
+    assert!(
+        refused.body.contains("cannot read as text"),
+        "{}",
+        refused.body
+    );
+    assert_eq!(http::get(serving.address, "/healthz").status, 200);
 }

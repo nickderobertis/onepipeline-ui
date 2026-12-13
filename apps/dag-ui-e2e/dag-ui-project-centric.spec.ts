@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   API_V2_PATHS,
@@ -474,6 +474,112 @@ test("a project's page lists its plan's outputs, says when there are none, and s
     await expect(
       nav.getByRole("button", { name: /^project-centric \d+ shown runs$/ }),
     ).toBeVisible();
+  } finally {
+    await server.stop();
+  }
+});
+
+test("outputs without a web address show their path and unsafe links recover on refresh", async ({
+  page,
+}) => {
+  const server = await startFixtureServer("project-output-addresses", [
+    "--project-centric-corpus",
+  ]);
+  try {
+    const { outputs } = outputsFactsSchema.parse(server.facts);
+    const documents = join(
+      server.workspace,
+      "plan-host/plan-store/documents/project-centric",
+    );
+    const design = join(documents, "design.md");
+    const spike = join(documents, "spike.md");
+    const original = readFileSync(spike, "utf8");
+    const rollout = join(documents, "rollout.md");
+    writeFileSync(
+      rollout,
+      readFileSync(rollout, "utf8").replace(
+        /^url:.*$/m,
+        'url: "not an address"',
+      ),
+    );
+    writeFileSync(
+      design,
+      readFileSync(design, "utf8")
+        .replace(/^url:.*\n/m, "")
+        .replace(/^ {2}"onetaskgraph.attestations":.*\n/m, ""),
+    );
+    writeFileSync(
+      spike,
+      original.replace(/^url:.*$/m, 'url: "javascript:alert(1)"'),
+    );
+    const network = await page.context().newCDPSession(page);
+    await network.send("Network.enable");
+    await network.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 1000,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+    await page.goto(projectAddress(server.origin, outputs.plan));
+    await expect(outputsSection(page).getByRole("status")).toHaveText(
+      "Reading the plan's outputs…",
+    );
+    const list = outputsSection(page).getByRole("list", {
+      name: "Plan outputs",
+    });
+    const designRow = list.getByRole("listitem", {
+      name: "The design",
+      exact: true,
+    });
+    await expect(designRow.getByText(design, { exact: true })).toBeVisible();
+    await expect(designRow.getByRole("link")).toHaveCount(0);
+    await expect(
+      designRow.getByRole("list", { name: "Attestations of The design" }),
+    ).toHaveCount(0);
+    await network.detach();
+    const spikeRow = list.getByRole("listitem", {
+      name: "What the spike found",
+      exact: true,
+    });
+    await expect(
+      spikeRow.getByText("What the spike found", { exact: true }),
+    ).toBeVisible();
+    await expect(spikeRow.getByRole("link")).toHaveCount(0);
+    const rolloutRow = list.getByRole("listitem", {
+      name: "The rollout",
+      exact: true,
+    });
+    await expect(
+      rolloutRow.getByText("The rollout", { exact: true }),
+    ).toBeVisible();
+    await expect(rolloutRow.getByRole("link")).toHaveCount(0);
+    writeFileSync(spike, original.replace("https://", "http://"));
+    await outputsSection(page)
+      .getByRole("button", { name: "Refresh outputs" })
+      .click();
+    await expect(
+      spikeRow.getByRole("link", { name: "What the spike found" }),
+    ).toHaveAttribute("href", "http://docs.example.com/project-centric/spike");
+    const registration = join(
+      server.workspace,
+      "plan-host/template-host/templates.yaml",
+    );
+    const registered = readFileSync(registration, "utf8");
+    writeFileSync(registration, "templates: [broken\n");
+    await outputsSection(page)
+      .getByRole("button", { name: "Refresh outputs" })
+      .click();
+    await expect(outputsSection(page).getByRole("alert")).toBeVisible();
+    await expect(designRow.getByText(design, { exact: true })).toBeVisible();
+    writeFileSync(registration, registered);
+    await outputsSection(page)
+      .getByRole("button", { name: "Refresh outputs" })
+      .click();
+    await expect(outputsSection(page).getByRole("alert")).toHaveCount(0);
+    await expect(spikeRow.getByRole("link")).toHaveAttribute(
+      "href",
+      "http://docs.example.com/project-centric/spike",
+    );
   } finally {
     await server.stop();
   }

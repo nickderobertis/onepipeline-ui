@@ -4,11 +4,19 @@
  * open, how a row is laid out, how a row moves, and what a thumb can reach.
  */
 
-import { renameSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { projectListSchema, subscribedSchema } from "@onepipeline-ui/dag-model";
 import {
   type APIRequestContext,
+  chromium,
   expect,
   type Locator,
   type Page,
@@ -89,6 +97,7 @@ async function box(locator: Locator) {
  * the selected row's included.
  */
 async function expectOneLine(row: Locator, shown: string): Promise<void> {
+  // llmlint: ignore[e2e_uses_accessible_selectors] The kind line is decorative and has no accessible role or text; its geometry is the visual contract under test.
   const line = await box(row.locator(".run-kind-line"));
   const icon = await box(row.getByRole("img"));
   const name = await box(row.getByText(shown, { exact: true }));
@@ -665,11 +674,8 @@ function channels(colour: string): [number, number, number] {
 
 /** A colour's HSL saturation, 0 to 1. */
 function saturation(colour: string): number {
-  const [r, g, b] = channels(colour).map((channel) => channel / 255) as [
-    number,
-    number,
-    number,
-  ];
+  const [red, green, blue] = channels(colour);
+  const [r, g, b] = [red / 255, green / 255, blue / 255];
   const high = Math.max(r, g, b);
   const low = Math.min(r, g, b);
   const lightness = (high + low) / 2;
@@ -679,6 +685,7 @@ function saturation(colour: string): number {
 
 const lineColour = (row: Locator) =>
   row
+    // llmlint: ignore[e2e_uses_accessible_selectors] The decorative kind line has no accessible role or text; its painted colour is the visual contract under test.
     .locator(".run-kind-line")
     .evaluate((line) => getComputedStyle(line).backgroundColor);
 
@@ -812,10 +819,14 @@ test.describe("one plan's runs across sessions", () => {
       const row = runRow(rows, id);
       const value = await swatch(kind).inputValue();
       expect(channels(await lineColour(row))).toStrictEqual(channels(value));
+      // llmlint: ignore[e2e_uses_accessible_selectors] The decorative kind line has no accessible role or text; its fixed width and position are the visual contract under test.
       const line = await box(row.locator(".run-kind-line"));
       // llmlint: ignore[e2e_uses_accessible_selectors] Alignment is the fixed grid cell's position; the accessible image is an SVG whose running animation rotates its painted bounds, so its bounding box cannot measure the cell's alignment.
       const icon = await box(row.locator(".run-state-icon"));
-      const name = await box(row.locator(".run-link-name"));
+      const text = SHOWN(plan.runs)[id];
+      if (text === undefined)
+        throw new Error(`missing displayed name for ${id}`);
+      const name = await box(row.getByText(text, { exact: true }));
       offsets.add(
         `${line.width}|${Math.round(icon.x - line.x)}|${Math.round(name.x - line.x)}`,
       );
@@ -848,6 +859,90 @@ test.describe("one plan's runs across sessions", () => {
     await chosen();
   });
 
+  test("kind colours recover from malformed and refused storage and follow another tab's choices", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(`${server.origin}/?page=host`);
+    await openEveryRun(page, plan.name);
+    const rows = project(page, plan.name);
+    const before = await lineColour(runRow(rows, plan.runs.planning));
+    await page.evaluate(() =>
+      localStorage.setItem("dag-ui.kind-colour.planning", "broken"),
+    );
+    await page.reload();
+    await openEveryRun(page, plan.name);
+    expect(await lineColour(runRow(rows, plan.runs.planning))).toBe(before);
+    const other = await context.newPage();
+    try {
+      await other.goto(`${server.origin}/?page=host`);
+      await navigation(other)
+        .getByText(/^Run kinds:/)
+        .click();
+      await navigation(other)
+        .getByLabel("Colour of planning", { exact: true })
+        .fill("#123456");
+      await expect
+        .poll(() => lineColour(runRow(rows, plan.runs.planning)))
+        .toBe("rgb(18, 52, 86)");
+      await navigation(page)
+        .getByText(/^Run kinds:/)
+        .click();
+      await expect(
+        navigation(page).getByLabel("Colour of planning", { exact: true }),
+      ).toHaveValue("#123456");
+    } finally {
+      await other.close();
+    }
+
+    // Chromium's real no-site-data policy refuses both storage reads and writes.
+    const profile = mkdtempSync(
+      join(tmpdir(), "dag-ui-kind-colours-no-site-data-"),
+    );
+    mkdirSync(join(profile, "Default"));
+    writeFileSync(
+      join(profile, "Default", "Preferences"),
+      JSON.stringify({
+        profile: { default_content_setting_values: { cookies: 2 } },
+      }),
+    );
+    const refusing = await chromium.launchPersistentContext(profile, {
+      channel: "chromium",
+      headless: true,
+    });
+    try {
+      const tab = await refusing.newPage();
+      await tab.goto(`${server.origin}/?page=host`);
+      expect(
+        await tab.evaluate(() => {
+          try {
+            return localStorage.length >= 0;
+          } catch {
+            return false;
+          }
+        }),
+      ).toBe(false);
+      await openEveryRun(tab, plan.name);
+      const line = runRow(project(tab, plan.name), plan.runs.planning);
+      expect(await lineColour(line)).toBe(before);
+      await navigation(tab)
+        .getByText(/^Run kinds:/)
+        .click();
+      const swatch = navigation(tab).getByLabel("Colour of planning", {
+        exact: true,
+      });
+      await swatch.fill("#abcdef");
+      await expect(swatch).toHaveValue("#abcdef");
+      await expect.poll(() => lineColour(line)).toBe("rgb(171, 205, 239)");
+      await tab.reload();
+      await openEveryRun(tab, plan.name);
+      expect(await lineColour(line)).toBe(before);
+    } finally {
+      await refusing.close();
+      rmSync(profile, { recursive: true, force: true });
+    }
+  });
+
   test("draw each run's state as its badge's icon and colour, muted below every kind's", async ({
     page,
   }) => {
@@ -877,9 +972,7 @@ test.describe("one plan's runs across sessions", () => {
       drawn.set(id, {
         name: (await icon.getAttribute("aria-label")) ?? "",
         shape: await iconShape(icon),
-        colour: await runRow(rows, id)
-          .locator(".run-state-icon")
-          .evaluate((mark) => getComputedStyle(mark).color),
+        colour: await icon.evaluate((mark) => getComputedStyle(mark).color),
       });
     }
     // The run waiting on a person is the outlined hand.

@@ -82,23 +82,37 @@ function PlanOutputs({
   );
 }
 
+/** Only absolute web addresses from the plan store become navigable links. */
+function webAddress(value: string | null): string | undefined {
+  if (value === null) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * One output on one row: its title — a link where the store gives it an
  * address, its file as text otherwise — its registration's description as its
  * label, and each attestation's kind and state, with why a void one is void.
  */
 function OutputRow({ output }: { readonly output: PlanOutput }) {
+  const address = webAddress(output.url);
   return (
     <li className="plan-output" aria-label={output.title}>
       <div className="plan-output-title">
-        {output.url === null ? (
+        {address === undefined ? (
           <span>{output.title}</span>
         ) : (
-          <a href={output.url} rel="noopener noreferrer" target="_blank">
+          <a href={address} rel="noopener noreferrer" target="_blank">
             {output.title}
           </a>
         )}
-        {output.url === null && output.path !== null && (
+        {address === undefined && output.path !== null && (
           <code className="plan-output-path">{output.path}</code>
         )}
       </div>
