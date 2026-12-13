@@ -232,8 +232,10 @@ test("offers no kind to filter when no served run carries a kind, only the colou
       .click();
     await expect(navigation(page).getByRole("checkbox")).toHaveCount(0);
     await expect(
-      navigation(page).getByRole("group", { name: "Run kinds", exact: true }),
-    ).toHaveText("No kind");
+      navigation(page)
+        .getByRole("group", { name: "Run kinds", exact: true })
+        .getByText("No kind", { exact: true }),
+    ).toBeVisible();
     await expect(
       navigation(page).getByLabel("Colour of No kind", { exact: true }),
     ).toHaveValue("#8b919c");

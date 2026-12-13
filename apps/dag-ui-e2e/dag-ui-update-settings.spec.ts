@@ -368,7 +368,7 @@ test("the navigation's setting holds its rows: live as they arrive, an interval 
   // Live: a row changes as its frame arrives, the clock standing still.
   await choose(page, NAVIGATION, "Live");
   stopRun(served, one);
-  await expect(rowState(page, one)).toHaveAccessibleName("ended-stopped", {
+  await expect(rowState(page, one)).toHaveAccessibleName("Stopped", {
     timeout: PUSH_PATIENCE,
   });
 
@@ -383,10 +383,10 @@ test("the navigation's setting holds its rows: live as they arrive, an interval 
   });
   await page.clock.runFor(9_000);
   await expect(rowState(page, two)).toHaveAccessibleName(rowsBefore ?? "");
-  await expect(rowState(page, three)).not.toHaveAccessibleName("ended-stopped");
+  await expect(rowState(page, three)).not.toHaveAccessibleName("Stopped");
   await page.clock.runFor(1_000);
-  await expect(rowState(page, two)).toHaveAccessibleName("ended-stopped");
-  await expect(rowState(page, three)).toHaveAccessibleName("ended-stopped");
+  await expect(rowState(page, two)).toHaveAccessibleName("Stopped");
+  await expect(rowState(page, three)).toHaveAccessibleName("Stopped");
   await expect(waiting(page, NAVIGATION)).toHaveCount(0);
   const taken = wire.frames.slice(
     wire.frames.findIndex(({ id }) => id === cursor) + 1,
@@ -726,7 +726,7 @@ test("a person's write shows at once while changes nobody made here stay held un
   await choose(page, NAVIGATION, "Off");
   await choose(page, MAIN, "Every 5 minutes");
   const stateBefore = await rowState(page, run).getAttribute("aria-label");
-  expect(stateBefore).not.toBe("ended-stopped");
+  expect(stateBefore).not.toBe("Stopped");
 
   // A write from an item's detail: the pane shows what the receipt says at once,
   // though the list it was opened from is held.
@@ -778,7 +778,7 @@ test("a person's write shows at once while changes nobody made here stay held un
   await expect(itemCard(page, question)).toHaveCount(0);
   await expect(waiting(page, MAIN)).toHaveCount(0);
   await choose(page, NAVIGATION, "Live");
-  await expect(rowState(page, run)).toHaveAccessibleName("ended-stopped");
+  await expect(rowState(page, run)).toHaveAccessibleName("Stopped");
   await expect(waiting(page, NAVIGATION)).toHaveCount(0);
 });
 
@@ -807,7 +807,7 @@ test("a navigation choice shows the chosen run at once, and a manual Refresh app
   const before = wire.requests.length;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(activity(page, node, "held for Refresh")).toBeVisible();
-  await expect(rowState(page, other)).toHaveAccessibleName("ended-stopped");
+  await expect(rowState(page, other)).toHaveAccessibleName("Stopped");
   await expect(waiting(page, MAIN)).toHaveCount(0);
   await expect(waiting(page, NAVIGATION)).toHaveCount(0);
   await expect

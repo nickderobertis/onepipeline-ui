@@ -2687,22 +2687,22 @@ test("navigates historical DAGs from the project sidebar", async ({ page }) => {
   await expandProjects(page);
   const liveRow = page.getByRole("button", { name: RegExp(runs().live) });
   const historyRow = page.getByRole("button", { name: RegExp(runs().history) });
-  await expect(liveRow).toHaveAttribute("title", / · Running( · |$)/);
+  await expect(liveRow).toHaveAttribute("title", / · Waiting on you( · |$)/);
   await expect(historyRow).toHaveAttribute("title", / · Complete( · |$)/);
   await expect(
-    liveRow.getByRole("img", { name: "Running", exact: true }),
+    liveRow.getByRole("img", { name: "Waiting on you", exact: true }),
   ).toBeVisible();
   await expect(
     historyRow.getByRole("img", { name: "Complete", exact: true }),
   ).toBeVisible();
 
   // The state is carried a second time by the icon's colour, and never by that
-  // colour alone: a running run and a complete one are two different tones.
+  // colour alone: a waiting run and a complete one are two different tones.
   const markColor = (row: Locator) =>
-    row
-      .locator(".run-state-icon")
-      .evaluate((mark) => getComputedStyle(mark).color);
-  expect(await markColor(liveRow)).toBe(await runStateColor(page, "running"));
+    row.getByRole("img").evaluate((mark) => getComputedStyle(mark).color);
+  expect(await markColor(liveRow)).toBe(
+    await runStateColor(page, "waiting-on-you"),
+  );
   expect(await markColor(historyRow)).toBe(
     await runStateColor(page, "complete"),
   );
@@ -3852,8 +3852,7 @@ test("tells each outcome apart by the palette's semantic tones", async ({
   // Complete.
   const runRow = (runId: string): Locator =>
     page.getByRole("button", { name: RegExp(runId) });
-  const runMark = (runId: string): Locator =>
-    runRow(runId).locator(".run-state-icon");
+  const runMark = (runId: string): Locator => runRow(runId).getByRole("img");
   await expandProjects(page);
   await expect(runRow(runs().history)).toHaveAttribute(
     "title",
@@ -3865,23 +3864,22 @@ test("tells each outcome apart by the palette's semantic tones", async ({
   );
   await expect(runRow(runs().live)).toHaveAttribute(
     "title",
-    / · Running( · |$)/,
+    / · Waiting on you( · |$)/,
   );
   await expect(runMark(runs().live)).toHaveCSS(
     "color",
-    await runStateColor(page, "running"),
+    await runStateColor(page, "waiting-on-you"),
   );
   // The sibling run was stopped with work outstanding and its driver has exited —
   // which the linked engine reads off the run-end hook as `ended-stopped`: a real
-  // state with no outcome in it. The list says Stopped and paints its icon with no
-  // meaning in it rather than borrowing one of the tones above.
+  // state with no outcome in it. The list says Stopped in its shared muted tone.
   await expect(runRow(runs().sibling)).toHaveAttribute(
     "title",
     / · Stopped( · |$)/,
   );
   await expect(runMark(runs().sibling)).toHaveCSS(
     "color",
-    await tokenColor(page, "--muted-foreground"),
+    await runStateColor(page, "stopped"),
   );
 
   // And the canvas says the same things on its own surfaces, out of the same tokens

@@ -80,12 +80,16 @@ const projectToggle = (group: Locator, label: string): Locator =>
   });
 /** A run's row: its state word, then its whole id. */
 const runRow = (scope: Locator, id: string): Locator =>
-  scope.getByRole("button", {
-    name: new RegExp(`^[A-Za-z ]+ ${literal(id)}$`),
-  });
+  scope
+    .getByRole("button", {
+      name: new RegExp(`^[A-Za-z ]+ ${literal(id)}$`),
+    })
+    .filter({ has: scope.page().getByRole("img") });
 /** Every run row under `scope`, chevrons left out. */
 const runRows = (scope: Locator): Locator =>
-  scope.getByRole("button", { name: /^[A-Za-z ]+ dag-ui-session-/ });
+  scope
+    .getByRole("button", { name: /^[A-Za-z ]+ dag-ui-session-/ })
+    .filter({ has: scope.page().getByRole("img") });
 const runsOf = (scope: Locator, label: string): Locator =>
   scope.getByRole("list", { name: `Runs of ${label}`, exact: true });
 const childrenOf = (scope: Locator, id: string): Locator =>
@@ -227,7 +231,11 @@ test("a project row's name opens its project page and its chevron only opens or 
     "aria-current",
     "page",
   );
-  await expect(u.locator(".run-link[aria-current]")).toHaveCount(0);
+  expect(
+    await runRows(u).evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("aria-current")),
+    ),
+  ).not.toContain("page");
 
   // A chevron opens and closes, and chooses nothing: alpha's roots, newest
   // launch first, whichever session launched each.

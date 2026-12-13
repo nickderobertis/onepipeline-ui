@@ -175,9 +175,11 @@ for (const size of [WIDE, PHONE] as const) {
     await expect(runRows(project(page, label(other)))).toHaveCount(
       other.runs.length,
     );
-    await expect(
-      navigation(page).locator(".run-link[aria-current]"),
-    ).toHaveCount(0);
+    expect(
+      await runRows(navigation(page)).evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute("aria-current")),
+      ),
+    ).not.toContain("page");
   });
 }
 
