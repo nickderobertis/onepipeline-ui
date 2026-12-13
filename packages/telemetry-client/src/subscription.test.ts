@@ -25,7 +25,7 @@ const row = (state: string) => ({
   group: null,
   kind: null,
   state,
-  nodes: { total: 1, done: 0, failed: 0, running: 1 },
+  nodes: { total: 1, done: 0, failed: 0, running: 1, waiting: 0 },
   updated_at: "2026-07-26T12:00:00.000Z",
   session: null,
   parent: null,

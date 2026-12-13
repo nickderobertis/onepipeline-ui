@@ -23,9 +23,11 @@ import {
   nodeStreamLineSchema,
   type ProjectAgents,
   type ProjectDetail,
+  type ProjectOutputs,
   type ProjectList,
   projectAgentsSchema,
   projectDetailSchema,
+  projectOutputsSchema,
   projectListSchema,
   type RenderedRoot,
   type RunAgents,
@@ -554,6 +556,19 @@ export class TelemetryClient {
     return this.#request(
       this.#url(API_V2_PATHS.project(projectId)),
       projectDetailSchema.parse,
+    );
+  }
+
+  /**
+   * A plan's registered outputs, as the engine lists them. Each call is one
+   * read of the plan store, so a page calls it when it opens and when the
+   * person refreshes it — never on a live update.
+   */
+  async getProjectOutputs(projectId: string): Promise<ProjectOutputs> {
+    requireOpaqueId(projectId, "project ID");
+    return this.#request(
+      this.#url(API_V2_PATHS.projectOutputs(projectId)),
+      projectOutputsSchema.parse,
     );
   }
 

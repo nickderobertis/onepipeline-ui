@@ -1,0 +1,41 @@
+{
+  "project": "approvals:approval-board",
+  "outputs": [
+    {
+      "id": "approvals:approval-board/design",
+      "title": "The design",
+      "template": "design-doc",
+      "description": "The plan's design, approved before it is built.",
+      "template_digest": "sha256:4e3678aff3178db2a64bf7b5c73f83da1f755d0f76d9fdb37beb49ab57429202",
+      "url": null,
+      "path": "<checkout>/plan-store/documents/approval-board/design.md",
+      "attestations": [
+        {
+          "kind": "approval",
+          "by": "a-reviewer",
+          "at": "2026-12-13T00:00:00Z",
+          "state": "valid",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "approvals:approval-board/spike",
+      "title": "What the spike found",
+      "template": "spike-report",
+      "description": "What a spike found.",
+      "template_digest": "sha256:e39e01e6940ca3c47c118b9929ee78464f4e71682fccdaf9c9d60cefd2089848",
+      "url": null,
+      "path": "<checkout>/plan-store/documents/approval-board/spike.md",
+      "attestations": [
+        {
+          "kind": "review",
+          "by": "a-reviewer",
+          "at": "2026-12-13T00:00:00Z",
+          "state": "void",
+          "reason": "content-moved"
+        }
+      ]
+    }
+  ]
+}

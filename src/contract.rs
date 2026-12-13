@@ -230,7 +230,13 @@ pub const API_VERSION: u32 = 2;
 /// The conversation route serves the reserved id
 /// [`LAUNCHING_SESSION_CONVERSATION`]. Every field 31 served is served unchanged;
 /// a client written against 31 refuses a row carrying fields it does not know.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 32;
+///
+/// **Schema 33 is what a sidebar row needs to draw a run's state and its
+/// project's name.** Every sidebar row's `nodes` gains `waiting`, the count of
+/// the run's nodes waiting on a person from the same projection the other counts
+/// come from, and its `group` gains `own`, whether the run's launched project is
+/// its effective group. Every field 32 served is served unchanged.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 33;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness
@@ -539,6 +545,8 @@ pub mod routes {
     pub const PROJECTS: &str = "/api/v2/projects";
     /// One project's group.
     pub const PROJECT: &str = "/api/v2/projects/{project}";
+    /// A plan's registered outputs: `verbs::plan_outputs`, read once per request.
+    pub const PROJECT_OUTPUTS: &str = "/api/v2/projects/{project}/outputs";
     /// End the run and its dispatch tree: `verbs::stop`.
     pub const RUN_STOP: &str = "/api/v2/runs/{run}/stop";
     /// Shut down the entire host through the SDK.
@@ -653,7 +661,7 @@ pub mod routes {
     }
 
     /// How many routes the contract defines.
-    pub const COUNT: usize = 36;
+    pub const COUNT: usize = 37;
 
     /// Every route above with its method, in the order `docs/contract.md`
     /// lists them.
@@ -669,6 +677,7 @@ pub mod routes {
         get(EVENTS),
         get(PROJECTS),
         get(PROJECT),
+        get(PROJECT_OUTPUTS),
         post(RUN_STOP),
         post(SHUTDOWN),
         get(UNWATCHED),

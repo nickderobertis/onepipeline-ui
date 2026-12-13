@@ -105,6 +105,7 @@ GET /api/v2/runs/{run}/artifacts/{id}
 GET /api/v2/events                    # SSE; a subscription's changes, else a fresh snapshot per connection
 GET /api/v2/projects                  # runs grouped by project, as `onepipeline runs` groups them
 GET /api/v2/projects/{project}
+GET /api/v2/projects/{project}/outputs  # a plan's registered outputs, as the engine lists them
 POST /api/v2/runs/{run}/stop          # as the session `--session` names
 POST /api/v2/shutdown                 # host scope only; {scope: "host", grace?, force?}
 GET /api/v2/unwatched
@@ -144,7 +145,7 @@ which is what its stops and shutdowns are judged by.
 <!-- llmlint: ignore[contracts_have_one_source_or_a_drift_gate] the route index above and the version below are both read back against their source rather than left as second copies: `tests/contract.rs::the_readme_indexes_every_route_and_names_the_served_schema` holds every `METHOD path` line in this file to `routes::TABLE` in order, and asserts this file names "`telemetry_schema_version` ({TELEMETRY_SCHEMA_VERSION})" for the constant the envelope is served at. Deleting the `GET /api/v2/projects/{project}/agents` line fails it naming that route in the diff, which is how the agents routes reached this index at all. -->
 
 Every successful response carries the schema-version preamble —
-`api_version`, `telemetry_schema_version` (32), `observed_at` — with the payload
+`api_version`, `telemetry_schema_version` (33), `observed_at` — with the payload
 flattened alongside it. Every failure carries `{"error": {"code", "message"}}`.
 
 Payloads themselves come from the onepipeline SDK. Anything presentation-worthy

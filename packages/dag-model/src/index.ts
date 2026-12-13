@@ -82,6 +82,12 @@ export const API_V2_PATHS = {
    */
   project: (projectId: string) =>
     `/api/v2/projects/${encodeURIComponent(projectId)}`,
+  /**
+   * A plan's registered outputs (`verbs::plan_outputs`), read from the plan
+   * store once per request: a page opening or refreshing, never a live update.
+   */
+  projectOutputs: (projectId: string) =>
+    `/api/v2/projects/${encodeURIComponent(projectId)}/outputs`,
   stop: (runId: string) => `/api/v2/runs/${encodeURIComponent(runId)}/stop`,
   /** Shut down every run on the host. */
   shutdown: "/api/v2/shutdown",
@@ -311,7 +317,7 @@ export const API_V2_FILTER_PROFILES = {
  * `32` is the session that launched a run: a sidebar row carries `session` and
  * `parent`, and the conversation route serves `launching-session`.
  */
-export const TELEMETRY_SCHEMA_VERSION = 32;
+export const TELEMETRY_SCHEMA_VERSION = 33;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -2329,6 +2335,41 @@ export const projectDetailSchema = projectGroupSchema.extend({
   observed_at: timestamp,
 });
 
+/** One attestation recorded on a plan output, and whether it still holds. */
+export const planOutputAttestationSchema = z.strictObject({
+  kind: nonEmptyString,
+  by: anyString,
+  at: anyString,
+  state: z.enum(["valid", "void"]),
+  /** Why it no longer holds, in the engine's word; `null` while it holds. */
+  reason: z.string().min(1).nullable(),
+});
+
+/** One registered output of a plan: a document rendered from a plan-output name. */
+export const planOutputSchema = z.strictObject({
+  id: nonEmptyString,
+  title: anyString,
+  template: nonEmptyString,
+  /** What the name's registration says it is: the output's label. */
+  description: anyString,
+  template_digest: nonEmptyString,
+  url: z.string().nullable(),
+  path: z.string().nullable(),
+  attestations: z.array(planOutputAttestationSchema),
+});
+export type PlanOutput = z.infer<typeof planOutputSchema>;
+
+/**
+ * `GET /api/v2/projects/{project}/outputs`: the engine's own `PlanOutputs`,
+ * unenveloped, its outputs in the engine's order. Declared from the golden the
+ * real route served (`tests/fixtures/project-outputs.json`).
+ */
+export const projectOutputsSchema = z.strictObject({
+  project: nonEmptyString,
+  outputs: z.array(planOutputSchema),
+});
+export type ProjectOutputs = z.infer<typeof projectOutputsSchema>;
+
 /**
  * The envelope every wrapped verb answers under, beside the run it is about.
  *
@@ -2736,7 +2777,17 @@ export const subscriptionViewSchema = z.union([
 export const sidebarRowSchema = z.strictObject({
   id: nonEmptyString,
   name: anyString,
-  group: z.strictObject({ project: anyString, name: anyString }).nullable(),
+  group: z
+    .strictObject({
+      project: anyString,
+      name: anyString,
+      /**
+       * Whether the run was launched from this project itself (schema 33),
+       * rather than grouped into it by an explicit group or a copy origin.
+       */
+      own: z.boolean(),
+    })
+    .nullable(),
   kind: nullableString,
   state: nonEmptyString,
   nodes: z.strictObject({
@@ -2744,6 +2795,8 @@ export const sidebarRowSchema = z.strictObject({
     done: counter,
     failed: counter,
     running: counter,
+    /** The nodes waiting on a person (schema 33), from the same projection. */
+    waiting: counter,
   }),
   updated_at: timestamp,
   started_at: timestamp.optional(),

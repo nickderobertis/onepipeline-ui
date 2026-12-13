@@ -21,6 +21,7 @@ import {
   planTaskSchema,
   projectDetailSchema,
   projectListSchema,
+  projectOutputsSchema,
   renderedRootSchema,
   renderedRunSchema,
   runConversationsSchema,
@@ -1110,4 +1111,28 @@ test("the human-item goldens the server serves parse as the engine's records", a
   // A refusal is the error contract, never a record.
   const refusal: unknown = await served("error.json");
   expect(() => humanItemReceiptSchema.parse(refusal)).toThrow();
+});
+
+test("a plan's outputs, as the real route served them, parse through the public export", async () => {
+  const listed = projectOutputsSchema.parse(
+    await served("project-outputs.json"),
+  );
+  expect(listed.outputs.map((output) => output.template)).toEqual([
+    "design-doc",
+    "spike-report",
+  ]);
+  const [design, spike] = listed.outputs;
+  expect(design?.attestations[0]).toMatchObject({
+    kind: "approval",
+    state: "valid",
+    reason: null,
+  });
+  expect(spike?.attestations[0]).toMatchObject({
+    state: "void",
+    reason: "content-moved",
+  });
+  // The engine's own shape, closed: a member it does not serve is refused.
+  expect(
+    projectOutputsSchema.safeParse({ ...listed, extra: true }).success,
+  ).toBe(false);
 });

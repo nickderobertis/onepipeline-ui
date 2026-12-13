@@ -54,6 +54,7 @@ pub mod live;
 pub mod liveness;
 pub mod patch;
 pub mod payload;
+pub mod plan_outputs;
 pub mod server;
 pub mod store;
 pub mod telemetry;
