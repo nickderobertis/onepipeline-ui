@@ -472,7 +472,13 @@ export class TelemetryClient {
           buffered = buffered.slice(newline + 1);
           if (text === "") continue;
           const line = lineOf(text);
-          if (line.kind === "end") return;
+          if (line.kind === "end") {
+            // Read on to the body's own close rather than cancel it below: the end
+            // line can arrive before the response's last bytes, and cancelling then
+            // aborts a response the server sent whole.
+            await drained(reader);
+            return;
+          }
           if (line.kind === "error")
             throw new TelemetryClientError(
               line.message,
@@ -920,5 +926,20 @@ function requireOpaqueId(value: string, label: string): void {
   );
   if (value.length === 0 || hasControlCharacter || /[/?#]/u.test(value)) {
     throw new TelemetryClientError(`Invalid ${label}`);
+  }
+}
+
+/**
+ * Read a body on to its close, keeping nothing: what a reader does once it holds
+ * the last line it needs, so the response completes rather than being aborted.
+ * A failure this late loses nothing the reader asked for, so it is not raised.
+ */
+async function drained(
+  reader: ReadableStreamDefaultReader<string>,
+): Promise<void> {
+  try {
+    while (!(await reader.read()).done);
+  } catch {
+    // Every line before the end line was already read and handed on.
   }
 }
