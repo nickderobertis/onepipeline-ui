@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.101.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.100.0...v0.101.0) - 2026-12-16
+
+### Added
+
+- *(dag-ui)* keep a project's runs under its row, marked by kind colour, with plan outputs on its page ([#973](https://github.com/nickderobertis/onepipeline-ui/pull/973))
+
+### Fixed
+
+- *(deps)* [**breaking**] announce the public API follows onepipeline's =0.135.1, and read a node's timeline to its close ([#975](https://github.com/nickderobertis/onepipeline-ui/pull/975))
+
 ## [0.100.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.99.0...v0.100.0) - 2026-12-12
 
 ### Added
