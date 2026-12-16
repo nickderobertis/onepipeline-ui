@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Request, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { graphNodes } from "./observatory-locators";
@@ -86,10 +86,30 @@ test("renders a reworked, continued and readjusted stack and every node in it wi
   }
 
   for (const node of nodes) {
+    // Every node's whole timeline is read, not only its region drawn: the region
+    // shows before the node's stream is asked for, and the next navigation would
+    // cut that read off. Its end, answered or not, is what the page is left at,
+    // and one the page aborted itself is counted above with the rest.
+    const streamed = new Promise<void>((settled) => {
+      const settle = (request: Request) => {
+        const url = new URL(request.url());
+        if (
+          !url.pathname.endsWith("/timeline/node-stream") ||
+          url.searchParams.get("node") !== node
+        )
+          return;
+        page.off("requestfinished", settle);
+        page.off("requestfailed", settle);
+        settled();
+      };
+      page.on("requestfinished", settle);
+      page.on("requestfailed", settle);
+    });
     await page.goto(`${origin}/?run=${run}&node=${node}`);
     await expect(
       page.getByRole("region", { name: `Timeline for ${node}` }),
     ).toBeVisible();
+    await streamed;
   }
 
   // Harness sessions are read with the node whose dispatch or drafting they served.
