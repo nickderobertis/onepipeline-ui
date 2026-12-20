@@ -56,6 +56,9 @@ jobs:
       group: release-plz
       cancel-in-progress: false
     steps:
+      # First, so it records every request the job makes through gh.
+      - uses: nickderobertis/onevcs/actions/github-usage@v0.76.1
+
       # Before the checkout, which would fail on the missing token rather than
       # say why nothing ran: until the secret exists every later step is skipped
       # and the run is green, which is what keeps a fork or a fresh repository

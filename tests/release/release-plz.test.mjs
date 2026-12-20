@@ -59,12 +59,15 @@ const cacheSteps = new Set([
   "actions/upload-artifact@v4",
   "cancel:nx-cache",
 ]);
+// The released action's own suite drives what it records.
+const USAGE_STEP = "nickderobertis/onevcs/actions/github-usage@v0.76.1";
+const usageSteps = new Set([USAGE_STEP]);
 const stepKey = (step) => step.name ?? step.uses ?? `cancel:${step.cancel}`;
 function releaseOwnedSteps(steps) {
   return steps.filter((step) => {
     const key = stepKey(step);
     assert.ok(
-      releaseSteps.has(key) || cacheSteps.has(key),
+      releaseSteps.has(key) || cacheSteps.has(key) || usageSteps.has(key),
       `Unclassified workflow step: ${key}`,
     );
     return releaseSteps.has(key);
@@ -216,7 +219,12 @@ const remoteRefs = (remote) =>
 
 test("release-plz is the job's one job, and its guard decides as the old guard job did", () => {
   assert.deepEqual(Object.keys(workflow.jobs), ["release-plz"]);
-  const guard = job.steps[0];
+  assert.equal(
+    stepKey(job.steps[0]),
+    USAGE_STEP,
+    "usage recording starts before any request the job makes",
+  );
+  const guard = job.steps[1];
   assert.equal(guard.id, "guard");
   assert.equal(
     guard.uses,

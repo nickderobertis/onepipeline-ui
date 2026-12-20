@@ -179,7 +179,7 @@ export function shapeProblems(workflows) {
 // release-plz.yml's digest: the release workflow is an interface other work builds
 // against, so any edit to it has to be made here too, on purpose.
 const RELEASE_PLZ_SHA256 =
-  "76306d5163bf281023a8444aade1d373a272098a19e995a6548913c71c869c06";
+  "738370c2cc0a60df36f8775e5badc2d8301f6bc7eff81f2af6ab289fbaff1c0d";
 
 test("a pull request runs the five jobs, main and the release commit run only what they name", () => {
   assert.deepEqual(shapeProblems(load()), []);
