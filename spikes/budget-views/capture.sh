@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Throwaway mock: captures all twelve images into spikes/budget-views/images/.
+# Throwaway mock: captures all twelve images (two "before" images are copied from before/) into spikes/budget-views/images/.
 # Renders in the gallery's own browser image, so the fonts match the "before" captures.
 set -euo pipefail
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
