@@ -1,0 +1,22 @@
+.info{display:inline-grid;place-items:center;width:16px;height:16px;border:1px solid var(--border);border-radius:50%;font-size:10.5px;font-weight:600;color:var(--dim);margin-left:8px;vertical-align:2px;background:none;padding:0}
+.tipbox{position:absolute;right:0;bottom:calc(100% + 10px);width:352px;background:#222a3b;border:1px solid #687187;border-radius:11px;padding:12px 14px;box-shadow:0 10px 30px #0009;z-index:5;text-align:left}
+.tipbox table{width:100%;border-collapse:collapse;font-size:12.5px;color:var(--fg)}.tipbox th{font-weight:500;color:var(--dim);text-align:left;padding-bottom:5px}.tipbox td{padding:4px 0;border-top:1px solid var(--border)}.tipbox td:nth-child(2){font-weight:600;font-variant-numeric:tabular-nums}
+.read{display:flex;gap:26px;align-items:center;margin-top:12px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}.read .l{font-size:12px;color:var(--dim)}.read .x{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.btn{border:1px solid var(--border);border-radius:9px;background:transparent;padding:6px 12px;font-size:13px;position:relative}
+.count{color:var(--dim);font-weight:400;font-size:13.5px;margin-left:10px}
+.grp{border-top:1px solid var(--line);padding:16px 0 8px}.grp:first-of-type{border:0;padding-top:0}.grp .ph{display:flex;align-items:baseline;gap:10px}.grp .ph b{font-size:17px;font-weight:650}.cms .row{padding:9px 0}
+.cms h2,.cms h3,.cms .ph b{font-family:Georgia,"DejaVu Serif","Liberation Serif",serif}
+.split{display:grid;grid-template-columns:232px minmax(0,1fr);gap:18px;align-items:start}.tree{padding:14px 10px}
+.nr{grid-template-columns:minmax(0,1.3fr) 210px 150px 170px!important}.er{grid-template-columns:minmax(0,1.3fr) 150px 190px 170px!important}
+.er .c{grid-column:1/-1;display:flex;gap:12px;align-items:center;font-size:12.5px;color:var(--dim);margin-top:-8px}.chip{display:inline-flex;gap:6px;border:1px solid var(--primary);color:var(--primary);border-radius:8px;padding:2px 9px;font-size:12.5px;font-weight:550}
+/* Phone */
+.ph0{max-width:390px;min-height:844px;margin:auto}.pt{display:flex;align-items:center;gap:6px;padding:10px 10px 10px 16px;min-height:60px}.pt h2{font-size:20px;margin:0;font-weight:650}.ib{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;font-size:20px;color:var(--dim)}
+.pf{display:flex;gap:8px;padding:2px 16px 12px}.pf span{border:1px solid var(--border);border-radius:99px;padding:9px 14px;font-size:14px;color:var(--dim)}.pf .on{background:var(--accent);color:var(--fg);border-color:transparent}
+.pr{border-top:1px solid var(--line);padding:0 16px}.pr.open{background:var(--card)}.pm{display:flex;align-items:center;gap:12px;min-height:62px}.pm .n{font-size:16.5px;font-weight:650;min-width:0;overflow-wrap:anywhere;line-height:1.25}.pm .w{margin-left:auto;font-size:15px;font-weight:650;white-space:nowrap}.w.bad,.bad{color:var(--worse)}.w.good{color:var(--better)}
+.pd{padding:0 0 16px}.pv{font-size:22px;font-weight:650}.pv i,.pv small{font-style:normal;color:var(--dim);font-weight:400}.pv small{font-size:14px;margin-left:8px}.pl{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:14px}.pl>span:first-child{color:var(--dim)}.pb{display:block;text-align:center;background:var(--accent);border-radius:10px;padding:12px;font-weight:600;font-size:15px;margin-top:8px}
+.px{display:flex;align-items:center;min-height:54px;border-top:1px solid var(--line);padding:0 16px;font-size:15px;gap:10px}.px .r{margin-left:auto;color:var(--dim);font-size:14px}
+/* The two pairs: the base gallery capture with the change drawn over it */
+.ov{position:relative;width:1440px;overflow:hidden;background:#101521}.ov>*{position:absolute}.ext{border:1px solid;border-top:0;border-radius:0 0 7px 7px;font-size:9px;padding:2px 11px 0;display:flex;gap:8px;font-weight:600;line-height:13px}
+.ap{border:1px solid #535d74;background:#181e2c;border-radius:22px}
+/* The capture image's fallback font has no bold face */
+.id,h2,h3,.ph .w,.pm .n,.pm .w,.pv,.bad{-webkit-text-stroke:.4px currentColor}.cms h2,.cms h3,.info{-webkit-text-stroke:0}
