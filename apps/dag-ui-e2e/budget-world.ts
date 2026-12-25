@@ -32,6 +32,8 @@ const factsSchema = z.object({
 });
 const commitsSchema = z.record(z.string(), z.array(z.string().length(40)));
 
+const check = (finished: boolean) => (finished ? "finished" : "running");
+
 /** A node as the writer reads one: what it changed apart from where it stands. */
 const node = ({
   id,
@@ -42,8 +44,8 @@ const node = ({
   landed_at,
 }: Node) => ({
   id,
-  settled,
-  checked,
+  standing: settled ? "settled" : "working",
+  check: checked === undefined ? undefined : check(checked),
   change:
     repository === undefined ? undefined : { repository, heads, landed_at },
 });
@@ -92,6 +94,10 @@ export async function startBudgetWorld(
             runs: more.runs?.map(({ run, nodes }) => ({
               run,
               nodes: nodes.map(node),
+            })),
+            checks: more.checks?.map(({ finished, ...one }) => ({
+              ...one,
+              check: check(finished),
             })),
           }),
           encoding: "utf8",

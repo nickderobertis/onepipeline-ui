@@ -40,7 +40,7 @@ use crate::contract::{CommitSha, Envelope, NodeId, RunId};
 use crate::error::ApiError;
 use crate::store::RunStore;
 
-use changes::{Change, Index, Repository};
+use changes::{Branch, Change, Index, Repository, Results};
 use kept::{Judgement, Kept};
 
 /// How many of a run's changed budgets its summary lists.
@@ -79,7 +79,7 @@ struct NodeBudgets {
     reason: Option<String>,
     unit: Repository,
     #[serde(rename = "ref")]
-    reference: String,
+    reference: Branch,
     #[serde(skip_serializing_if = "Option::is_none")]
     head: Option<CommitSha>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -254,16 +254,25 @@ impl Budgets {
         }
         let now = Utc::now();
         let (mut since, mut until) = (None, now);
+        let mut once = HashSet::new();
+        // Whatever is no question the mounted route answers, one naming a repository
+        // included, is that route's to refuse in its own words.
         for (key, value) in
             url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
         {
-            // One repository asked for by name is refused as any other unknown one,
-            // and a window that cannot be read as any other bad question.
+            let repeats = matches!(&*key, "label" | "state");
+            if !repeats && !once.insert(key.clone()) {
+                return None;
+            }
             match &*key {
-                "unit" => return None,
                 "since" => since = Some(value.parse::<DateTime<Utc>>().ok()?),
                 "until" => until = value.parse().ok()?,
-                _ => {}
+                _ if path.ends_with("/units") => return None,
+                "path" | "label" | "search" => {}
+                "state" => drop(serde_json::from_value::<BudgetState>(json!(value)).ok()?),
+                "sort" if matches!(&*value, "change" | "name") => {}
+                "limit" => drop(value.parse::<NonZeroU32>().ok()?),
+                _ => return None,
             }
         }
         let since = since.unwrap_or_else(|| Window::ending(until).since);
@@ -564,6 +573,7 @@ async fn opened(
 /// The body `POST /refresh` takes, as far as this module reads it.
 #[derive(Default, Deserialize)]
 struct RefreshRequest {
+    /// Only ever compared with the names of the repositories already known.
     #[serde(default)]
     units: Vec<String>,
 }
@@ -687,7 +697,7 @@ impl Judge {
     /// onebudgetspec's own judgement: followed from the commit it landed as,
     /// and until the base history holds that commit, as it stood before landing.
     fn ask(&self, unit: &Unit, change: &Change) -> Result<HistoryChange, ApiError> {
-        let mut query = ChangeQuery::new(change.reference.clone());
+        let mut query = ChangeQuery::new(change.reference.as_str());
         if let Some(head) = &change.head {
             query = query.head(head.as_str());
         }
@@ -828,7 +838,7 @@ impl Change {
             ChangeState::Unavailable => NodeState::Unavailable,
             // `Pending`, `Unmeasured` and whatever a later onebudgetspec adds:
             // no value yet, which is final to nobody.
-            _ if self.awaited => NodeState::Pending,
+            _ if self.results == Results::Awaited => NodeState::Pending,
             _ => NodeState::Unmeasured,
         };
         NodeBudgets {

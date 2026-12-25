@@ -113,8 +113,8 @@ pub(super) struct OpeningBasis {
 /// One repository an opening answer was read from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct ReadUnit {
-    repository: String,
-    base_ref: String,
+    /// The repository and its base branch, as [`looks_key`] names the two.
+    looks: String,
     epoch: DateTime<Utc>,
 }
 
@@ -370,8 +370,7 @@ impl Kept {
                 .iter()
                 .map(|unit| {
                     Some(ReadUnit {
-                        repository: unit.repository.clone(),
-                        base_ref: unit.base_ref.clone(),
+                        looks: looks_key(unit),
                         epoch: self.epoch(unit)?,
                     })
                 })
@@ -401,5 +400,9 @@ fn looks_key(unit: &Unit) -> String {
 /// One entry a branch: a newer head's judgement takes the place of the one
 /// before it, so what is kept does not grow with every push.
 fn key(of: &str, change: &Change) -> String {
-    format!("{of}/{}/{}", change.unit.as_str(), change.reference)
+    format!(
+        "{of}/{}/{}",
+        change.unit.as_str(),
+        change.reference.as_str()
+    )
 }

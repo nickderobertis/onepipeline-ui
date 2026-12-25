@@ -53,8 +53,23 @@ struct Node {
     id: NodeId,
     /// Absent for a node that changed nothing.
     change: Option<NodeChange>,
-    settled: bool,
-    checked: Option<bool>,
+    standing: Standing,
+    /// Its one check; absent for none seen.
+    check: Option<Check>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Standing {
+    Working,
+    Settled,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Check {
+    Running,
+    Finished,
 }
 
 #[derive(Deserialize)]
@@ -97,7 +112,7 @@ struct Checked {
     run: RunId,
     node: NodeId,
     repository: HostedRepository,
-    finished: bool,
+    check: Check,
 }
 
 #[derive(Deserialize)]
@@ -147,8 +162,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     None => None,
                 },
-                settled: node.settled,
-                checked: node.checked,
+                settled: node.standing == Standing::Settled,
+                checked: node.check.map(|check| check == Check::Finished),
             });
         }
         budget_host::write_run(&world.runs_root, run.run.as_str(), &nodes);
@@ -159,7 +174,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &directory,
             &one.repository.0,
             one.node.as_str(),
-            one.finished,
+            one.check == Check::Finished,
         );
     }
     for one in &world.settled {

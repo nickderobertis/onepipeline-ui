@@ -5,6 +5,11 @@
 //! title or a run's name. A journal only grows, so each is read once and then
 //! from where the last reading ended: asking again costs one listing of the root
 //! and one metadata lookup per run.
+//!
+//! The record kinds are the engine's own names for them ([`vcs`]), and the payload
+//! members read here are held to its schemas by the budget journeys: every record
+//! they serve is checked against the one the linked engine publishes for its kind
+//! (`tests/support/journal_schema.rs`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
@@ -49,17 +54,66 @@ pub(super) struct Repository(String);
 impl Repository {
     /// The one `path` starts with, as an address on the host does.
     fn at(path: &str) -> Option<Self> {
-        let mut parts = path.split('/').filter(|part| !part.is_empty());
-        let name = format!("{}/{}", parts.next()?, parts.next()?);
-        Unit::new(name.clone())
-            .problem()
-            .is_none()
-            .then_some(Self(name))
+        let mut parts = path.split('/').filter(|part| !part.trim().is_empty());
+        Some(Self(format!("{}/{}", parts.next()?, parts.next()?)))
+    }
+
+    /// The one a record is labelled with, host first; `None` for another host's.
+    fn labelled(event: &Envelope) -> Option<Self> {
+        let identity = event.labels.extra.get("identity")?.as_str()?;
+        Self::at(identity.strip_prefix(HOST)?.strip_prefix('/')?)
     }
 
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// A branch, as a record names one: never blank.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(transparent)]
+pub(super) struct Branch(String);
+
+impl Branch {
+    fn named(name: &str) -> Option<Self> {
+        (!name.trim().is_empty()).then(|| Self(name.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Whether a change's result may still be on its way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Results {
+    /// The node has not settled, or a check of its change was last seen unfinished.
+    Awaited,
+    /// Nothing the run records will bring one.
+    Over,
+}
+
+/// Where a node stands in its run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Standing {
+    #[default]
+    Working,
+    Settled,
+}
+
+/// Whether the plan still has a node.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Membership {
+    #[default]
+    Planned,
+    Dropped,
+}
+
+/// A check as it was last seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Check {
+    Running,
+    Finished,
 }
 
 /// One node's change, as its run recorded it.
@@ -68,31 +122,30 @@ pub(super) struct Change {
     pub node: NodeId,
     pub unit: Repository,
     /// The node's branch.
-    pub reference: String,
+    pub reference: Branch,
     /// The last head commit the run recorded for the change.
     pub head: Option<CommitSha>,
     /// The commit it landed as.
     pub commit: Option<CommitSha>,
     /// The change request.
     pub url: Option<Url>,
-    /// Whether a result may still be on its way: the node has not settled, or a
-    /// check of its change was last seen unfinished.
-    pub awaited: bool,
+    pub results: Results,
 }
 
 /// What one node's records said so far.
 #[derive(Debug, Default)]
 struct NodeFold {
-    branch: Option<String>,
-    base: Option<String>,
-    identity: Option<String>,
+    branch: Option<Branch>,
+    base: Option<Branch>,
+    /// What its records are labelled with.
+    repository: Option<Repository>,
     url: Option<Url>,
     head: Option<CommitSha>,
     landed: Option<CommitSha>,
-    settled: bool,
-    dropped: bool,
-    /// Each check of the newest head, and whether it was last seen finished.
-    checks: HashMap<String, bool>,
+    standing: Standing,
+    membership: Membership,
+    /// Each check of the newest head.
+    checks: HashMap<String, Check>,
 }
 
 /// One run's journal as far as it has been read.
@@ -162,11 +215,11 @@ impl Index {
     /// Every repository these changes are of, each on the base branch most of
     /// its changes were made against.
     pub fn units(&self) -> Vec<Unit> {
-        let mut bases: BTreeMap<Repository, BTreeMap<&str, usize>> = BTreeMap::new();
+        let mut bases: BTreeMap<Repository, BTreeMap<&Branch, usize>> = BTreeMap::new();
         for (node, fold) in self.runs.values().flat_map(|fold| &fold.nodes) {
             if let Some(change) = fold.change(node) {
                 let votes = bases.entry(change.unit).or_default();
-                if let Some(base) = fold.base.as_deref() {
+                if let Some(base) = &fold.base {
                     *votes.entry(base).or_default() += 1;
                 }
             }
@@ -176,7 +229,7 @@ impl Index {
             .map(|(repository, votes)| {
                 let unit = Unit::new(repository.0);
                 match votes.into_iter().max_by_key(|(_, count)| *count) {
-                    Some((base, _)) => unit.on(base),
+                    Some((base, _)) => unit.on(base.as_str()),
                     None => unit,
                 }
             })
@@ -189,15 +242,12 @@ impl Index {
         self.runs.iter().rev().find_map(|(run, fold)| {
             fold.nodes
                 .iter()
-                .find(|(_, node)| !node.dropped && node.landed.as_ref() == Some(sha))
+                .find(|(_, node)| {
+                    node.membership == Membership::Planned && node.landed.as_ref() == Some(sha)
+                })
                 .map(|(node, _)| (run, node))
         })
     }
-}
-
-/// The repository a record is labelled with, host first.
-fn identity_of(event: &Envelope) -> Option<&str> {
-    event.labels.extra.get("identity").and_then(Value::as_str)
 }
 
 impl RunFold {
@@ -255,16 +305,17 @@ impl RunFold {
         }
         let said = |key: &str| event.payload.get(key).and_then(Value::as_str);
         let url = said("url").and_then(|url| Url::parse(url).ok());
-        let branch = said("branch");
-        let identity = identity_of(event);
+        let branch = said("branch").and_then(Branch::named);
+        let repository = Repository::labelled(event);
         let node = self
             .nodes
             .iter()
             .find(|(_, node)| {
                 (url.is_some() && node.url == url)
                     || (branch.is_some()
-                        && node.branch.as_deref() == branch
-                        && node.identity.as_deref() == identity)
+                        && node.branch == branch
+                        && repository.is_some()
+                        && node.repository == repository)
             })
             .map(|(node, _)| node.clone())?;
         self.streams.insert(event.stream.clone(), node.clone());
@@ -284,26 +335,26 @@ impl RunFold {
                 };
                 match kind {
                     "node-dropped" => {
-                        self.nodes.entry(node).or_default().dropped = true;
+                        self.nodes.entry(node).or_default().membership = Membership::Dropped;
                     }
                     "node-added" => {
-                        self.nodes.entry(node).or_default().dropped = false;
+                        self.nodes.entry(node).or_default().membership = Membership::Planned;
                     }
                     "node-requeued" => {
-                        self.nodes.entry(node).or_default().settled = false;
+                        self.nodes.entry(node).or_default().standing = Standing::Working;
                     }
                     _ => {}
                 }
             }
             return;
         }
-        let settled = match kind {
-            "node-settled" => true,
-            "node-dispatched" => false,
+        let standing = match kind {
+            "node-settled" => Standing::Settled,
+            "node-dispatched" => Standing::Working,
             _ => return,
         };
         if let Some(Ok(node)) = event.labels.node.as_deref().map(NodeId::try_from) {
-            self.nodes.entry(node).or_default().settled = settled;
+            self.nodes.entry(node).or_default().standing = standing;
         }
     }
 }
@@ -318,21 +369,21 @@ impl NodeFold {
                 .filter(|value| !value.trim().is_empty())
         };
         let kind = event.kind.0.as_str();
-        if let Some(identity) = identity_of(event) {
-            self.identity = Some(identity.to_owned());
+        if let Some(repository) = Repository::labelled(event) {
+            self.repository = Some(repository);
         }
         if kind == vcs::SESSION_OPENED {
-            if let Some(branch) = said("branch") {
+            if let Some(branch) = said("branch").and_then(Branch::named) {
                 // Another branch is another change: nothing recorded for the one
                 // before is this one's.
-                if self.branch.as_deref() != Some(branch) {
-                    let (settled, dropped) = (self.settled, self.dropped);
-                    let identity = self.identity.take();
+                if self.branch.as_ref() != Some(&branch) {
+                    let (standing, membership) = (self.standing, self.membership);
+                    let repository = self.repository.take();
                     *self = Self {
-                        branch: Some(branch.to_owned()),
-                        identity,
-                        settled,
-                        dropped,
+                        branch: Some(branch),
+                        repository,
+                        standing,
+                        membership,
                         ..Self::default()
                     };
                 }
@@ -345,8 +396,8 @@ impl NodeFold {
         ]
         .contains(&kind)
         {
-            if let Some(base) = said("base") {
-                self.base = Some(base.to_owned());
+            if let Some(base) = said("base").and_then(Branch::named) {
+                self.base = Some(base);
             }
         }
         if [vcs::CHANGE_OPENED, vcs::CHANGE_MERGED].contains(&kind) {
@@ -357,8 +408,8 @@ impl NodeFold {
         if HEADS.contains(&kind) {
             let elsewhere = said("branch").is_some_and(|branch| {
                 self.branch
-                    .as_deref()
-                    .is_some_and(|recorded| recorded != branch)
+                    .as_ref()
+                    .is_some_and(|recorded| recorded.as_str() != branch)
             });
             let head = said("head").and_then(|head| CommitSha::try_from(head).ok());
             if let (false, Some(head)) = (elsewhere, head) {
@@ -376,16 +427,22 @@ impl NodeFold {
         if kind == vcs::CHANGE_CHECK {
             if let Some(name) = said("name") {
                 let finished = said("conclusion").is_some() || said("status") == Some("completed");
-                self.checks.insert(name.to_owned(), finished);
+                let check = if finished {
+                    Check::Finished
+                } else {
+                    Check::Running
+                };
+                self.checks.insert(name.to_owned(), check);
             }
         }
     }
 
     /// This node's change, or `None` for one that made none on [`HOST`].
     fn change(&self, node: &NodeId) -> Option<Change> {
-        if self.dropped || (self.url.is_none() && self.landed.is_none()) {
+        if self.membership == Membership::Dropped || (self.url.is_none() && self.landed.is_none()) {
             return None;
         }
+        let running = self.checks.values().any(|check| *check == Check::Running);
         Some(Change {
             node: node.clone(),
             unit: self.repository()?,
@@ -393,7 +450,11 @@ impl NodeFold {
             head: self.head.clone(),
             commit: self.landed.clone(),
             url: self.url.clone(),
-            awaited: !self.settled || self.checks.values().any(|finished| !finished),
+            results: if self.standing == Standing::Working || running {
+                Results::Awaited
+            } else {
+                Results::Over
+            },
         })
     }
 
@@ -403,10 +464,7 @@ impl NodeFold {
         match &self.url {
             Some(url) if url.host_str() == Some(HOST) => Repository::at(url.path()),
             Some(_) => None,
-            None => {
-                let path = self.identity.as_deref()?.strip_prefix(HOST)?;
-                Repository::at(path.strip_prefix('/')?)
-            }
+            None => self.repository.clone(),
         }
     }
 }

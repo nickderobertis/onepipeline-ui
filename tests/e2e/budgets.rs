@@ -694,6 +694,26 @@ fn a_change_just_landed_is_judged_by_its_head_until_the_base_history_holds_it() 
     assert_eq!(unconfirmed["state"], "worse", "{unconfirmed}");
 }
 
+/// Settings that cannot be read stop no run from being shown: its nodes and the
+/// mounted routes each say why there are no budgets.
+#[test]
+fn settings_that_cannot_be_read_are_said_wherever_budgets_would_be() {
+    let host = Host::new();
+    host.publish(&story());
+    host.run(RUN, &[Node::new("lands", REPOSITORY, &head('a'))]);
+    let server = serve(host, &[("ONEBUDGETSPEC_ANALYSIS__CONFIDENCE", "plenty")]);
+    let lands = node(&budgets_of(&server, RUN), "lands").clone();
+    assert_eq!(lands["state"], "unavailable");
+    let refused = http::get(server.address, "/api/v2/budgets/list");
+    assert_eq!(refused.status, 500);
+    let error = &refused.json()["error"];
+    assert_eq!(error["code"], "settings");
+    for said in [&lands["reason"], &error["message"]] {
+        let said = said.as_str().expect("a reason");
+        assert!(said.contains("confidence"), "{said}");
+    }
+}
+
 /// A host whose runs changed no repository has no budgets: the directory the server
 /// was started in is not one it answers for, and names none here.
 #[test]
@@ -707,7 +727,14 @@ fn a_host_whose_runs_changed_no_repository_lists_no_budgets() {
         assert!(list.units.is_empty() && list.rows.is_empty(), "{question}");
         assert_eq!(list.totals.budgets, 0, "{question}");
     }
-    for (question, status) in [("list?unit=acme/app", 404), ("list?since=yesterday", 400)] {
+    for (question, status) in [
+        ("list?unit=acme/app", 404),
+        ("list?since=yesterday", 400),
+        ("list?state=dreadful", 400),
+        ("list?limit=0", 400),
+        ("list?sort=change&sort=name", 400),
+        ("units?state=worse", 400),
+    ] {
         let refused = http::get(server.address, &format!("/api/v2/budgets/{question}"));
         assert_eq!(refused.status, status, "{question}: {}", refused.body);
     }
