@@ -175,11 +175,19 @@ export function NodeTimelineView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onBack, onSelectItem, selectedItemId]);
   const tabStrip = useRef<HTMLDivElement>(null);
-  // A phone shows part of the strip, and a link can name a tab past its edge.
+  // A phone shows part of the strip, and a link can name a tab past its edge. The
+  // strip alone is scrolled: `scrollIntoView` also moves where Tab goes on from,
+  // past the way back.
   useEffect(() => {
-    tabStrip.current
-      ?.querySelector(`[data-tab="${selectedTab}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
+    const strip = tabStrip.current;
+    const tab = strip?.querySelector(`[data-tab="${selectedTab}"]`);
+    if (!strip || !tab) return;
+    const [around, held] = [
+      strip.getBoundingClientRect(),
+      tab.getBoundingClientRect(),
+    ];
+    strip.scrollLeft +=
+      held.left + held.width / 2 - (around.left + around.width / 2);
   }, [selectedTab]);
   const prUrl =
     node.detail?.publication === undefined
