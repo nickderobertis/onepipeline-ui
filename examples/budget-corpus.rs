@@ -25,7 +25,7 @@ use std::thread;
 
 use budget_corpus::Spec;
 use onepipeline_ui::contract::{CommitSha, NodeId, RunId};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,10 +105,16 @@ impl TryFrom<String> for HostedRepository {
     }
 }
 
+/// The name a repository's results are published under.
+#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(transparent)]
+struct Published(String);
+
 impl HostedRepository {
     /// Its name on its host, as the results are published under.
-    fn name(&self) -> &str {
-        self.0.split_once('/').map_or(&*self.0, |(_, name)| name)
+    fn name(&self) -> Published {
+        let name = self.0.split_once('/').map_or(&*self.0, |(_, name)| name);
+        Published(name.to_owned())
     }
 }
 
@@ -176,13 +182,18 @@ fn write_world() -> Result<(), Failure> {
                 .unwrap_or_else(|_| Err(Failure::Writing("a repository".to_owned())))
         })
     })?;
-    let mut commits: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut commits: BTreeMap<Published, Vec<CommitSha>> = BTreeMap::new();
     for spec in &world.repositories {
-        let base = spec.base_commits();
+        let base = spec
+            .base_commits()
+            .iter()
+            .map(|commit| CommitSha::try_from(commit.as_str()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| Failure::World(error.to_string()))?;
         for other in &spec.alike {
-            commits.insert(other, base.clone());
+            commits.insert(Published(other.clone()), base.clone());
         }
-        commits.insert(&spec.repository, base);
+        commits.insert(Published(spec.repository.clone()), base);
     }
     for run in &world.runs {
         let mut nodes = Vec::with_capacity(run.nodes.len());
@@ -198,13 +209,17 @@ fn write_world() -> Result<(), Failure> {
                 landed: match change.and_then(|change| Some((change, change.landed_at?))) {
                     Some((change, at)) => {
                         let name = change.repository.name();
-                        let commit = commits.get(name).and_then(|commits| commits.get(at));
-                        Some(commit.cloned().ok_or_else(|| {
-                            Failure::World(format!(
-                                "{} landed as commit {at} of {name}, which this world has not",
-                                node.id
-                            ))
-                        })?)
+                        let commit = commits.get(&name).and_then(|commits| commits.get(at));
+                        Some(
+                            commit
+                                .map(|commit| commit.as_str().to_owned())
+                                .ok_or_else(|| {
+                                    Failure::World(format!(
+                                        "{} landed as commit {at} of {}, which this world has not",
+                                        node.id, name.0
+                                    ))
+                                })?,
+                        )
                     }
                     None => None,
                 },

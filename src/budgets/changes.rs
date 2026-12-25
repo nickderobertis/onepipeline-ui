@@ -47,7 +47,7 @@ const TELLING: [&str; 4] = [
     "\"edit-committed\"",
 ];
 
-/// A repository on [`HOST`], as onebudgetspec names one: `owner/name`.
+/// A repository, as onebudgetspec names one: `owner/name` for one on [`HOST`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub(super) struct Repository(String);
@@ -56,12 +56,11 @@ impl TryFrom<String> for Repository {
     type Error = String;
 
     fn try_from(name: String) -> Result<Self, Self::Error> {
-        match name.split_once('/') {
-            Some((owner, rest)) if !owner.trim().is_empty() && !rest.trim().is_empty() => {
-                Ok(Self(name))
-            }
-            _ => Err(format!("{name:?} is not owner/name")),
+        // All onebudgetspec asks of one its settings name.
+        if name.trim().is_empty() {
+            return Err("a repository's name is empty".to_owned());
         }
+        Ok(Self(name))
     }
 }
 

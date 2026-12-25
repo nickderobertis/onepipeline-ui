@@ -6,11 +6,11 @@
  * the very same under names of the same length differ in their cache by that name
  * alone, so theirs is written from the first's rather than worked out again.
  *
- * This knows how the pinned onebudgetspec lays its cache out, and nothing holds
- * the two together but the library's own checks: it reads these files as it does
- * its own, and works a history out again where one does not hold. A layout that
- * moved is therefore a fill that takes minutes, which `fillAlike`'s caller
- * refuses, and never a figure read off a wrong history.
+ * This knows how the pinned onebudgetspec lays its cache out, and every fill first
+ * holds that to the library itself: the files it wrote for the first repository,
+ * framed and sealed again here, must come out byte for byte as it left them, or
+ * the timing fails naming the file. The library checks what is written from them
+ * as it does its own, so no figure is read off a wrong history.
  */
 
 import { createHash } from "node:crypto";
@@ -100,6 +100,25 @@ function sealed(summary: string, history: Buffer): string {
   return JSON.stringify({ ...said, seal });
 }
 
+/** Fail unless `written`, the library's own files, are what this makes of them. */
+function heldToProducer(written: ReadonlyMap<string, string>): void {
+  for (const [file, text] of written) {
+    if (file.split("%2f")[1] !== "entry") continue;
+    const again = Buffer.from(text, "latin1");
+    const history = digested(again).get(HISTORY_FILE);
+    const summary = written.get(file.replace("%2fentry%2f", "%2fsummary%2f"));
+    if (
+      history === undefined ||
+      summary === undefined ||
+      again.toString("latin1") !== text ||
+      sealed(summary, history) !== summary
+    )
+      throw new Error(
+        `${file} is not framed and sealed as this fill does; ACTION: follow the pinned onebudgetspec-core's own cache layout`,
+      );
+  }
+}
+
 /**
  * Give each of `others` what the cache under `cache` holds of `repository`'s
  * history. Every name is as long as the first's, since the files state lengths.
@@ -122,6 +141,7 @@ export function fillAlike(
         file,
         text: readFileSync(join(directory, file), "latin1"),
       }));
+    heldToProducer(new Map(held.map(({ file, text }) => [file, text])));
     for (const other of others) {
       if (other.length !== repository.length)
         throw new Error(`${other} is not as long a name as ${repository}`);

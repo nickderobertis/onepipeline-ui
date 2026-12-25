@@ -985,3 +985,53 @@ fn a_look_another_program_took_is_judged_by_at_the_next_reading() {
     history::refresh(&store, &[Unit::new("acme/app").on("main")]).expect("a look");
     assert_eq!(fixed(), json!("fixed"));
 }
+
+/// The host's own settings name repositories beside the ones its runs changed. One
+/// both name is listed once, on the base branch the settings give it.
+#[test]
+fn the_settings_repositories_are_listed_beside_the_ones_runs_changed() {
+    let host = Host::new();
+    let mut spec = story();
+    for repository in ["acme/app", "acme/settled", "acme/changed"] {
+        spec.repository = repository.to_owned();
+        host.publish(&spec);
+    }
+    let settings = json!({
+        "provider": provider(&host.published),
+        "repositories": [
+            { "repository": "acme/settled" },
+            { "repository": "acme/app", "base_ref": "trunk" },
+        ],
+    });
+    let path = host
+        .workspace
+        .path()
+        .join("config/onebudgetspec/config.yaml");
+    std::fs::write(path, settings.to_string()).expect("the settings");
+    host.run(
+        RUN,
+        &[
+            Node::new("lands", REPOSITORY, &head('a')),
+            Node::new("other", "github.com/acme/changed", &head('a')),
+        ],
+    );
+    let server = serve(host, &[]);
+    let units = http::get(server.address, "/api/v2/budgets/units").json();
+    let listed: BTreeMap<&str, bool> = units["units"]
+        .as_array()
+        .expect("units")
+        .iter()
+        .map(|unit| {
+            let runs = unit["runs"].as_u64().expect("runs");
+            (unit["unit"].as_str().expect("a unit"), runs > 0)
+        })
+        .collect();
+    // Nothing was published for `trunk`, which only the settings say.
+    let want = [
+        ("acme/app", false),
+        ("acme/changed", true),
+        ("acme/settled", true),
+    ];
+    assert_eq!(listed, want.into(), "{units}");
+    assert_eq!(units["units"].as_array().map(Vec::len), Some(3));
+}
