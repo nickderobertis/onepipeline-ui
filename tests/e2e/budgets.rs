@@ -468,7 +468,8 @@ fn a_change_is_judged_by_its_own_results_settings_until_a_variable_says_otherwis
     host.publish(&spec);
     // The same results, in a repository whose project file asks for more certainty.
     spec.repository = "acme/strict".to_owned();
-    spec.analysis = Some(json!({ "confidence": 0.999_999_9 }));
+    let strict = json!({ "confidence": 0.999_999_9 });
+    spec.analysis = Some(serde_json::from_value(strict).expect("an analysis"));
     host.publish(&spec);
     let nodes = || {
         [
@@ -1034,4 +1035,52 @@ fn the_settings_repositories_are_listed_beside_the_ones_runs_changed() {
     ];
     assert_eq!(listed, want.into(), "{units}");
     assert_eq!(units["units"].as_array().map(Vec::len), Some(3));
+}
+
+/// What is kept of a judgement only saves working it out: a host that cannot keep
+/// one, or finds what it kept unreadable, answers the same.
+#[test]
+fn a_judgement_that_cannot_be_kept_or_read_back_is_worked_out_again() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let ours = host
+        .workspace
+        .path()
+        .join("cache/onebudgetspec/onepipeline-ui");
+    // A file where its directory would be made is one nothing can be kept in.
+    let parent = ours.parent().expect("onebudgetspec's own cache");
+    std::fs::create_dir_all(parent).expect("the cache");
+    std::fs::write(&ours, "").expect("a file");
+    let server = serve(host, &[]);
+    let answer = |server: &Serving| {
+        let mut page = node_page(server, "lands", "?limit=100");
+        page["observed_at"].take();
+        (budgets_of(server, RUN), page)
+    };
+    let unkept = answer(&server);
+    assert_eq!(unkept.0["totals"]["worse"], 3, "{}", unkept.0["totals"]);
+    assert_eq!(answer(&server), unkept);
+
+    let (_, workspace) = server.stop_keeping_workspace(crate::serving::Stop::Terminate);
+    std::fs::remove_file(&ours).expect("a cache again");
+    let server = Serving::start_in(workspace, &[]);
+    assert_eq!(answer(&server), unkept);
+    let (_, workspace) = server.stop_keeping_workspace(crate::serving::Stop::Terminate);
+    let kept: Vec<_> = crate::serving::tree(&ours).into_keys().collect();
+    let files: Vec<_> = kept
+        .iter()
+        .map(|path| ours.join(path))
+        .filter(|path| path.is_file())
+        .collect();
+    assert!(!files.is_empty(), "nothing was kept: {kept:?}");
+    for file in files {
+        std::fs::write(file, "{ torn").expect("a torn file");
+    }
+    let server = Serving::start_in(workspace, &[]);
+    assert_eq!(answer(&server), unkept);
 }

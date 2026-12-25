@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use onebudgetspec_core::history::{pack_append, Commit, HistoryPack};
+use onebudgetspec_core::measured::SavedAnalysis;
 use onebudgetspec_core::testing::{BudgetScenario, Event, Scenario};
 use onebudgetspec_core::Direction;
 use serde::{Deserialize, Serialize};
@@ -42,7 +43,7 @@ pub struct Spec {
     pub changes: Vec<ChangeResult>,
     /// What its project file's `analysis` states.
     #[serde(default)]
-    pub analysis: Option<Value>,
+    pub analysis: Option<SavedAnalysis>,
     /// Other repositories that published the very same under their own names, which
     /// the provider answers with: a host of many large repositories for the cost, and
     /// the disk, of one.
@@ -53,6 +54,15 @@ pub struct Spec {
     /// folded away.
     #[serde(default)]
     pub short_figures: bool,
+}
+
+/// Whether `repository` is `owner/name`, each part one a directory can be named by.
+fn named(repository: &str) -> bool {
+    let part = |text: &str| {
+        let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"._-".contains(&byte);
+        !["", ".", ".."].contains(&text) && text.bytes().all(plain)
+    };
+    matches!(repository.split_once('/'), Some((owner, name)) if part(owner) && part(name))
 }
 
 fn yes() -> bool {
@@ -138,6 +148,13 @@ impl Spec {
     pub fn fault(&self) -> Option<String> {
         let (name, commits) = (&self.repository, self.commits);
         let past = |at: usize| at >= commits;
+        if let Some(name) = [name]
+            .into_iter()
+            .chain(&self.alike)
+            .find(|name| !named(name))
+        {
+            return Some(format!("{name:?} is not owner/name"));
+        }
         if commits == 0 {
             return Some(format!("{name} has no commit"));
         }
@@ -248,7 +265,7 @@ pub fn publish(root: &Path, spec: &Spec) {
     let mut batch = Vec::new();
     for (at, mut run) in scenario.stream().enumerate() {
         if let Some(analysis) = &spec.analysis {
-            run.analysis = Some(serde_json::from_value(analysis.clone()).expect("an analysis"));
+            run.analysis = Some(analysis.clone());
         }
         if spec.short_figures {
             shorten(&mut run);
