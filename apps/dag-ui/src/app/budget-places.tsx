@@ -83,14 +83,17 @@ export function nodeTabBudgets(
     ...(own === undefined
       ? {}
       : { badge: <WorseBadge count={own.totals.worse} /> }),
-    panel: (
-      <NodeBudgetsTab
-        client={client}
-        looks={looks}
-        nodeId={nodeId}
-        runId={runId}
-        {...(own === undefined ? {} : { budgets: own })}
-      />
-    ),
+    panel:
+      looks.run === undefined && looks.error !== undefined ? (
+        <RunBudgetsUnread looks={looks} />
+      ) : (
+        <NodeBudgetsTab
+          client={client}
+          looks={looks}
+          nodeId={nodeId}
+          runId={runId}
+          {...(own === undefined ? {} : { budgets: own })}
+        />
+      ),
   };
 }

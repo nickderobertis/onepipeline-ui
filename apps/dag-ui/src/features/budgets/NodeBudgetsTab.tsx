@@ -48,7 +48,7 @@ export function NodeBudgetsTab({
   if (budgets === undefined)
     return (
       <p>
-        {looks.run === undefined && looks.error === undefined
+        {looks.run === undefined
           ? "Reading this node's budgets…"
           : "This node has no budgets to show."}
       </p>

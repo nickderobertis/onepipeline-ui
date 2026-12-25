@@ -584,6 +584,33 @@ test("a node is judged by its own result's settings until a variable says otherw
   expect(told.worse).toBeGreaterThan(saved.worse);
 });
 
+test("a run whose budgets were refused says why on a node's tab, and shows them once they are not", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-refused", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  const settings = join(
+    world.server.workspace,
+    "config/onebudgetspec/config.yaml",
+  );
+  const working = readFileSync(settings, "utf8");
+  writeFileSync(settings, "repositories: none of them\n");
+  await page.goto(`${world.server.origin}${tabOf("lands")}`);
+  await expect(panel(page)).toContainText("Budgets unavailable");
+  await panel(page)
+    .getByRole("button", { name: "Why this run's budgets are unavailable" })
+    .focus();
+  await expect(panel(page).getByRole("tooltip")).toContainText("repositories");
+
+  writeFileSync(settings, working);
+  await panel(page)
+    .getByRole("button", { name: "Look for newer budget results" })
+    .click();
+  await expect(row(changed(page), "still-worse")).toBeVisible();
+});
+
 test("a node whose budgets cannot be read says why on its tab", async ({
   page,
 }) => {
