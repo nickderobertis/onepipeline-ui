@@ -580,6 +580,25 @@ fn a_commit_names_the_node_that_landed_it_and_the_mounted_routes_answer_beside_i
     );
 }
 
+/// A host whose runs changed no repository has no budgets: the directory the server
+/// was started in is not one it answers for, and names none here.
+#[test]
+fn a_host_whose_runs_changed_no_repository_lists_no_budgets() {
+    let server = serve(Host::new(), &[]);
+    for question in ["units", "list?state=worse&since=2026-09-01T00:00:00Z"] {
+        let answer = http::get(server.address, &format!("/api/v2/budgets/{question}"));
+        assert_eq!(answer.status, 200, "{question}: {}", answer.body);
+        let list: onebudgetspec_core::history::HistoryList =
+            serde_json::from_str(&answer.body).expect("onebudgetspec's own list");
+        assert!(list.units.is_empty() && list.rows.is_empty(), "{question}");
+        assert_eq!(list.totals.budgets, 0, "{question}");
+    }
+    for (question, status) in [("list?unit=acme/app", 404), ("list?since=yesterday", 400)] {
+        let refused = http::get(server.address, &format!("/api/v2/budgets/{question}"));
+        assert_eq!(refused.status, status, "{question}: {}", refused.body);
+    }
+}
+
 /// The Budgets page's first question reads every budget of every repository, so a
 /// server started again answers it from what the last one was asked.
 #[test]

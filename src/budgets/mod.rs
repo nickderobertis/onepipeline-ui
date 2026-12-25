@@ -25,10 +25,11 @@ use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Router;
+use chrono::{DateTime, Utc};
 use onebudgetspec_core::config::{self, Sources};
 use onebudgetspec_core::history::{
     self, BudgetQuery, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Cursor,
-    Filter, HistoryChange, ListQuery, Sort, Totals, Unit, PAGE_ROWS,
+    Filter, HistoryChange, ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
 };
 use onebudgetspec_ui::{BudgetApi, Refreshed, UnitSource};
 use serde::{Deserialize, Serialize};
@@ -235,6 +236,48 @@ impl Budgets {
         Ok(())
     }
 
+    /// The answer over every repository on a host that has none. onebudgetspec
+    /// answers that question for the repository of the directory it runs in, which
+    /// here is only where the server was started.
+    fn nothing_measured(&self, request: &Request) -> Option<Value> {
+        let path = request.uri().path();
+        let whole = path.ends_with("/list") || path.ends_with("/units");
+        let none = self
+            .units
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty();
+        if request.method() != Method::GET || !whole || !none {
+            return None;
+        }
+        let now = Utc::now();
+        let (mut since, mut until) = (None, now);
+        for (key, value) in
+            url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
+        {
+            // One repository asked for by name is refused as any other unknown one,
+            // and a window that cannot be read as any other bad question.
+            match &*key {
+                "unit" => return None,
+                "since" => since = Some(value.parse::<DateTime<Utc>>().ok()?),
+                "until" => until = value.parse().ok()?,
+                _ => {}
+            }
+        }
+        let since = since.unwrap_or_else(|| Window::ending(until).since);
+        (since <= until).then(|| {
+            json!({
+                "schema_version": 1,
+                "observed_at": now,
+                "window": Window::new(since, until),
+                "units": [],
+                "totals": Totals::default(),
+                "rows": [],
+                "notes": [],
+            })
+        })
+    }
+
     fn unit(&self, repository: &str) -> Unit {
         self.units
             .read()
@@ -383,6 +426,9 @@ async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) ->
     let Ok(judge) = budgets.judge.clone() else {
         return next.run(request).await;
     };
+    if let Some(nothing) = budgets.nothing_measured(&request) {
+        return axum::Json(nothing).into_response();
+    }
     if let Some(opening) = Opening::of(&request) {
         return opened(budgets, judge, opening, request, next).await;
     }

@@ -123,6 +123,8 @@ bundled-ui = []
 
 [dependencies]
 axum = "0.8"
+# The dates onebudgetspec's own documents are made of.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 # The gzip `Content-Encoding` a response is served under when the client asks
 # for it (`src/encoding.rs`). Its write-side encoder sync-flushes on demand, so
