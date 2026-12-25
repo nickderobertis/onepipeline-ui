@@ -343,6 +343,93 @@ test("thousands of results open on the largest changes, and any one is found", a
   await expect(first.getByRole("tooltip")).not.toBeEmpty();
 });
 
+test("budgets as expected are folded away, and read once they are opened", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-folded", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  await page.goto(`${world.server.origin}${tabOf("lands")}`);
+  await expect(row(changed(page), "still-worse")).toBeVisible();
+  await expect(row(changed(page), "steady-3")).toHaveCount(0);
+  const fold = panel(page).getByText(
+    /^\d+ in their expected range or still learning one$/u,
+  );
+  const count = Number(/^\d+/u.exec(await fold.innerText())?.[0]);
+  await fold.click();
+  const folded = panel(page).getByRole("list", {
+    name: "Budgets in their expected range or still learning one",
+  });
+  await expect(folded.getByRole("listitem")).toHaveCount(count);
+  await expect(row(folded, "steady-3")).toContainText("Normal");
+});
+
+test("rows already read stay, and the tab says so, when more cannot be read", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-stops", {
+    repositories: [
+      {
+        repository: REPOSITORY,
+        commits: 12,
+        budgets: [{ id: "steady", mean: 100, noise: 2, count: 200 }],
+        changes: [
+          {
+            ref: "work/lands",
+            head: head("a"),
+            at: 11,
+            values: Object.fromEntries(
+              Array.from({ length: 150 }, (_, at) => [`steady-${at}`, 130]),
+            ),
+          },
+        ],
+      },
+    ],
+    runs: [
+      {
+        run: RUN,
+        nodes: [
+          {
+            id: "lands",
+            repository: HOSTED,
+            heads: [head("a")],
+            settled: true,
+            checked: true,
+          },
+        ],
+      },
+    ],
+  });
+  await page.goto(`${world.server.origin}${tabOf("lands")}`);
+  const list = changed(page);
+  await expect(list.getByRole("listitem")).toHaveCount(100);
+  const look = panel(page).getByRole("button", {
+    name: "Look for newer budget results",
+  });
+  await expect(look).toBeEnabled();
+
+  // The look fails, and says why, over the rows it could not read again.
+  world.reachable(false);
+  await look.click();
+  await expect(panel(page)).toContainText("Last look failed");
+  await panel(page)
+    .getByRole("button", { name: "Why the last look failed" })
+    .focus();
+  await expect(panel(page).getByRole("tooltip")).toContainText(
+    "cannot be reached",
+  );
+  await expect(list.getByRole("listitem")).toHaveCount(100);
+
+  // So does the next page, once nothing answers at all.
+  await world.server.stopServing();
+  await panel(page).getByRole("button", { name: "Load more" }).click();
+  await expect(panel(page).getByRole("alert")).toContainText(
+    "These budgets did not load",
+  );
+  await expect(list.getByRole("listitem")).toHaveCount(100);
+});
+
 test("a node is judged by its own result's settings until a variable says otherwise", async ({
   page,
 }) => {

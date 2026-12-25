@@ -143,6 +143,8 @@ test("a repository whose results cannot be read is said on the page, with why", 
   world.reachable(false);
   await page.goto(`${world.server.origin}/budgets`);
   await expect(history(page)).toContainText("cannot be reached");
+  // The look reads for the first time what the page could not, so it finds nothing
+  // changed; the page reads again what had failed all the same.
   world.reachable(true);
   await history(page)
     .getByRole("button", { name: "Look for newer results" })
