@@ -8,6 +8,7 @@
 //! a result late, or the host can stop answering, exactly as they do.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::time::Duration;
 
 use onebudgetspec_core::history::cache::{HostCache, Program};
@@ -1036,6 +1037,66 @@ fn the_settings_repositories_are_listed_beside_the_ones_runs_changed() {
     ];
     assert_eq!(listed, want.into(), "{units}");
     assert_eq!(units["units"].as_array().map(Vec::len), Some(3));
+}
+
+/// One repository is read on one base branch: the one most of its changes were made
+/// against, whichever its stacked changes name.
+#[test]
+fn a_repository_is_read_on_the_base_most_of_its_changes_were_made_against() {
+    let host = Host::new();
+    host.publish(&story());
+    let on = |id, base| Node::new(id, REPOSITORY, &head('a')).onto(base);
+    host.run(
+        RUN,
+        &[on("lands", "main"), on("next", "main"), on("top", "work/z")],
+    );
+    let runs = host.runs.clone();
+    let server = serve(host, &[]);
+    let measured_runs = || {
+        let units = http::get(server.address, "/api/v2/budgets/units").json();
+        let listed = units["units"].as_array().expect("units").clone();
+        assert_eq!(listed.len(), 1, "{units}");
+        listed[0]["runs"].as_u64().expect("runs")
+    };
+    assert!(measured_runs() > 0);
+
+    // Only `main` has saved results, so a repository read on another base has none.
+    write_run(
+        &runs,
+        "stacked-run",
+        &[on("one", "work/z"), on("two", "work/z")],
+    );
+    assert_eq!(measured_runs(), 0);
+}
+
+/// A record is read once it is whole: half of one says nothing yet, and what it says
+/// counts when the rest of it is written.
+#[test]
+fn a_record_still_being_written_counts_once_it_is_whole() {
+    let host = Host::new();
+    host.publish(&story());
+    let mut lands = Node::new("lands", REPOSITORY, &head('d'));
+    lands.settled = false;
+    host.run(RUN, &[lands]);
+    let run = host.runs.join(RUN);
+    let journal = run.join("events.jsonl");
+    let server = serve(host, &[]);
+    let state = || states(&budgets_of(&server, RUN))["lands"].clone();
+    assert_eq!(state(), "pending");
+
+    let before = std::fs::read(&journal).expect("the journal");
+    settle(&run, "lands");
+    let whole = std::fs::read(&journal).expect("the journal");
+    let half = before.len() + (whole.len() - before.len()) / 2;
+    std::fs::write(&journal, &whole[..half]).expect("half a record");
+    assert_eq!(state(), "pending");
+
+    let mut rest = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .expect("the journal");
+    rest.write_all(&whole[half..]).expect("the rest of it");
+    assert_eq!(state(), "unmeasured");
 }
 
 /// What is kept of a judgement only saves working it out: a host that cannot keep

@@ -18,6 +18,8 @@ pub struct Node<'a> {
     pub id: &'a str,
     /// The change's repository, host first; `None` for a node that made none.
     pub repository: Option<&'a str>,
+    /// The branch its change was made against.
+    pub base: &'a str,
     /// Every head the run recorded for it, oldest first.
     pub heads: Vec<String>,
     /// The base commit it landed as.
@@ -33,6 +35,7 @@ impl<'a> Node<'a> {
         Self {
             id,
             repository: Some(repository),
+            base: "main",
             heads: vec![head.to_owned()],
             landed: None,
             settled: true,
@@ -42,6 +45,11 @@ impl<'a> Node<'a> {
 
     pub fn landed(mut self, commit: String) -> Self {
         self.landed = Some(commit);
+        self
+    }
+
+    pub fn onto(mut self, base: &'a str) -> Self {
+        self.base = base;
         self
     }
 
@@ -176,7 +184,7 @@ fn record_node(dir: &Path, node: &Node) {
         let said = |kind: &str, payload: Value| vcs(dir, repository, node.id, kind, payload);
         said(
             "session-opened",
-            json!({ "branch": branch, "base": "main" }),
+            json!({ "branch": branch, "base": node.base }),
         );
         for head in &node.heads {
             said(
@@ -186,7 +194,7 @@ fn record_node(dir: &Path, node: &Node) {
         }
         said(
             "change-opened",
-            json!({ "url": url, "id": "7", "base": "main" }),
+            json!({ "url": url, "id": "7", "base": node.base }),
         );
         if let Some(finished) = node.checked {
             check(dir, repository, node.id, finished);

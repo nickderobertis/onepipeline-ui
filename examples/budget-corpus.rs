@@ -224,6 +224,7 @@ fn write_world() -> Result<(), Failure> {
                     None => None,
                 },
                 settled: node.standing == Standing::Settled,
+                base: "main",
                 checked: node.check.map(|check| check == Check::Finished),
             });
         }
