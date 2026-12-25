@@ -1,0 +1,26 @@
+<!doctype html><html lang="en" class=""><meta charset="utf-8"><title>Command line</title><link rel="stylesheet" href="mock.css"><body><style>body{background:#0d121d;color:#e7eaf1;padding:26px 30px}pre{margin:0;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}</style><pre><span style="color:#8a93a8">$</span> llmlint history rule errors_name_next_action
+
+<b>errors_name_next_action</b>
+An error says what went wrong and what to do next.
+nickderobertis/dero-skills v2.14.0   rules/errors.yml:14
+https://github.com/nickderobertis/dero-skills/blob/v2.14.0/rules/errors.yml#L14
+
+Last 30 days, 3 repositories: 55 passed, 9 failed, 14 not relevant, 4 skipped, 2 ignored, 1 errored
+...o..o.o.F-o..o.....FF-.o.......oioF....-.o..o..oF..-..Fo........F....o....!.|.iF.o.F
+. passed   F failed   o not relevant   - skipped   i ignored   ! errored   | wording changed
+
+<span style="color:#8a93a8">WHEN          REPOSITORY        DIFF     OUTCOME       WHY</span>
+Dec 25 09:42  acme/storefront   a41c9e2  <span style="color:#e88e94">failed        </span>“Payment failed” does not say what the shopper can do next.
+Dec 25 08:15  acme/billing-api  7d03b1f  <span style="color:#7fbd8d">passed        </span>The refusal names the invoice and how to reopen it.
+Dec 24 17:20  acme/docs         e92f4c0  <span style="color:#e7eaf1">not relevant  </span>No error text in this diff.
+Dec 24 15:06  acme/storefront   5b8e017  <span style="color:#7fbd8d">passed        </span>The message gives the date the coupon ended and offers another.
+Dec 24 11:48  acme/storefront   c2170da  <span style="color:#e88e94">failed        </span>“Lookup error” gives neither the cause nor a way on.
+Dec 23 16:31  acme/billing-api  19fa6e3  <span style="color:#e7eaf1">ignored       </span>Suppressed at export.ts:12: an internal log line.
+Dec 23 10:02  acme/billing-api  f06d5b8  <span style="color:#7fbd8d">passed        </span>The message names the limit and who can lift it.
+<span style="color:#9ca7df">------------  wording changed Dec 22, v2.13.1 to v2.14.0  ------------</span>
+Dec 21 18:44  acme/storefront   8ce4a90  <span style="color:#7fbd8d">passed        </span>Each refusal names the field to fix.
+Dec 21 14:10  acme/billing-api  30b7f9d  <span style="color:#e7eaf1">errored       </span>Not recorded
+
+9 of 85 shown. More: --limit 85   One run: llmlint history run &lt;id&gt;   As JSON: --json
+
+<span style="color:#8a93a8">$</span> <span style="background:#e7eaf1">&nbsp;</span></pre></body></html>
