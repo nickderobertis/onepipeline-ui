@@ -6,6 +6,9 @@ import type { BudgetLooks } from "./useBudgetLooks";
 
 /** When newer results were last looked for, and the button that looks now. */
 export function LookAgain({ looks }: { readonly looks: BudgetLooks }) {
+  // A run that was never read says so where its budgets would stand.
+  const failed =
+    looks.lookError ?? (looks.run === undefined ? undefined : looks.error);
   return (
     <span className="budget-look">
       <span role="status">
@@ -17,12 +20,10 @@ export function LookAgain({ looks }: { readonly looks: BudgetLooks }) {
           </>
         )}
       </span>
-      {looks.lookError !== undefined && (
+      {failed !== undefined && (
         <span>
           Last look failed{" "}
-          <Hint label="Why the last look failed">
-            {looks.lookError.message}
-          </Hint>
+          <Hint label="Why the last look failed">{failed.message}</Hint>
         </span>
       )}
       <Button

@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import {
   cardLine,
@@ -208,6 +210,54 @@ test("a run whose budgets cannot be read says so, and shows them once they can",
     .getByRole("button", { name: "Look for newer budget results" })
     .click();
   await expect(tile(page)).toContainText(/\d+ worse/u);
+  await expect(rows(page)).toHaveCount(3);
+});
+
+test("what a run did stays on screen when it cannot be read again, which is said until it can", async ({
+  page,
+}) => {
+  world = await start("run-summary-reread");
+  const settings = join(
+    world.server.workspace,
+    "config/onebudgetspec/config.yaml",
+  );
+  const working = readFileSync(settings, "utf8");
+  const again = page.getByRole("button", {
+    name: "Look for newer budget results",
+  });
+  await page.goto(`${world.server.origin}${OVERALL}`);
+  await expect(rows(page)).toHaveCount(3);
+  await expect(again).toBeEnabled();
+  const read = await tile(page).innerText();
+  const listed = await rows(page).allInnerTexts();
+  await expect(page.getByText("Last look failed")).toHaveCount(0);
+
+  writeFileSync(settings, "repositories: none of them\n");
+  await again.click();
+  await expect(page.getByText("Last look failed")).toBeVisible();
+  await page.getByRole("button", { name: "Why the last look failed" }).focus();
+  await expect(page.getByRole("tooltip")).toContainText("repositories");
+  await expect(tile(page)).toHaveText(read, { useInnerText: true });
+  expect(await rows(page).allInnerTexts()).toEqual(listed);
+
+  writeFileSync(settings, working);
+  await again.click();
+  await expect(page.getByText("Last look failed")).toHaveCount(0);
+  await expect(again).toBeEnabled();
+
+  // A look that arrived, and the read after it that did not.
+  // llmlint: ignore[e2e_not_mocked] the server refuses a look and a read for the same reasons, so only the network can lose one of the two; nothing is answered in the server's place, and the look before it and the read after it are its own.
+  await page.route(
+    `**/api/v2/runs/${RUN}/budgets`,
+    (route) => route.abort("connectionreset"),
+    { times: 1 },
+  );
+  await again.click();
+  await expect(page.getByText("Last look failed")).toBeVisible();
+  expect(await rows(page).allInnerTexts()).toEqual(listed);
+  await again.click();
+  await expect(page.getByText("Last look failed")).toHaveCount(0);
+  await expect(tile(page)).toHaveText(read, { useInnerText: true });
   await expect(rows(page)).toHaveCount(3);
 });
 

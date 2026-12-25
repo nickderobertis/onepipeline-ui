@@ -13,7 +13,7 @@ const LOOK_AGAIN_AFTER_MS = 10 * 60 * 1000;
 export interface BudgetLooks {
   /** The run's budgets as last read; absent until they first are. */
   readonly run?: RunBudgets;
-  /** Why they could not be read, where nothing was. */
+  /** Why they could not be read last; `run` holds what was read before. */
   readonly error?: Error;
   /** When this page last looked for newer results, as RFC 3339. */
   readonly lookedAt?: string;
