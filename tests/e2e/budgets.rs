@@ -1039,6 +1039,42 @@ fn the_settings_repositories_are_listed_beside_the_ones_runs_changed() {
     assert_eq!(units["units"].as_array().map(Vec::len), Some(3));
 }
 
+/// A node's budgets by name stand in the order onebudgetspec lists the repository's.
+#[test]
+fn a_nodes_budgets_by_name_stand_as_onebudgetspec_lists_them() {
+    let host = Host::new();
+    let budget =
+        |id: &str, file: &str| json!({ "id": id, "mean": 100.0, "noise": 2.0, "file": file });
+    let spec = serde_json::from_value(json!({
+        "repository": "acme/app",
+        "commits": 12,
+        "budgets": [
+            budget("beta", "budgets.yaml"),
+            budget("alpha", "web/budgets.yaml"),
+            budget("alpha", "api/budgets.yaml"),
+            budget("alpha-2", "budgets.yaml"),
+            budget("alpha-10", "budgets.yaml"),
+        ],
+        "changes": [{ "ref": "work/lands", "head": head('a'), "at": 11 }],
+    }));
+    host.publish(&spec.expect("the repository"));
+    host.run(RUN, &[Node::new("lands", REPOSITORY, &head('a'))]);
+    let server = serve(host, &[]);
+    let named = |rows: &Value| -> Vec<(String, String)> {
+        let said = |row: &Value, key: &str| row[key].as_str().expect(key).to_owned();
+        rows.as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| (said(row, "id"), said(row, "file")))
+            .collect()
+    };
+    let list = "/api/v2/budgets/list?unit=acme/app&sort=name&limit=100";
+    let listed = named(&http::get(server.address, list).json()["rows"]);
+    assert_eq!(listed.len(), 5);
+    let page = node_page(&server, "lands", "?sort=name&limit=100");
+    assert_eq!(named(&page["change"]["rows"]), listed);
+}
+
 /// One repository is read on one base branch: the one most of its changes were made
 /// against, whichever its stacked changes name.
 #[test]
