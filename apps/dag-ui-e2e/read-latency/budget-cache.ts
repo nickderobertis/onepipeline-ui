@@ -1,0 +1,137 @@
+/**
+ * One repository's budget history, filled under other names.
+ *
+ * onebudgetspec works a published history out once and keeps what it found: for
+ * 10,000 budgets of 200 commits, minutes of one core. Repositories that published
+ * the very same under names of the same length differ in their cache by that name
+ * alone, so theirs is written from the first's rather than worked out again.
+ *
+ * This knows how the pinned onebudgetspec lays its cache out, and nothing holds
+ * the two together but the library's own checks: it reads these files as it does
+ * its own, and works a history out again where one does not hold. A layout that
+ * moved is therefore a fill that takes minutes, which `fillAlike`'s caller
+ * refuses, and never a figure read off a wrong history.
+ */
+
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const ENTRY_MAGIC = "onebudgetspec-entry-3\n";
+const HISTORY_FILE = "budget-history.json";
+const DIGEST_BYTES = 32;
+const LENGTH_BYTES = 8;
+/** The bytes of each end of a history file its summary's seal reads. */
+const SEALED_ENDS = 64 * 1024;
+
+const sha256 = (...parts: Buffer[]) => {
+  const hash = createHash("sha256");
+  for (const part of parts) hash.update(part);
+  return hash.digest();
+};
+
+const length = (bytes: number) => {
+  const written = Buffer.alloc(LENGTH_BYTES);
+  written.writeBigUInt64LE(BigInt(bytes));
+  return written;
+};
+
+/** `entry` with the digest of each file it holds, and the files. */
+function digested(entry: Buffer): Map<string, Buffer> {
+  if (!entry.subarray(0, ENTRY_MAGIC.length).equals(Buffer.from(ENTRY_MAGIC)))
+    throw new Error(
+      "onebudgetspec no longer frames a cached entry as this fill does; ACTION: follow the pinned onebudgetspec-core's Bundle::to_bytes",
+    );
+  const files = new Map<string, Buffer>();
+  let at = ENTRY_MAGIC.length;
+  const take = (bytes: number) => {
+    const from = at;
+    at += bytes;
+    return entry.subarray(from, at);
+  };
+  while (at < entry.length) {
+    const name = take(Number(take(LENGTH_BYTES).readBigUInt64LE())).toString();
+    const digest = take(DIGEST_BYTES);
+    const content = take(Number(take(LENGTH_BYTES).readBigUInt64LE()));
+    sha256(content).copy(digest);
+    files.set(name, content);
+  }
+  return files;
+}
+
+/** `summary` sealed over `history`, the file it is of. */
+function sealed(summary: string, history: Buffer): string {
+  const said = JSON.parse(summary) as Record<string, unknown>;
+  const fingerprint = sha256(
+    length(history.length),
+    history.subarray(0, SEALED_ENDS),
+    history.subarray(-SEALED_ENDS),
+  ).toString("hex");
+  const seal = sha256(
+    Buffer.from(
+      JSON.stringify([
+        fingerprint,
+        said.runs,
+        said.commits,
+        said.newest,
+        said.oldest_completed,
+        said.base_ref,
+        said.newest_committed_at,
+      ]),
+    ),
+  ).toString("hex");
+  return JSON.stringify({ ...said, seal });
+}
+
+/**
+ * Give each of `others` what the cache under `cache` holds of `repository`'s
+ * history. Every name is as long as the first's, since the files state lengths.
+ */
+export function fillAlike(
+  cache: string,
+  repository: string,
+  others: readonly string[],
+): void {
+  const key = (name: string) =>
+    encodeURIComponent(name).replaceAll("%2F", "%2f");
+  for (const kept of ["layout-1/values", "onepipeline-ui/layout-1/values"]) {
+    const directory = join(cache, "onebudgetspec", kept);
+    const held = readdirSync(directory)
+      .filter((file) => file.includes(`%2f${key(repository)}%2f`))
+      // A change's own result is its repository's alone.
+      .filter((file) => !file.includes("%2fresult-"))
+      .map((file) => ({
+        file,
+        text: readFileSync(join(directory, file), "latin1"),
+      }));
+    for (const other of others) {
+      if (other.length !== repository.length)
+        throw new Error(`${other} is not as long a name as ${repository}`);
+      const named = new Map(
+        held.map(({ file, text }) => [
+          file,
+          Buffer.from(text.replaceAll(repository, other), "latin1"),
+        ]),
+      );
+      for (const [file, bytes] of named) {
+        const [, kind, , , entry] = file.split("%2f");
+        if (kind === "summary") continue;
+        if (kind === "entry") {
+          const history = digested(bytes).get(HISTORY_FILE);
+          const summary = file.replace("%2fentry%2f", "%2fsummary%2f");
+          const said = named.get(summary);
+          if (!history || !said)
+            throw new Error(`${entry} holds no history with a summary`);
+          writeFileSync(
+            join(directory, summary.replace(key(repository), key(other))),
+            sealed(said.toString("latin1"), history),
+          );
+        }
+        writeFileSync(
+          join(directory, file.replace(key(repository), key(other))),
+          bytes,
+        );
+      }
+    }
+  }
+}

@@ -194,17 +194,58 @@ const batch = (slowest = 1) => {
   };
 };
 
+/** One view's three openings, its median `seconds`. */
+const budgetView = (seconds: number) => ({
+  readings: [seconds - 0.1, seconds, seconds + 0.2].map((each) => ({
+    seconds: each,
+    server_s: 0.02,
+    bytes: 40_000,
+    draw_s: 0.05,
+    reads: [
+      {
+        path: "/api/v2/runs/budget-run/budgets",
+        asked_s: 0.3,
+        server_s: 0.02,
+        done_s: 0.33,
+        bytes: 40_000,
+      },
+    ],
+  })),
+  median_s: seconds,
+});
+const budgetViews = (changed: object = {}) => ({
+  views: {
+    graph: budgetView(0.6),
+    overall: budgetView(0.5),
+    node: budgetView(0.9),
+    budgets: budgetView(0.7),
+    ...changed,
+  },
+  host_load: { start: load, end: load },
+});
+
+const WORKLOAD = {
+  runs: workload.runs,
+  write_spacing_s: workload.write_spacing_s,
+  budget_nodes: workload.budget_nodes,
+  budget_results_per_change: workload.budget_results_per_change,
+  budget_repositories: workload.budget_repositories,
+  budgets_per_repository: workload.budgets_per_repository,
+  budget_commits: workload.budget_commits,
+};
+
 const telemetry = (overrides: object = {}) => ({
-  schema_version: 2,
+  schema_version: 3,
   recorded_at: "2026-11-07T00:00:00.000Z",
   commit: "a".repeat(40),
   dirty: false,
-  workload: { runs: workload.runs, write_spacing_s: workload.write_spacing_s },
+  workload: WORKLOAD,
   human_items: {
     unfiltered: page(0, 0.8),
     filtered: { ...page(4, 1.5), filter: FILTERED },
   },
   batch: batch(),
+  budgets: budgetViews(),
   ...overrides,
 });
 
@@ -582,7 +623,7 @@ test("refuses telemetry that was not recorded over the stated workload", () => {
     });
   const clean = page(0, 0.8).lag;
   for (const unrealistic of [
-    telemetry({ workload: { runs: 10, write_spacing_s: 3 } }),
+    telemetry({ workload: { ...WORKLOAD, runs: 10 } }),
     filteredAs({ journal_at_start: { events: 1, bytes: 100 } }),
     filteredAs({
       writes_by_kind: { raise: 40, answer: 0, complete: 0, dismiss: 0 },
@@ -628,6 +669,66 @@ test("refuses telemetry that was not recorded over the stated workload", () => {
   }
 });
 
+test("reports the slowest view's budgets, with what each view took", () => {
+  const [result] = check(recorded(telemetry()), [["budgets-ready", 1]]);
+  expect(result?.actual).toBe(0.9);
+  expect(result?.verdict).toBe("within");
+  const view = z.object({
+    median_s: z.number(),
+    readings: z.array(
+      z.object({
+        server_s: z.number(),
+        bytes: z.number(),
+        draw_s: z.number(),
+      }),
+    ),
+  });
+  const detail = z
+    .object({
+      slowest_view: z.string(),
+      graph: view,
+      overall: view,
+      node: view,
+      budgets: view,
+    })
+    .parse(JSON.parse(result?.detail ?? "{}"));
+  expect(detail.slowest_view).toBe("node");
+  expect(detail.graph.median_s).toBe(0.6);
+  expect(detail.budgets.readings[0]).toStrictEqual({
+    server_s: 0.02,
+    bytes: 40_000,
+    draw_s: 0.05,
+  });
+});
+
+test("refuses budget views timed over less than the budget states, or not at all", () => {
+  for (const unrealistic of [
+    telemetry({ workload: { ...WORKLOAD, budget_repositories: 1 } }),
+    telemetry({ workload: { ...WORKLOAD, budgets_per_repository: 100 } }),
+    telemetry({ budgets: undefined }),
+    telemetry({ budgets: budgetViews({ node: undefined }) }),
+    // A figure that is no reading's, and a view that read no budgets.
+    telemetry({
+      budgets: budgetViews({ node: { ...budgetView(3), median_s: 0.1 } }),
+    }),
+    telemetry({
+      budgets: budgetViews({
+        node: {
+          ...budgetView(0.9),
+          readings: budgetView(0.9).readings.map((reading) => ({
+            ...reading,
+            reads: [],
+          })),
+        },
+      }),
+    }),
+  ]) {
+    const run = measure("budgets-ready", recorded(unrealistic));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("dag-ui-read-latency:test");
+  }
+});
+
 test("refuses a metric it does not measure, as a usage error", () => {
   const run = measure("human-items-speed", recorded(telemetry()));
   expect(run.status).toBe(2);
@@ -643,7 +744,7 @@ test("each budgets file names this runner's metrics and its own telemetry, with 
       "budgets.yaml",
       "read-latency-budget.mjs",
       "read-latency.json",
-      ["human-items-requests", "human-items-lag"],
+      ["human-items-requests", "human-items-lag", "budgets-ready"],
     ],
     [
       "large-run/budgets.yaml",
@@ -708,6 +809,10 @@ test("the budgets file states the workload workload.json records", () => {
     `carrying ${questions} answers`,
   ])
     expect(text.split(stated)).toHaveLength(2);
+  const grouped = (figure: number) => figure.toLocaleString("en-US");
+  expect(text).toContain(
+    `A run of ${workload.budget_nodes} nodes that each made a change, ${grouped(workload.budget_results_per_change)} budget results per change, against ${workload.budget_repositories} repositories holding ${grouped(workload.budgets_per_repository)} budgets with ${workload.budget_commits} measured commits each`,
+  );
 });
 
 test("the large-run budgets file states the relayed run large-run-workload.json records", () => {

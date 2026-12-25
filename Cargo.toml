@@ -312,3 +312,9 @@ codegen-units = 1
 # tail was most of test-linux's release chain (docs/linux-cold-cache-timing.md).
 [profile.release.package."*"]
 codegen-units = 16
+
+# The budget histories the journeys and the read-latency timing read come from this
+# library's generator, and it answers the questions asked of them: 10,000 budgets of
+# 200 commits took it over ten minutes to write unoptimized, against about one.
+[profile.dev.package.onebudgetspec-core]
+opt-level = 3

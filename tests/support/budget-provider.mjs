@@ -6,9 +6,17 @@
 // As a host does, it charges for a listing that found something newer and for each
 // download, and for a listing nothing changed in it charges nothing. Every request
 // is added to `asked.log`, so a journey can tell a page that looked from one that
-// did not. A file named `down` in the directory is a host that cannot be reached.
+// did not. A file named `down` in the directory is a host that cannot be reached,
+// and a repository whose own holds `same-as` published what the one it names did,
+// under its own name.
 import { createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const root = process.argv[2];
@@ -19,10 +27,22 @@ if (existsSync(join(root, "down"))) {
   process.exit(1);
 }
 
-const directory = join(root, (request.repository ?? "").replace("/", "__"));
+const repository = request.repository ?? "";
+const directoryOf = (name) => join(root, name.replace("/", "__"));
+const sameAs = join(directoryOf(repository), "same-as");
+const published = existsSync(sameAs)
+  ? readFileSync(sameAs, "utf8")
+  : repository;
+const directory = directoryOf(published);
+const text = (path) => {
+  const written = readFileSync(path, "utf8");
+  return published === repository
+    ? written
+    : written.replaceAll(published, repository);
+};
 const read = (name) => {
   const path = join(directory, name);
-  return existsSync(path) ? readFileSync(path, "utf8") : "[]";
+  return existsSync(path) ? text(path) : "[]";
 };
 
 const answers = {
@@ -34,7 +54,13 @@ const answers = {
     const listing = read(`${request.artifact}.json`);
     const revision = createHash("sha256").update(listing).digest("hex");
     if (request.revision === revision) {
-      return { entries: [], complete: true, revision, unchanged: true, cost: { requests: 1, charged: 0 } };
+      return {
+        entries: [],
+        complete: true,
+        revision,
+        unchanged: true,
+        cost: { requests: 1, charged: 0 },
+      };
     }
     const every = JSON.parse(listing);
     const held = every.findIndex((entry) => entry.key === request.after);
@@ -50,7 +76,7 @@ const answers = {
     const from = join(directory, "files", request.key);
     const files = readdirSync(from);
     for (const file of files) {
-      copyFileSync(join(from, file), join(request.output, file));
+      writeFileSync(join(request.output, file), text(join(from, file)));
     }
     return { files, cost: { requests: 1, charged: 1 } };
   },

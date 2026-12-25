@@ -342,8 +342,18 @@ export function releaseServerPathProblems(workflow, ciJob) {
   const timing = (workflow.jobs.budgets.steps ?? []).find((step) =>
     step.run?.includes("just ci-read-latency"),
   );
+  const [server, writer, ...others] = (upload.with?.path ?? "")
+    .trim()
+    .split("\n");
+  // The corpus writer travels beside the server, where the timings look for it.
+  if (writer !== server.replace(BINARY, "budget-corpus") || others.length > 0)
+    return [
+      "test-linux hands over more or less than the server and its corpus writer",
+    ];
+  if (!/chmod \+x .*\/budget-corpus/u.test(timing?.run ?? ""))
+    return ["budgets' timing step leaves the corpus writer unable to run"];
   const paths = {
-    "test-linux's upload": upload.with?.path,
+    "test-linux's upload": server,
     "budgets' download": `${download.with?.path}/${BINARY}`,
     "budgets' timing step": serverIn(timing?.run),
     "scripts/ci-job.sh": serverIn(
@@ -373,6 +383,15 @@ test("the release server the budgets job times is the one test-linux uploads", (
       ciJob.replace("x86_64-unknown-linux-gnu/release", "release"),
     ).join("\n"),
     /release server's path differs/,
+  );
+  const alone = clone(ci());
+  const upload = alone.jobs["test-linux"].steps.find(
+    (step) => step.with?.name === "read-latency-release-server",
+  );
+  upload.with.path = upload.with.path.split("\n")[0];
+  assert.match(
+    releaseServerPathProblems(alone, ciJob).join("\n"),
+    /its corpus writer/,
   );
   const unnamed = clone(ci());
   for (const step of unnamed.jobs["test-linux"].steps)

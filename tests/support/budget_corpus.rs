@@ -43,6 +43,16 @@ pub struct Spec {
     /// What its project file's `analysis` states.
     #[serde(default)]
     pub analysis: Option<Value>,
+    /// Other repositories that published the very same under their own names, which
+    /// the provider answers with: a host of many large repositories for the cost, and
+    /// the disk, of one.
+    #[serde(default)]
+    pub alike: Vec<String>,
+    /// Figures of two decimals, all recorded as their run ended: how 200 whole runs
+    /// of 10,000 budgets fit the 64 MB a reader takes, past which the oldest runs are
+    /// folded away.
+    #[serde(default)]
+    pub short_figures: bool,
 }
 
 fn yes() -> bool {
@@ -204,6 +214,9 @@ pub fn publish(root: &Path, spec: &Spec) {
         if let Some(analysis) = &spec.analysis {
             run.analysis = Some(serde_json::from_value(analysis.clone()).expect("an analysis"));
         }
+        if spec.short_figures {
+            shorten(&mut run);
+        }
         for (index, change) in spec.changes.iter().enumerate() {
             if change.at == at {
                 results.push((index, clock.shifted(&json!(as_change(&run, change)))));
@@ -268,6 +281,11 @@ pub fn publish(root: &Path, spec: &Spec) {
     // The listings last: a provider asked meanwhile lists nothing it cannot give.
     write(&directory.join("budget-history.json"), &json!(histories));
     write(&directory.join("budget-results.json"), &json!(saved));
+    for other in &spec.alike {
+        let directory = root.join(other.replace('/', "__"));
+        fs::create_dir_all(&directory).expect("the repository's directory");
+        fs::write(directory.join("same-as"), &spec.repository).expect("write");
+    }
 }
 
 fn pack(
@@ -280,6 +298,28 @@ fn pack(
         .history
 }
 
+fn shorten(run: &mut onebudgetspec_core::measured::MeasuredRun) {
+    let ended = run.run.completed_at.parse().expect("a time");
+    for measured in &mut run.run.results.results {
+        measured.started_at = ended;
+        measured.ended_at = ended;
+        if let Some(value) = measured.actual {
+            read_as(measured, (value * 100.0).round() / 100.0);
+        }
+    }
+}
+
+/// Have `measured` say `value`, with the verdict that gives it.
+fn read_as(measured: &mut onebudgetspec_core::CheckResult, value: f64) {
+    let (verdict, headroom, percent) =
+        onebudgetspec_core::judge(measured.direction, measured.threshold, value);
+    measured.actual = Some(value);
+    measured.verdict = verdict;
+    measured.headroom = Some(headroom);
+    measured.headroom_percent = percent;
+    measured.error = None;
+}
+
 /// The base run `run` as `change`'s own result.
 fn as_change(
     run: &onebudgetspec_core::measured::MeasuredRun,
@@ -290,13 +330,7 @@ fn as_change(
     result.run.run_id = format!("{}-{}", result.run.run_id, change.at + 1);
     for measured in &mut result.run.results.results {
         if let Some(value) = change.values.get(&measured.id) {
-            let (verdict, headroom, percent) =
-                onebudgetspec_core::judge(measured.direction, measured.threshold, *value);
-            measured.actual = Some(*value);
-            measured.verdict = verdict;
-            measured.headroom = Some(headroom);
-            measured.headroom_percent = percent;
-            measured.error = None;
+            read_as(measured, *value);
         }
     }
     if let Some(kept) = change.measured {

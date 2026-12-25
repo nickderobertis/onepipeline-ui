@@ -86,11 +86,14 @@ fn main() {
             scope.spawn(move || budget_corpus::publish(published, spec));
         }
     });
-    let commits: BTreeMap<&str, Vec<String>> = world
-        .repositories
-        .iter()
-        .map(|spec| (spec.repository.as_str(), spec.base_commits()))
-        .collect();
+    let mut commits: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for spec in &world.repositories {
+        let base = spec.base_commits();
+        for other in &spec.alike {
+            commits.insert(other, base.clone());
+        }
+        commits.insert(&spec.repository, base);
+    }
     for run in &world.runs {
         let nodes: Vec<budget_host::Node> = run
             .nodes
