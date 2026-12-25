@@ -5,6 +5,7 @@ import {
   type BudgetLooks,
   BudgetMetric,
   BudgetSettings,
+  CARD_LINE_HEIGHT,
   NodeBudgetsTab,
   nodeBudgetsText,
   RunBudgetList,
@@ -25,6 +26,7 @@ import type { OverallBudgets } from "../features/timeline/OverallView";
 export function useGraphBudgets({ run, lookedAt }: BudgetLooks): GraphBudgets {
   return useMemo(
     () => ({
+      lineHeight: CARD_LINE_HEIGHT,
       nodes: new Map(
         run?.nodes.map((node) => [
           node.node,

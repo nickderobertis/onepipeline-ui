@@ -22,7 +22,7 @@ const figure = z.number().finite();
 const count = z.number().int().nonnegative();
 const time = z.iso.datetime({ offset: true });
 
-const totalsShape = z.looseObject({
+const totalsShape = z.object({
   budgets: count,
   worse: count,
   fixed: count,
@@ -33,27 +33,27 @@ const totalsShape = z.looseObject({
   unmeasured: count,
   over_limit: count,
 });
-const settingShape = z.looseObject({
+const settingShape = z.object({
   value: figure,
   layer: z.enum(["flag", "environment", "project", "user", "default"]),
 });
-const analysisShape = z.looseObject({
+const analysisShape = z.object({
   min_noise_ratio: settingShape,
   confidence: settingShape,
   min_measurements: settingShape,
   min_measurements_after: settingShape,
   noise_floor_percent: settingShape,
 });
-const commitShape = z.looseObject({
+const commitShape = z.object({
   sha: name,
   committed_at: time,
   summary: text,
   url: z.url().nullish(),
 });
-const linkShape = z.looseObject({ label: text, url: z.url() });
-const limitShape = z.looseObject({ from: figure, to: figure });
-const commitsShape = z.looseObject({ commits: z.array(commitShape) });
-const rowShape = z.looseObject({
+const linkShape = z.object({ label: text, url: z.url() });
+const limitShape = z.object({ from: figure, to: figure });
+const commitsShape = z.object({ commits: z.array(commitShape) });
+const rowShape = z.object({
   unit: name,
   file: name,
   id: name,
@@ -76,12 +76,12 @@ const rowShape = z.looseObject({
   link: linkShape.nullish(),
   result_link: linkShape.nullish(),
   position: figure.nullish(),
-  samples: z.looseObject({ low: figure, high: figure }).nullish(),
+  samples: z.object({ low: figure, high: figure }).nullish(),
   baseline: z
-    .looseObject({ mean: figure, low: figure, high: figure, sd: figure })
+    .object({ mean: figure, low: figure, high: figure, sd: figure })
     .nullish(),
   change: z
-    .looseObject({
+    .object({
       amount: figure,
       percent: figure.nullish(),
       noise_ratio: figure,
@@ -89,23 +89,23 @@ const rowShape = z.looseObject({
     })
     .nullish(),
   regression: z
-    .looseObject({
+    .object({
       state: z.enum(["open", "fixed", "accepted", "measured_differently"]),
       limit: limitShape.nullish(),
       closed_by: commitsShape.nullish(),
     })
     .nullish(),
-  removed: z.looseObject({ commits: commitsShape }).nullish(),
-  remeasured: z.looseObject({ commits: commitsShape.nullish() }).nullish(),
+  removed: z.object({ commits: commitsShape }).nullish(),
+  remeasured: z.object({ commits: commitsShape.nullish() }).nullish(),
   unconfirmed: z
-    .looseObject({
+    .object({
       value: figure,
       measured_at: time,
-      later: z.looseObject({ mean: figure, measurements: count }),
+      later: z.object({ mean: figure, measurements: count }),
     })
     .nullish(),
 });
-const changeShape = z.looseObject({
+const changeShape = z.object({
   unit: name,
   ref: name,
   reason: text.nullish(),
@@ -115,18 +115,22 @@ const changeShape = z.looseObject({
   totals: totalsShape,
   rows: z.array(rowShape),
   removed: z.array(
-    z.looseObject({
+    z.object({
       file: name,
       id: name,
       measure_unit: text,
-      regression: z.looseObject({ amount: figure }),
+      regression: z.object({ amount: figure }),
     }),
   ),
   next_cursor: name.nullish(),
 });
 
-/** One of onebudgetspec's documents: `shape` checks it and its SDK types it. */
-const document = <T>(shape: z.ZodType) =>
+/**
+ * One of onebudgetspec's documents: `shape` checks it and its SDK types it. A `T`
+ * the shape could refuse, by a state, a layer or an absent field the SDK's schema
+ * gained, is a type error here.
+ */
+const document = <S extends z.ZodType, T extends z.input<S>>(shape: S) =>
   z.unknown().transform((value, context): T => {
     const checked = shape.safeParse(value);
     if (!checked.success) {
@@ -142,8 +146,10 @@ const document = <T>(shape: z.ZodType) =>
     return value as T;
   });
 
-const totalsSchema = document<BudgetTotals>(totalsShape);
-const analysisSchema = document<BudgetAnalysis>(analysisShape);
+const totalsSchema = document<typeof totalsShape, BudgetTotals>(totalsShape);
+const analysisSchema = document<typeof analysisShape, BudgetAnalysis>(
+  analysisShape,
+);
 
 const envelope = {
   api_version: z.literal(2),
@@ -187,11 +193,12 @@ export interface RunBudgets {
   readonly moved: readonly MovedBudget[];
   readonly moved_total: number;
 }
+const movedShape = rowShape.extend({ node: name });
 export const runBudgetsSchema: z.ZodType<RunBudgets> = z.looseObject({
   ...envelope,
   nodes: z.array(nodeBudgetsSchema),
   totals: totalsSchema,
-  moved: z.array(document<MovedBudget>(rowShape.extend({ node: name }))),
+  moved: z.array(document<typeof movedShape, MovedBudget>(movedShape)),
   moved_total: count,
 });
 
@@ -201,7 +208,7 @@ export const nodeBudgetsPageSchema = z.looseObject({
   node: name,
   url: z.url().optional(),
   commit: name.optional(),
-  change: document<HistoryChange>(changeShape),
+  change: document<typeof changeShape, HistoryChange>(changeShape),
 });
 export type NodeBudgetsPage = z.infer<typeof nodeBudgetsPageSchema>;
 

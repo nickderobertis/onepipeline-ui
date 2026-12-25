@@ -22,11 +22,8 @@ export interface DagNode {
    * none: a card of the standard height.
    */
   readonly lines?: number;
-  /**
-   * Whether the card carries a line about its node's budgets, which holds a button
-   * for its explanation and so stands taller than a line of text.
-   */
-  readonly budgets?: boolean;
+  /** What else the card holds beneath its lines, in pixels; absent for nothing. */
+  readonly extraHeight?: number;
 }
 
 /**
@@ -106,12 +103,10 @@ const ROW_GAP = 32;
  * with lines keeps the padding of a card without.
  */
 const LINE_HEIGHT = 15;
-/** What a card's budget line adds: the line's own 20 px and 2 px above it. */
-const BUDGET_LINE_HEIGHT = 22;
 const heightOf = (node: DagNode): number =>
   NODE_HEIGHT +
   Math.max(0, Math.floor(node.lines ?? 0)) * LINE_HEIGHT +
-  (node.budgets === true ? BUDGET_LINE_HEIGHT : 0);
+  Math.max(0, node.extraHeight ?? 0);
 const NODE_STATES: ReadonlySet<string> = new Set(DAG_NODE_STATES);
 /**
  * What each status means to a renderer, in semantic tokens rather than colours.

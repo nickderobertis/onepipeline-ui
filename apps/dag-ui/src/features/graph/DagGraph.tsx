@@ -34,6 +34,8 @@ export interface GraphBudgets {
     string,
     { readonly line: ReactNode; readonly text: string }
   >;
+  /** What a card grows by to hold its line, in pixels. */
+  readonly lineHeight: number;
   /** The settings they were judged by; absent where no node has any. */
   readonly settings?: ReactNode;
 }
@@ -70,7 +72,7 @@ export function DagGraph({
     () => new Map(nodeViews.map((node) => [node.id, node.task?.domain])),
     [nodeViews],
   );
-  const measured = budgets.nodes;
+  const { nodes: measured, lineHeight } = budgets;
   const { nodes, edges } = useMemo(() => {
     const drawn = new Set(nodeViews.map((node) => node.id));
     const layout = layoutDag({
@@ -82,7 +84,7 @@ export function DagGraph({
         // The card carries its reason and awaits lines inside its border, so it
         // is laid out a line taller for each.
         ...cardLines(reasons.get(node.id), awaits.get(node.id)),
-        budgets: measured.has(node.id),
+        ...(measured.has(node.id) ? { extraHeight: lineHeight } : {}),
       })),
       edges: nodeViews.flatMap((node) =>
         (node.task?.deps ?? [])
@@ -168,7 +170,15 @@ export function DagGraph({
         }),
       ),
     };
-  }, [nodeViews, reasons, awaits, domains, measured, selectedNodeId]);
+  }, [
+    nodeViews,
+    reasons,
+    awaits,
+    domains,
+    measured,
+    lineHeight,
+    selectedNodeId,
+  ]);
 
   return (
     <div className="graph-wrap" data-journal-seq={journalSeq}>

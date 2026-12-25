@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The width at which this app's stylesheet turns to its phone layout. */
-const PHONE = "(max-width: 640px)";
+export const PHONE = "(max-width: 640px)";
 
 function subscribe(onChange: () => void): () => void {
   const query = window.matchMedia(PHONE);

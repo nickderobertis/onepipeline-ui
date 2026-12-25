@@ -1,4 +1,4 @@
-export { nodeBudgetsText } from "./budget-model";
+export { CARD_LINE_HEIGHT, nodeBudgetsText } from "./budget-model";
 export {
   BudgetCardLine,
   BudgetMetric,

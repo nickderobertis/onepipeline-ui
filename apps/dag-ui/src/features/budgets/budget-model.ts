@@ -9,6 +9,9 @@ import { countsText } from "./format";
 
 type Commit = NonNullable<BudgetRow["suspects"]>["commits"][number];
 
+/** What a card grows by to hold its budget line: 20 px of line, 2 px above it. */
+export const CARD_LINE_HEIGHT = 22;
+
 /** What a change that is not a measured one reads, in the contract's words. */
 export const STATE_WORDS: Readonly<
   Record<Exclude<NodeBudgets["state"], "measured">, string>
