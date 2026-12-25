@@ -67,13 +67,11 @@ impl Host {
         let (workspace, runs) = fixture_run::workspace();
         let published = workspace.path().join("published");
         fs::create_dir_all(&published).expect("the published directory");
-        let provider =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/budget-provider.mjs");
         let config = workspace.path().join("config/onebudgetspec");
         fs::create_dir_all(&config).expect("the user's configuration");
         fs::write(
             config.join("config.yaml"),
-            json!({ "provider": [node_binary(), provider, published] }).to_string(),
+            json!({ "provider": provider(&published) }).to_string(),
         )
         .expect("the user's settings");
         Self {
@@ -101,6 +99,15 @@ impl Host {
     pub fn run(&self, run: &str, nodes: &[Node]) {
         write_run(&self.runs, run, nodes);
     }
+}
+
+/// The program, with its arguments, that answers for the repositories published to
+/// `published`.
+pub fn provider(published: &Path) -> Vec<String> {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/budget-provider.mjs");
+    [&node_binary(), &script, published]
+        .map(|part| part.to_str().expect("a UTF-8 path").to_owned())
+        .into()
 }
 
 /// `node` as this process finds it: a journey's server is given a `PATH` without
@@ -151,8 +158,8 @@ pub fn write_run(root: &Path, run: &str, nodes: &[Node]) {
     }
 }
 
+// llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] `onevcs` writes these payloads from inline values and publishes neither a type nor a schema for one, so there is nothing to build them from or hold them to; `tests/contract.rs` holds each kind to its `EventKind`.
 /// Everything a run records of `node`, in the order it happens.
-// llmlint: ignore[contracts_have_one_source_or_a_drift_gate] `onevcs` writes these payloads from inline values and publishes neither a type nor a schema for one, so there is nothing to build them from or check them against; `tests/contract.rs` holds each kind to its `EventKind`.
 fn record_node(dir: &Path, node: &Node) {
     pipeline(dir, "node-dispatched", node.id, json!({ "attempt": 1 }));
     if let Some(repository) = node.repository {
@@ -193,6 +200,19 @@ pub fn check(dir: &Path, repository: &str, node: &str, finished: bool) {
     };
     vcs(dir, repository, node, "change-check", payload);
 }
+
+/// `node` starting over on `branch`, as a node dispatched to make another change does.
+pub fn reopen(dir: &Path, repository: &str, node: &str, branch: &str) {
+    let payload = json!({ "branch": branch, "base": "main" });
+    vcs(dir, repository, node, "session-opened", payload);
+}
+
+/// The change request at `url` landing as `commit`, for `node`.
+pub fn land(dir: &Path, repository: &str, node: &str, url: &str, commit: &str) {
+    let payload = json!({ "url": url, "sha": commit });
+    vcs(dir, repository, node, "change-merged", payload);
+}
+// llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
 
 /// `node` settled done.
 pub fn settle(dir: &Path, node: &str) {

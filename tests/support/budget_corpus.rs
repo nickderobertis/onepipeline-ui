@@ -128,9 +128,35 @@ pub struct ChangeResult {
     /// Keep only this many results; the rest are declared and not measured.
     #[serde(default)]
     pub measured: Option<usize>,
+    /// The budgets, by id, the change no longer declares.
+    #[serde(default)]
+    pub undeclared: Vec<String>,
 }
 
 impl Spec {
+    /// Why this cannot be published as it says, where it cannot.
+    pub fn fault(&self) -> Option<String> {
+        let (name, commits) = (&self.repository, self.commits);
+        let past = |at: usize| at >= commits;
+        if commits == 0 {
+            return Some(format!("{name} has no commit"));
+        }
+        if self.landed.is_some_and(|landed| landed > commits) {
+            return Some(format!("{name} landed more than its {commits} commits"));
+        }
+        for budget in &self.budgets {
+            let id = &budget.id;
+            if !budget.mean.is_finite() || !budget.noise.is_finite() || budget.noise < 0.0 {
+                return Some(format!("{id} of {name} has no such level and noise"));
+            }
+            if budget.events.iter().any(|event| past(event.at())) {
+                return Some(format!("something happens to {id} past {name}'s commits"));
+            }
+        }
+        let change = self.changes.iter().find(|change| past(change.at))?;
+        Some(format!("{} is of no commit of {name}", change.reference))
+    }
+
     fn scenario(&self) -> Scenario {
         let mut scenario = Scenario::new(7, self.commits);
         scenario.repository.clone_from(&self.repository);
@@ -181,6 +207,16 @@ impl Spec {
 }
 
 impl Happening {
+    fn at(&self) -> usize {
+        match self {
+            Self::Shift { at, .. }
+            | Self::Fix { at }
+            | Self::Limit { at, .. }
+            | Self::Unit { at, .. }
+            | Self::Remove { at } => *at,
+        }
+    }
+
     fn event(&self) -> Event {
         match self.clone() {
             Self::Shift { at, by } => Event::Shift { at, by },
@@ -333,6 +369,10 @@ fn as_change(
             read_as(measured, *value);
         }
     }
+    let declared = |id: &String| !change.undeclared.contains(id);
+    result.run.catalog.retain(|budget| declared(&budget.id));
+    let measured = &mut result.run.results.results;
+    measured.retain(|measured| declared(&measured.id));
     if let Some(kept) = change.measured {
         result.run.results.results.truncate(kept);
     }

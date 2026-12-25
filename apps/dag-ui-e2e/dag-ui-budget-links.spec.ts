@@ -1,8 +1,5 @@
-import { COMMIT_NODES_MAX } from "@onepipeline-ui/dag-model";
-import { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { expect, type Page, test } from "@playwright/test";
-import { createCommitNodes } from "../dag-ui/src/features/budgets/commit-nodes";
-import { LANDED, LANDS, REPOSITORY, RUN, STORY } from "./budget-story";
+import { LANDED, RUN, STORY } from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
 
 /**
@@ -91,30 +88,57 @@ test("a node's budget opens its history, and the commit there opens the node aga
   );
 });
 
-// Asked through the page's own lookup rather than the page: no page draws this many
-// commits at one moment today, and the server refuses a request naming more.
-test("a commit is named past what one request may ask, and after a request that failed", async () => {
-  const written = {
+test("a commit's node is asked for again after the question failed", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("links-again", {
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
-  };
-  world = await startBudgetWorld("links-many", written);
-  const { server, write } = world;
-  const landed = write({ repositories: [STORY] })[REPOSITORY]?.[LANDS];
-  if (landed === undefined) throw new Error("the story landed no commit");
-  const commits = createCommitNodes(new TelemetryClient(server.origin));
-
-  await server.stopServing();
-  await expect(commits.nodeOf(landed)).rejects.toThrow();
-  // Served again over an empty root, which is written as it was.
-  await server.serveRebuilt();
-  write(written);
-
-  const others = Array.from({ length: COMMIT_NODES_MAX }, (_, at) =>
-    at.toString(16).padStart(40, "0"),
+  });
+  // llmlint: ignore[e2e_not_mocked] no answer is made up: the connection is dropped, as a network does, and only for this question, which no stopped server can do while the page's other reads succeed.
+  await page.route(
+    "**/api/v2/commit-nodes*",
+    (route) => route.abort("connectionreset"),
+    { times: 1 },
   );
-  // The landed one is asked about last, so it goes in the second request.
-  const nodes = await Promise.all([...others, landed].map(commits.nodeOf));
-  expect(nodes.pop()).toMatchObject({ run: RUN, node: "lands" });
-  expect(nodes.filter((node) => node !== undefined)).toEqual([]);
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().includes("/commit-nodes"),
+  );
+  await page.goto(
+    `${world.server.origin}/budgets#/budget/acme%2Fapp/budgets.yaml/still-worse`,
+  );
+  const named = history(page).getByRole("link", { name: /^Open node/u });
+  const heading = history(page).getByRole("heading", { name: "still-worse" });
+  await expect(heading).toBeVisible();
+  await failed;
+  // The commit stands without its node, its link out as it was.
+  await expect(named).toHaveCount(0);
+  await expect(
+    history(page).getByRole("list", { name: "Regressions" }).getByRole("link"),
+  ).not.toHaveCount(0);
+
+  // Another view of the same page asks again.
+  await page.evaluate(() => {
+    window.location.hash = "#/budget/acme%2Fapp/budgets.yaml/partly-fixed";
+  });
+  await expect(named.first()).toBeVisible();
+});
+
+test("a link of the page opens beside it when a new tab is asked for", async ({
+  page,
+  context,
+}) => {
+  world = await startBudgetWorld("links-tab", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  await page.goto(`${world.server.origin}/?run=${RUN}&node=lands&tab=budgets`);
+  const opened = context.waitForEvent("page");
+  await page
+    .getByRole("link", { name: "still-worse: open its history" })
+    .click({ modifiers: ["ControlOrMeta"] });
+  await expect(
+    history(await opened).getByRole("heading", { name: "still-worse" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/node=lands&tab=budgets/u);
 });

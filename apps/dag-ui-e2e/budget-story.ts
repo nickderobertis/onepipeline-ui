@@ -39,6 +39,8 @@ export interface ChangeResult {
   readonly at: number;
   readonly values?: Readonly<Record<string, number>>;
   readonly measured?: number;
+  /** The budgets the change no longer declares. */
+  readonly undeclared?: readonly string[];
 }
 
 export interface Repository {

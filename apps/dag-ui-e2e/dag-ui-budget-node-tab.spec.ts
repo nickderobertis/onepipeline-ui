@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { NODE_BUDGETS_PAGE_MAX } from "@onepipeline-ui/dag-model";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
@@ -379,6 +381,69 @@ test("budgets as expected are folded away, and read once they are opened", async
   });
   await expect(folded.getByRole("listitem")).toHaveCount(count);
   await expect(row(folded, "steady-3")).toContainText("Normal");
+});
+
+test("a regression the change no longer declares is said, and an address no browser opens is no link", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-undeclared", {
+    repositories: [
+      {
+        ...STORY,
+        budgets: [
+          ...STORY.budgets,
+          {
+            id: "long-worse",
+            mean: 100,
+            noise: 2,
+            events: [{ shift: { at: LANDS - 12, by: 9 } }],
+          },
+        ],
+        changes: [
+          {
+            ref: "work/drops",
+            head: head("d"),
+            at: LANDS - 1,
+            undeclared: ["long-worse"],
+          },
+        ],
+      },
+    ],
+    runs: [
+      {
+        run: RUN,
+        nodes: [
+          {
+            id: "drops",
+            repository: HOSTED,
+            heads: [head("d")],
+            settled: true,
+            checked: true,
+          },
+        ],
+      },
+    ],
+  });
+  await page.goto(`${world.server.origin}${tabOf("drops")}`);
+  const undeclared = panel(page).getByRole("list", {
+    name: "No longer declared",
+  });
+  await expect(undeclared.getByRole("listitem")).toHaveText(
+    /^long-worse\s*No longer declared, while \+?\d+(\.\d+)? s worse$/u,
+  );
+  await expect(panel(page).getByRole("link", { name: "#7" })).toHaveAttribute(
+    "href",
+    `https://${HOSTED}/pull/7`,
+  );
+
+  // The run's own record of the change request, naming one a browser cannot open.
+  const journal = join(world.runs, RUN, "events.jsonl");
+  const recorded = readFileSync(journal, "utf8");
+  writeFileSync(journal, recorded.replaceAll("https://", "ftp://"));
+  await page.reload();
+  await expect(undeclared).toBeVisible();
+  await expect(panel(page).getByText("#7")).toBeVisible();
+  await expect(panel(page).getByRole("link", { name: "#7" })).toHaveCount(0);
 });
 
 test("rows already read stay, and the tab says so, when more cannot be read", async ({

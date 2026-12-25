@@ -1528,7 +1528,6 @@ fn the_browser_asks_the_budget_routes_for_what_the_server_takes() {
             .map(|(value, _)| value)
             .unwrap_or_else(|| panic!("the browser's model declares no {name}"))
     };
-    assert_eq!(declared("COMMIT_NODES_MAX"), CommitSha::MOST.to_string());
     assert_eq!(
         declared("NODE_BUDGETS_PAGE_MAX"),
         NODE_BUDGETS_PAGE_MAX.to_string()

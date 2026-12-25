@@ -576,7 +576,7 @@ async fn opened(
 struct RefreshRequest {
     /// Only ever compared with the names of the repositories already known.
     #[serde(default)]
-    units: Vec<String>,
+    units: Vec<Repository>,
 }
 
 impl Budgets {
@@ -590,7 +590,7 @@ impl Budgets {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
-            .filter(|unit| named.is_empty() || named.contains(&unit.repository))
+            .filter(|unit| named.is_empty() || named.contains(&Repository::of(unit)))
             .cloned()
             .collect()
     }

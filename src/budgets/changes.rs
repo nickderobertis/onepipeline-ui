@@ -20,7 +20,7 @@ use std::time::SystemTime;
 use onebudgetspec_core::history::Unit;
 use onepipeline::event::{Envelope, Source};
 use onepipeline::views::RunPaths;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
@@ -48,15 +48,39 @@ const TELLING: [&str; 4] = [
 ];
 
 /// A repository on [`HOST`], as onebudgetspec names one: `owner/name`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub(super) struct Repository(String);
+
+impl TryFrom<String> for Repository {
+    type Error = String;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        match name.split_once('/') {
+            Some((owner, rest)) if !owner.trim().is_empty() && !rest.trim().is_empty() => {
+                Ok(Self(name))
+            }
+            _ => Err(format!("{name:?} is not owner/name")),
+        }
+    }
+}
+
+impl From<Repository> for String {
+    fn from(repository: Repository) -> Self {
+        repository.0
+    }
+}
 
 impl Repository {
     /// The one `path` starts with, as an address on the host does.
     fn at(path: &str) -> Option<Self> {
         let mut parts = path.split('/').filter(|part| !part.trim().is_empty());
         Some(Self(format!("{}/{}", parts.next()?, parts.next()?)))
+    }
+
+    /// The one a unit is of.
+    pub fn of(unit: &Unit) -> Self {
+        Self(unit.repository.clone())
     }
 
     /// The one a record is labelled with, host first; `None` for another host's.
@@ -84,6 +108,14 @@ impl Branch {
         &self.0
     }
 }
+
+/// A check of a change, by the name its host lists it under.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct CheckName(String);
+
+/// The stream a record was relayed on.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Stream(String);
 
 /// Whether a change's result may still be on its way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,7 +178,7 @@ struct NodeFold {
     standing: Standing,
     membership: Membership,
     /// Each check of the newest head.
-    checks: HashMap<String, Check>,
+    checks: HashMap<CheckName, Check>,
 }
 
 /// One run's journal as far as it has been read.
@@ -157,7 +189,7 @@ struct RunFold {
     nodes: BTreeMap<NodeId, NodeFold>,
     /// The node each stream relayed without a node label belongs to: a change
     /// landed outside its node's own session is recorded so.
-    streams: HashMap<String, NodeId>,
+    streams: HashMap<Stream, NodeId>,
 }
 
 /// Every change the runs under one root made.
@@ -251,6 +283,7 @@ impl Index {
     }
 }
 
+// llmlint: ignore-block[contracts_have_one_source_or_a_drift_gate] `onevcs` writes each payload read below from inline values and publishes neither a type nor a schema for one, so there is no producer's declaration to read them through or hold them to; `tests/contract.rs` holds each kind to its `EventKind`, and every member is optional here, so one that moved leaves a node with no budgets rather than another's.
 impl RunFold {
     /// Fold every whole line past what was read. A line still being written has
     /// no newline yet and is left for the next reading.
@@ -301,7 +334,8 @@ impl RunFold {
     /// The node an unlabelled record is about: the one whose change request or
     /// branch it names, and from then on every record of the same stream.
     fn node_of(&mut self, event: &Envelope) -> Option<NodeId> {
-        if let Some(node) = self.streams.get(&event.stream) {
+        let stream = Stream(event.stream.clone());
+        if let Some(node) = self.streams.get(&stream) {
             return Some(node.clone());
         }
         let said = |key: &str| event.payload.get(key).and_then(Value::as_str);
@@ -319,7 +353,7 @@ impl RunFold {
                         && node.repository == repository)
             })
             .map(|(node, _)| node.clone())?;
-        self.streams.insert(event.stream.clone(), node.clone());
+        self.streams.insert(stream, node.clone());
         Some(node)
     }
 
@@ -433,10 +467,12 @@ impl NodeFold {
                 } else {
                     Check::Running
                 };
-                self.checks.insert(name.to_owned(), check);
+                self.checks.insert(CheckName(name.to_owned()), check);
             }
         }
     }
+
+    // llmlint: ignore-end[contracts_have_one_source_or_a_drift_gate]
 
     /// This node's change, or `None` for one that made none on [`HOST`].
     fn change(&self, node: &NodeId) -> Option<Change> {

@@ -10,10 +10,15 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use onebudgetspec_core::history::cache::{HostCache, Program};
+use onebudgetspec_core::history::provider::ProgramProvider;
+use onebudgetspec_core::history::{self, Store, Unit};
 use serde_json::{json, Value};
 
 use crate::budget_corpus::Spec;
-use crate::budget_host::{asked, check, edit, elsewhere, head, settle, Host, Node};
+use crate::budget_host::{
+    asked, check, edit, elsewhere, head, land, provider, reopen, settle, write_run, Host, Node,
+};
 use crate::http;
 use crate::serving::Serving;
 
@@ -891,4 +896,92 @@ fn pinned_instants(value: &mut Value) {
         Value::Array(values) => values.iter_mut().for_each(pinned_instants),
         _ => {}
     }
+}
+
+/// A journal written again from its start holds another story: nothing the one
+/// before it said of a node is still said.
+#[test]
+fn a_journal_written_again_leaves_nothing_of_what_it_said_before() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    let lands = || Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS));
+    host.run(RUN, &[lands(), Node::new("gone", REPOSITORY, &head('d'))]);
+    let runs = host.runs.clone();
+    let server = serve(host, &[]);
+    assert_eq!(
+        budgets_of(&server, RUN)["nodes"].as_array().map(Vec::len),
+        Some(2)
+    );
+
+    write_run(&runs, RUN, &[Node::new("instead", REPOSITORY, &head('d'))]);
+    let budgets = budgets_of(&server, RUN);
+    let want = [("instead".to_owned(), "unmeasured".to_owned())];
+    assert_eq!(states(&budgets), want.into());
+    let asked = format!("/api/v2/commit-nodes?sha={}", spec.commit(LANDS));
+    assert_eq!(
+        http::get(server.address, &asked).json()["commits"],
+        json!([])
+    );
+}
+
+/// A node that starts over on another branch makes another change: the head, the
+/// checks, the landing and the change request of the one before are not its own.
+#[test]
+fn a_node_starting_over_on_another_branch_has_none_of_the_change_before() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let run = host.runs.join(RUN);
+    let server = serve(host, &[]);
+    assert_eq!(states(&budgets_of(&server, RUN))["lands"], "measured");
+
+    reopen(&run, REPOSITORY, "lands", "work/again");
+    assert_eq!(budgets_of(&server, RUN)["nodes"], json!([]));
+
+    // It lands with neither a check nor a head recorded.
+    let request = "https://github.com/acme/app/pull/8";
+    let landed = spec.commit(LANDS + 1);
+    land(&run, REPOSITORY, "lands", request, &landed);
+    let budgets = budgets_of(&server, RUN);
+    let again = node(&budgets, "lands");
+    assert_eq!(again["ref"], "work/again");
+    assert_eq!(again["url"], request);
+    assert_eq!(again["head"], Value::Null);
+    assert_eq!(again["state"], "unmeasured", "{again}");
+    assert!(again["reason"]
+        .as_str()
+        .is_some_and(|reason| reason.contains(&landed)));
+}
+
+/// The cache is the host's: a look another program of onebudgetspec's took is seen
+/// by the next reading, which judges by the history it brought.
+#[test]
+fn a_look_another_program_took_is_judged_by_at_the_next_reading() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS + 5);
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let (published, workspace) = (host.published.clone(), host.workspace.path().to_owned());
+    let command = provider(&published);
+    let server = serve(host, &[]);
+    let fixed = || rows(&node_page(&server, "lands", "?limit=100"))["fixed-later"]["state"].clone();
+    assert_eq!(fixed(), json!("worse"));
+
+    spec.landed = None;
+    crate::budget_corpus::publish(&published, &spec);
+    let store = Store::new(
+        ProgramProvider::new(Program::new(command).expect("a program")),
+        HostCache::new(workspace.join("cache/onebudgetspec")),
+    );
+    history::refresh(&store, &[Unit::new("acme/app").on("main")]).expect("a look");
+    assert_eq!(fixed(), json!("fixed"));
 }

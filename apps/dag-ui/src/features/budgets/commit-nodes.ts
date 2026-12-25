@@ -1,8 +1,4 @@
-import {
-  COMMIT_NODES_MAX,
-  type CommitNode,
-  WHOLE_COMMIT,
-} from "@onepipeline-ui/dag-model";
+import { type CommitNode, WHOLE_COMMIT } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { useEffect, useState } from "react";
 
@@ -12,7 +8,8 @@ export interface CommitNodes {
 
 /**
  * Which node landed each commit, asked for together: the commits one drawing of a
- * page names go in one request, and a commit is asked about once.
+ * page names go in one request, and a commit is asked about once. A page draws a
+ * list 25 to 100 rows at a time, well under the 200 commits a request may name.
  */
 export function createCommitNodes(client: TelemetryClient): CommitNodes {
   const asked = new Map<string, Promise<CommitNode | undefined>>();
@@ -20,10 +17,10 @@ export function createCommitNodes(client: TelemetryClient): CommitNodes {
     | { shas: string[]; answer: Promise<readonly CommitNode[]> }
     | undefined;
   const gather = (sha: string) => {
-    if (gathering === undefined || gathering.shas.length >= COMMIT_NODES_MAX) {
+    if (gathering === undefined) {
       const shas: string[] = [];
       const answer = Promise.resolve().then(async () => {
-        if (gathering?.shas === shas) gathering = undefined;
+        gathering = undefined;
         return (await client.getCommitNodes(shas)).commits;
       });
       gathering = { shas, answer };

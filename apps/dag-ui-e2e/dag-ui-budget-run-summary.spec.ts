@@ -11,6 +11,7 @@ import {
   LANDED,
   LANDS,
   type Node,
+  REPOSITORY,
   RUN,
   STORY,
 } from "./budget-story";
@@ -134,6 +135,64 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
     .or(page.getByRole("button", { name: /^Show \d+ more$/u }))
     .first()
     .waitFor();
+});
+
+test("a run says it made nothing worse, and one with more than its list holds where the rest is", async ({
+  page,
+}) => {
+  const MOVED = 26;
+  const node = (id: string, digit: string): Node => ({
+    ...EARLY,
+    id,
+    heads: [head(digit)],
+  });
+  world = await startBudgetWorld("run-summary-ends", {
+    repositories: [
+      {
+        repository: REPOSITORY,
+        commits: 12,
+        budgets: [{ id: "steady", mean: 100, noise: 2, count: 40 }],
+        changes: [
+          { ref: "work/calm", head: head("c"), at: 11 },
+          {
+            ref: "work/many",
+            head: head("d"),
+            at: 11,
+            values: Object.fromEntries(
+              Array.from({ length: MOVED }, (_, at) => [
+                `steady-${at}`,
+                130 + at,
+              ]),
+            ),
+          },
+        ],
+      },
+    ],
+    runs: [
+      { run: RUN, nodes: [node("calm", "c")] },
+      { run: "budget-run-many", nodes: [node("many", "d")] },
+    ],
+  });
+  await page.goto(`${world.server.origin}${OVERALL}`);
+  await expect(tile(page)).toContainText("None worse");
+  const section = page.getByRole("region", { name: "Budgets", exact: true });
+  await expect(section).toContainText(
+    "Every measured budget stayed in its expected range.",
+  );
+  await expect(rows(page)).toHaveCount(0);
+
+  await page.goto(`${world.server.origin}/?run=budget-run-many&view=overall`);
+  await expect(rows(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Show 17 more" }).click();
+  await expect(rows(page)).toHaveCount(20);
+  await expect(section).toContainText(
+    /^.*\b\d+ smaller changes are in their nodes' Budgets tabs\.$/su,
+  );
+  const unlisted = /(\d+) smaller changes/u.exec(
+    await section.innerText(),
+  )?.[1];
+  const counted = /(\d+) worse/u.exec(await tile(page).innerText())?.[1];
+  expect(Number(unlisted)).toBe(Number(counted) - 20);
 });
 
 test("a run whose budgets cannot be read says so, and shows them once they can", async ({

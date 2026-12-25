@@ -52,6 +52,8 @@ const node = ({
 
 export interface BudgetWorld {
   readonly server: FixtureServer;
+  /** The directory its runs are recorded under. */
+  readonly runs: string;
   /** Write more of it, and answer each named repository's commits, oldest first. */
   readonly write: (
     more: Writing,
@@ -115,6 +117,7 @@ export async function startBudgetWorld(
   const log = join(published, "asked.log");
   return {
     server,
+    runs,
     write,
     reachable: (reachable) => {
       const down = join(published, "down");

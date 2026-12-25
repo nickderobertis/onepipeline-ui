@@ -30,7 +30,7 @@ use serde_json::{json, Value};
 
 use crate::contract::CommitSha;
 
-use super::changes::Change;
+use super::changes::{Change, Repository};
 use super::{lock, Document, MOVED_ROWS};
 
 /// The version of what is kept here: another build's is judged again.
@@ -137,7 +137,7 @@ pub(super) struct Kept {
     /// Where judgements go, where the host names a cache directory.
     cache: Option<HostCache>,
     /// The repositories a change was asked of since this process started.
-    asked: Mutex<HashSet<String>>,
+    asked: Mutex<HashSet<Repository>>,
     /// The whole judgement read last: its pages and searches read it again.
     last: Mutex<Option<(String, Basis, Arc<Document>)>>,
     /// Held while one repository's looks are read and written.
@@ -260,7 +260,7 @@ impl Kept {
     /// Whether a change of `unit` was asked about before, which this asking makes
     /// so.
     pub fn asked(&self, unit: &Unit) -> bool {
-        !lock(&self.asked).insert(unit.repository.clone())
+        !lock(&self.asked).insert(Repository::of(unit))
     }
 
     fn basis(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Basis> {

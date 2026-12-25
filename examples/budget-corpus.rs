@@ -132,6 +132,8 @@ struct NodeOf {
 enum Failure {
     /// The world asked for cannot be written as it is.
     World(String),
+    /// What could not be written; its writer said why on stderr.
+    Writing(String),
     Answer(std::io::Error),
 }
 
@@ -139,21 +141,41 @@ fn main() -> ExitCode {
     let (said, code) = match write_world() {
         Ok(()) => return ExitCode::SUCCESS,
         Err(Failure::World(said)) => (said, 2),
+        Err(Failure::Writing(what)) => (format!("{what} was not written"), 1),
         Err(Failure::Answer(error)) => (format!("could not answer: {error}"), 1),
     };
     eprintln!("budget-corpus: {said}");
     ExitCode::from(code)
 }
 
+/// Run `write`, one of the journeys' own writers, which panic where a file cannot be
+/// written: in a thread of its own, so that it is this program's failure to answer.
+fn written<T: Send>(what: &str, write: impl FnOnce() -> T + Send) -> Result<T, Failure> {
+    thread::scope(|scope| scope.spawn(write).join()).map_err(|_| Failure::Writing(what.to_owned()))
+}
+
 fn write_world() -> Result<(), Failure> {
     let world: World = serde_json::from_reader(std::io::stdin().lock())
         .map_err(|error| Failure::World(format!("stdin holds no world: {error}")))?;
     let published = &world.published;
+    if let Some(fault) = world.repositories.iter().find_map(Spec::fault) {
+        return Err(Failure::World(fault));
+    }
     thread::scope(|scope| {
-        for spec in &world.repositories {
-            scope.spawn(move || budget_corpus::publish(published, spec));
-        }
-    });
+        let publishing: Vec<_> = world
+            .repositories
+            .iter()
+            .map(|spec| {
+                scope.spawn(move || {
+                    written(&spec.repository, || budget_corpus::publish(published, spec))
+                })
+            })
+            .collect();
+        publishing.into_iter().try_for_each(|one| {
+            one.join()
+                .unwrap_or_else(|_| Err(Failure::Writing("a repository".to_owned())))
+        })
+    })?;
     let mut commits: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for spec in &world.repositories {
         let base = spec.base_commits();
@@ -190,19 +212,25 @@ fn write_world() -> Result<(), Failure> {
                 checked: node.check.map(|check| check == Check::Finished),
             });
         }
-        budget_host::write_run(&world.runs_root, run.run.as_str(), &nodes);
+        written(run.run.as_str(), || {
+            budget_host::write_run(&world.runs_root, run.run.as_str(), &nodes);
+        })?;
     }
     for one in &world.checks {
         let directory = world.runs_root.join(one.run.as_str());
-        budget_host::check(
-            &directory,
-            &one.repository.0,
-            one.node.as_str(),
-            one.check == Check::Finished,
-        );
+        written("a check", || {
+            budget_host::check(
+                &directory,
+                &one.repository.0,
+                one.node.as_str(),
+                one.check == Check::Finished,
+            );
+        })?;
     }
     for one in &world.settled {
-        budget_host::settle(&world.runs_root.join(one.run.as_str()), one.node.as_str());
+        written("a settlement", || {
+            budget_host::settle(&world.runs_root.join(one.run.as_str()), one.node.as_str());
+        })?;
     }
     let mut answer = std::io::stdout().lock();
     serde_json::to_writer(&mut answer, &commits).map_err(|error| Failure::Answer(error.into()))?;
