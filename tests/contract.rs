@@ -26,8 +26,9 @@ use onepipeline_ui::contract::{
     ErrorEnvelope, EventFrame, EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId,
     PageLimit, PageOwner, ProjectId, ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery,
     ShutdownRequest, ShutdownScope, SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery,
-    TimelineScope, TranscriptQuery, API_VERSION, RUNS_PAGE_LIMIT, TELEMETRY_SCHEMA_VERSION,
-    TIMELINE_EVENTS_PAGE, TIMELINE_EVENTS_PAGE_MAX, TIMELINE_SCHEMA_VERSION,
+    TimelineScope, TranscriptQuery, API_VERSION, NODE_BUDGETS_PAGE_MAX, RUNS_PAGE_LIMIT,
+    TELEMETRY_SCHEMA_VERSION, TIMELINE_EVENTS_PAGE, TIMELINE_EVENTS_PAGE_MAX,
+    TIMELINE_SCHEMA_VERSION,
 };
 use onepipeline_ui::store::RunStore;
 use onepipeline_ui::ApiError;
@@ -1514,10 +1515,10 @@ fn the_contract_describes_the_queued_span_and_every_field_it_carries() {
     }
 }
 
-/// What `commit-nodes` takes is declared twice, here and in the browser's model,
-/// which must ask about every commit the server would and no more at once.
+/// What the budget routes take is declared twice, here and in the browser's model,
+/// which must ask about every commit the server would, and for no more at once.
 #[test]
-fn the_browser_asks_commit_nodes_about_the_hashes_and_the_number_the_server_takes() {
+fn the_browser_asks_the_budget_routes_for_what_the_server_takes() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages/dag-model/src/budgets.ts");
     let model = fs::read_to_string(path).expect("read the browser's budget model");
     let declared = |name: &str| {
@@ -1528,6 +1529,10 @@ fn the_browser_asks_commit_nodes_about_the_hashes_and_the_number_the_server_take
             .unwrap_or_else(|| panic!("the browser's model declares no {name}"))
     };
     assert_eq!(declared("COMMIT_NODES_MAX"), CommitSha::MOST.to_string());
+    assert_eq!(
+        declared("NODE_BUDGETS_PAGE_MAX"),
+        NODE_BUDGETS_PAGE_MAX.to_string()
+    );
     let lengths: Vec<usize> = (0..=130)
         .filter(|&digits| CommitSha::try_from("a".repeat(digits).as_str()).is_ok())
         .collect();

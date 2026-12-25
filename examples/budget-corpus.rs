@@ -6,6 +6,9 @@
 //! branch goes through, oldest first. Asked again it adds: a repository is
 //! published further on, and a check or a settlement is appended to a run already
 //! written, as time passing would.
+//!
+//! It exits `0` once everything is written, `2` for a [`World`] it cannot read or
+//! that contradicts itself, naming what on stderr, and `1` for any other failure.
 
 #[path = "../tests/support/budget_corpus.rs"]
 mod budget_corpus;
@@ -15,7 +18,9 @@ mod budget_host;
 mod fixture_run;
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::thread;
 
 use budget_corpus::Spec;
@@ -91,7 +96,8 @@ impl TryFrom<String> for HostedRepository {
     type Error = String;
 
     fn try_from(text: String) -> Result<Self, Self::Error> {
-        if text.split('/').filter(|part| !part.is_empty()).count() == 3 {
+        let parts: Vec<&str> = text.split('/').collect();
+        if parts.len() == 3 && parts.iter().all(|part| !part.trim().is_empty()) {
             Ok(Self(text))
         } else {
             Err(format!("{text:?} is not host/owner/name"))
@@ -122,8 +128,26 @@ struct NodeOf {
     node: NodeId,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let world: World = serde_json::from_reader(std::io::stdin().lock())?;
+/// Why nothing, or not everything, was written.
+enum Failure {
+    /// The world asked for cannot be written as it is.
+    World(String),
+    Answer(std::io::Error),
+}
+
+fn main() -> ExitCode {
+    let (said, code) = match write_world() {
+        Ok(()) => return ExitCode::SUCCESS,
+        Err(Failure::World(said)) => (said, 2),
+        Err(Failure::Answer(error)) => (format!("could not answer: {error}"), 1),
+    };
+    eprintln!("budget-corpus: {said}");
+    ExitCode::from(code)
+}
+
+fn write_world() -> Result<(), Failure> {
+    let world: World = serde_json::from_reader(std::io::stdin().lock())
+        .map_err(|error| Failure::World(format!("stdin holds no world: {error}")))?;
     let published = &world.published;
     thread::scope(|scope| {
         for spec in &world.repositories {
@@ -154,10 +178,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let name = change.repository.name();
                         let commit = commits.get(name).and_then(|commits| commits.get(at));
                         Some(commit.cloned().ok_or_else(|| {
-                            format!(
+                            Failure::World(format!(
                                 "{} landed as commit {at} of {name}, which this world has not",
                                 node.id
-                            )
+                            ))
                         })?)
                     }
                     None => None,
@@ -180,6 +204,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for one in &world.settled {
         budget_host::settle(&world.runs_root.join(one.run.as_str()), one.node.as_str());
     }
-    println!("{}", serde_json::to_string(&commits)?);
-    Ok(())
+    let mut answer = std::io::stdout().lock();
+    serde_json::to_writer(&mut answer, &commits).map_err(|error| Failure::Answer(error.into()))?;
+    writeln!(answer).map_err(Failure::Answer)
 }

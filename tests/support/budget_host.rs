@@ -152,6 +152,7 @@ pub fn write_run(root: &Path, run: &str, nodes: &[Node]) {
 }
 
 /// Everything a run records of `node`, in the order it happens.
+// llmlint: ignore[contracts_have_one_source_or_a_drift_gate] `onevcs` writes these payloads from inline values and publishes neither a type nor a schema for one, so there is nothing to build them from or check them against; `tests/contract.rs` holds each kind to its `EventKind`.
 fn record_node(dir: &Path, node: &Node) {
     pipeline(dir, "node-dispatched", node.id, json!({ "attempt": 1 }));
     if let Some(repository) = node.repository {

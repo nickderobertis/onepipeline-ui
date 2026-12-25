@@ -59,6 +59,10 @@ function digested(entry: Buffer): Map<string, Buffer> {
   let at = ENTRY_MAGIC.length;
   const take = (bytes: number) => {
     const from = at;
+    if (!Number.isSafeInteger(bytes) || bytes > entry.length - from)
+      throw new Error(
+        `a cached entry says ${bytes} bytes follow byte ${from} of its ${entry.length}`,
+      );
     at += bytes;
     return entry.subarray(from, at);
   };
@@ -100,7 +104,7 @@ function sealed(summary: string, history: Buffer): string {
  * Give each of `others` what the cache under `cache` holds of `repository`'s
  * history. Every name is as long as the first's, since the files state lengths.
  */
-// llmlint: ignore[tests_mirror_real_usage] the subject of the timing is a filled cache, not its filling: one repository's is filled through the real refresh, and working the other nineteen out the same way is an hour of one core for byte-identical files, which onebudgetspec checks here as it does its own.
+// llmlint: ignore-block[tests_mirror_real_usage] the subject of the timing is a filled cache, not its filling: one repository's is filled through the real refresh, and working the other nineteen out the same way is an hour of one core for byte-identical files, which onebudgetspec checks here as it does its own.
 export function fillAlike(
   cache: string,
   repository: string,

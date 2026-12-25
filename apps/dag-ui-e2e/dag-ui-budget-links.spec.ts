@@ -1,5 +1,8 @@
+import { COMMIT_NODES_MAX } from "@onepipeline-ui/dag-model";
+import { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { expect, type Page, test } from "@playwright/test";
-import { LANDED, RUN, STORY } from "./budget-story";
+import { createCommitNodes } from "../dag-ui/src/features/budgets/commit-nodes";
+import { LANDED, LANDS, REPOSITORY, RUN, STORY } from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
 
 /**
@@ -86,4 +89,32 @@ test("a node's budget opens its history, and the commit there opens the node aga
   await expect(anothers.getByRole("link", { name: /^Open node/u })).toHaveCount(
     0,
   );
+});
+
+// Asked through the page's own lookup rather than the page: no page draws this many
+// commits at one moment today, and the server refuses a request naming more.
+test("a commit is named past what one request may ask, and after a request that failed", async () => {
+  const written = {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  };
+  world = await startBudgetWorld("links-many", written);
+  const { server, write } = world;
+  const landed = write({ repositories: [STORY] })[REPOSITORY]?.[LANDS];
+  if (landed === undefined) throw new Error("the story landed no commit");
+  const commits = createCommitNodes(new TelemetryClient(server.origin));
+
+  await server.stopServing();
+  await expect(commits.nodeOf(landed)).rejects.toThrow();
+  // Served again over an empty root, which is written as it was.
+  await server.serveRebuilt();
+  write(written);
+
+  const others = Array.from({ length: COMMIT_NODES_MAX }, (_, at) =>
+    at.toString(16).padStart(40, "0"),
+  );
+  // The landed one is asked about last, so it goes in the second request.
+  const nodes = await Promise.all([...others, landed].map(commits.nodeOf));
+  expect(nodes.pop()).toMatchObject({ run: RUN, node: "lands" });
+  expect(nodes.filter((node) => node !== undefined)).toEqual([]);
 });

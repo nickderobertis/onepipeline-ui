@@ -29,8 +29,9 @@ if (root === undefined || !existsSync(root))
   refuse("pass the directory the results were published to");
 const request = JSON.parse(readFileSync(0, "utf8"));
 /** The fields each question names, and what each can be: all become file names. */
-const NAME = /^[\w.-]+$/u;
-const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
+// No part is `.` or `..`, which would name a directory outside the one published to.
+const NAME = /^(?!\.{1,2}$)[\w.-]+$/u;
+const REPOSITORY = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/u;
 const ASKED = {
   workspace: {},
   entries: { repository: REPOSITORY, artifact: NAME },
@@ -43,7 +44,10 @@ const fields = Object.hasOwn(ASKED, request?.op)
 for (const [field, shape] of Object.entries(fields))
   if (typeof request[field] !== "string" || !shape.test(request[field]))
     refuse(`${request.op} names no ${field} this holds: ${request[field]}`);
-if ("newest" in request && !Number.isSafeInteger(request.newest))
+if (
+  "newest" in request &&
+  !(Number.isSafeInteger(request.newest) && request.newest >= 0)
+)
   refuse(`newest is a number of entries, not ${request.newest}`);
 appendFileSync(join(root, "asked.log"), `${JSON.stringify(request)}\n`);
 if (existsSync(join(root, "down"))) {

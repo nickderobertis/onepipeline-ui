@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use url::Url;
 
-use crate::contract::{CommitSha, Envelope, NodeId, RunId};
+use crate::contract::{CommitSha, Envelope, NodeId, RunId, NODE_BUDGETS_PAGE_MAX};
 use crate::error::ApiError;
 use crate::store::RunStore;
 
@@ -51,9 +51,6 @@ const OPENING_ROWS: u32 = 100;
 
 /// The largest refresh request read, which names the repositories to look at.
 const REFRESH_BYTES: usize = 1 << 20;
-
-/// The most rows one page of a node's budgets holds.
-const PAGE_MAX: u32 = 500;
 
 /// The variable onebudgetspec's own server shortens a refresh's quiet time with,
 /// honoured here so that one host's setting means the same in both.
@@ -146,8 +143,12 @@ impl NodeBudgetsQuery {
                     Err(_) => return invalid(format!("cursor is not one a page gave: {value}")),
                 },
                 "limit" => match value.parse::<NonZeroU32>() {
-                    Ok(limit) if limit.get() <= PAGE_MAX => query.limit = Some(limit),
-                    _ => return invalid(format!("limit is 1 to {PAGE_MAX}, got {value}")),
+                    Ok(limit) if limit.get() <= NODE_BUDGETS_PAGE_MAX => query.limit = Some(limit),
+                    _ => {
+                        return invalid(format!(
+                            "limit is 1 to {NODE_BUDGETS_PAGE_MAX}, got {value}"
+                        ))
+                    }
                 },
                 _ => return invalid(format!("unknown parameter {key}")),
             }

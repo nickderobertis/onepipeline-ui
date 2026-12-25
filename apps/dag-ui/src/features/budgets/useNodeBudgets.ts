@@ -1,8 +1,9 @@
-import type {
-  BudgetRow,
-  BudgetState,
-  HistoryChange,
-  NodeBudgetsPage,
+import {
+  type BudgetRow,
+  type BudgetState,
+  type HistoryChange,
+  NODE_BUDGETS_PAGE_MAX,
+  type NodeBudgetsPage,
 } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import {
@@ -16,8 +17,6 @@ import { asError } from "../../lib/useRead";
 import { isTold } from "./budget-model";
 
 const PAGE_ROWS = 100;
-/** The most rows the route answers in one page. */
-const PAGE_MAX = 500;
 
 export interface NodeBudgetsQuestion {
   readonly runId: string;
@@ -72,28 +71,28 @@ export function useNodeBudgets(
         if (newest.current === mine) setHeld(pages);
       };
       try {
-        const page = await client.getNodeBudgets(runId, nodeId, {
-          ...(search === undefined ? {} : { search }),
-          ...(state === undefined ? {} : { state }),
-          ...(cursor === undefined ? {} : { cursor }),
-          limit:
-            cursor === undefined
-              ? Math.min(
-                  PAGE_MAX,
-                  Math.max(PAGE_ROWS, before?.rows.length ?? 0),
-                )
-              : PAGE_ROWS,
-        });
+        const ask = (from: string | undefined, limit: number) =>
+          client.getNodeBudgets(runId, nodeId, {
+            ...(search === undefined ? {} : { search }),
+            ...(state === undefined ? {} : { state }),
+            ...(from === undefined ? {} : { cursor: from }),
+            limit: Math.min(limit, NODE_BUDGETS_PAGE_MAX),
+          });
+        const kept = cursor === undefined ? [] : (before?.rows ?? []);
+        const wanted =
+          cursor === undefined
+            ? Math.max(PAGE_ROWS, before?.rows.length ?? 0)
+            : kept.length + PAGE_ROWS;
+        let page = await ask(cursor, wanted - kept.length);
+        let rows = [...kept, ...page.change.rows];
+        // More rows than one page holds are read again a page at a time.
+        while (page.change.next_cursor && rows.length < wanted) {
+          if (newest.current !== mine) return;
+          page = await ask(page.change.next_cursor, wanted - rows.length);
+          rows = [...rows, ...page.change.rows];
+        }
         const next = page.change.next_cursor;
-        settle({
-          key,
-          page,
-          rows:
-            cursor === undefined
-              ? page.change.rows
-              : [...(before?.rows ?? []), ...page.change.rows],
-          ...(next ? { next } : {}),
-        });
+        settle({ key, page, rows, ...(next ? { next } : {}) });
       } catch (caught) {
         settle({ ...(before ?? { rows: [] }), key, error: asError(caught) });
       }

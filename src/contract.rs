@@ -782,6 +782,9 @@ impl CommitSha {
     }
 }
 
+/// The most rows one page of a node's budgets holds.
+pub const NODE_BUDGETS_PAGE_MAX: u32 = 500;
+
 impl TryFrom<&str> for CommitSha {
     type Error = ApiError;
 

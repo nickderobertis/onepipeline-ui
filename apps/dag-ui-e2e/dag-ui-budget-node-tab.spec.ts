@@ -1,3 +1,4 @@
+import { NODE_BUDGETS_PAGE_MAX } from "@onepipeline-ui/dag-model";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   budgetsOf,
@@ -260,7 +261,8 @@ test("what became of each regression is said with the commit that ended it", asy
 test("thousands of results open on the largest changes, and any one is found", async ({
   page,
 }) => {
-  const MOVED = 130;
+  // More than the most one page holds, so that a look reads several again.
+  const MOVED = NODE_BUDGETS_PAGE_MAX + 30;
   const TOTAL = 1500;
   world = await startBudgetWorld("tab-thousands", {
     repositories: [
@@ -304,15 +306,29 @@ test("thousands of results open on the largest changes, and any one is found", a
   const list = changed(page);
   await expect(list.getByRole("listitem")).toHaveCount(100);
   await expect(list.getByRole("listitem").first()).toContainText(
-    /^steady-1\d\d/u,
+    /^steady-5\d\d/u,
   );
   await expect(panel(page)).toContainText(`of ${TOTAL.toLocaleString("en")}`);
 
   // The rest arrives as the end is scrolled near, and then there is no more.
-  await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => list.getByRole("listitem").count())
-    .toBeGreaterThan(120);
+  for (const held of [100, 200, 300, 400, 500]) {
+    await expect(list.getByRole("listitem")).toHaveCount(held);
+    await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  }
+  await expect(list.getByRole("listitem")).toHaveCount(MOVED);
+
+  // A look reads every one of them again, past what one page holds.
+  const rest = page.waitForResponse((response) => {
+    const { pathname, searchParams } = new URL(response.url());
+    return (
+      pathname.endsWith("/nodes/many/budgets") && searchParams.has("cursor")
+    );
+  });
+  await panel(page)
+    .getByRole("button", { name: "Look for newer budget results" })
+    .click();
+  expect((await rest).ok()).toBe(true);
+  await expect(list.getByRole("listitem")).toHaveCount(MOVED);
 
   // Any one of them is found by its name, moved or not.
   await panel(page)

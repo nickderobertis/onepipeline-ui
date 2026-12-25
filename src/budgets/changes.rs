@@ -6,10 +6,11 @@
 //! from where the last reading ended: asking again costs one listing of the root
 //! and one metadata lookup per run.
 //!
-//! The record kinds are the engine's own names for them ([`vcs`]), and the payload
-//! members read here are held to its schemas by the budget journeys: every record
-//! they serve is checked against the one the linked engine publishes for its kind
-//! (`tests/support/journal_schema.rs`).
+//! `tests/contract.rs` holds the `onevcs` record kinds read here ([`vcs`]) to that
+//! library's own, and the budget journeys hold each of the engine's records they
+//! serve to the schema it publishes for the kind (`tests/support/journal_schema.rs`).
+//! `onevcs` publishes neither a type nor a schema for a payload, so the members
+//! read of one (`url`, `head`, `sha`, `branch`) are held to nothing but its source.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};

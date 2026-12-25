@@ -234,6 +234,9 @@ export const WHOLE_COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 /** How many commits one `commit-nodes` request may name. */
 export const COMMIT_NODES_MAX = 200;
 
+/** The most rows one page of a node's budgets may be asked for. */
+export const NODE_BUDGETS_PAGE_MAX = 500;
+
 export const BUDGET_PATHS = {
   run: (runId: string) => `/api/v2/runs/${encodeURIComponent(runId)}/budgets`,
   node: (runId: string, nodeId: string) =>

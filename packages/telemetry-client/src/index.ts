@@ -789,6 +789,7 @@ export class TelemetryClient {
     );
   }
 
+  // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] this client is where the app's every read-API request is made, the runs', channels', agents' and human items' alike, over the one private `#request` that validates an answer.
   /** What each node's change did to its repository's budgets; never in a run's detail. */
   async getRunBudgets(runId: string): Promise<RunBudgets> {
     requireOpaqueId(runId, "run ID");
