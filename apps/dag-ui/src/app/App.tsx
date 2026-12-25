@@ -39,6 +39,7 @@ import {
   BudgetsPage,
   useBudgetLooks,
   useOpenRegressions,
+  WorseBadge,
 } from "../features/budgets";
 import { RunActions } from "../features/control/RunActions";
 import { useRunControl } from "../features/control/useRunControl";
@@ -72,6 +73,11 @@ import { UpdateSetting } from "../lib/UpdateSetting";
 import { useUpdateSettings } from "../lib/update-settings";
 import { NO_PROJECT_KEY, useUrlSelection } from "../lib/useUrlSelection";
 import type { FirstRead } from "../main";
+import {
+  nodeTabBudgets,
+  overallBudgets,
+  useGraphBudgets,
+} from "./budget-places";
 
 const defaultClient = new TelemetryClient(window.location.origin, {
   fetch: window.fetch.bind(window),
@@ -235,6 +241,7 @@ export function App({
           ].join(" "),
         }),
   });
+  const graphBudgets = useGraphBudgets(budgets);
   // The page's own looks count beside a run's: either may move the number.
   const [pageFound, setPageFound] = useState(0);
   const onPageFound = useCallback(() => setPageFound((was) => was + 1), []);
@@ -510,7 +517,9 @@ export function App({
                 drawer.close();
               }}
               budgetsCurrent={budgetsPage.active}
-              {...(worseBudgets === undefined ? {} : { worseBudgets })}
+              budgetsBadge={
+                worseBudgets ? <WorseBadge count={worseBudgets} /> : undefined
+              }
               hiddenKinds={selection.hiddenKinds}
               onKindsChange={selection.selectKinds}
               drawerOpen={drawer.open}
@@ -641,7 +650,7 @@ export function App({
                     ) : detail && selectedRunId ? (
                       selection.view === "overall" ? (
                         <OverallView
-                          budgets={budgets}
+                          budgets={overallBudgets(budgets, selectedRunId)}
                           client={client}
                           detail={detail}
                           hiddenTypes={selection.hiddenEventTypes}
@@ -662,7 +671,12 @@ export function App({
                         // Opening a node hands it the whole working area: the graph stays
                         // one breadcrumb away rather than one narrow column beside it.
                         <NodeTimelineView
-                          budgets={budgets}
+                          budgets={nodeTabBudgets(
+                            client,
+                            budgets,
+                            selectedRunId,
+                            selectedNode.id,
+                          )}
                           client={client}
                           hiddenTypes={selection.hiddenEventTypes}
                           key={`${selectedRunId}:${selectedNode.id}`}
@@ -682,7 +696,7 @@ export function App({
                         />
                       ) : (
                         <DagGraph
-                          budgets={budgets}
+                          budgets={graphBudgets}
                           journalSeq={graph?.last_seq}
                           nodes={nodes}
                           selectedNodeId={selection.nodeId}

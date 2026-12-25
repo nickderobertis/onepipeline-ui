@@ -2,7 +2,10 @@ import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { useRead } from "../../lib/useRead";
 import { hourOf } from "./budget-window";
 
-/** The days the Budgets page opens on, which is what its explorer opens on. */
+/**
+ * The days the Budgets page opens on, which its explorer keeps to itself. The page's
+ * journey holds the number counted over them to the page's own list.
+ */
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**

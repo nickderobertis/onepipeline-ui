@@ -4522,6 +4522,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 }
 /* The layout grows a card by exactly this line: 20px, and 2px above it. */
 .dag-node .node-budgets {
+  min-width: 0;
   height: 20px;
   margin-top: 2px;
   color: var(--foreground);

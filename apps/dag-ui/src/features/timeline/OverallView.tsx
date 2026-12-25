@@ -23,7 +23,13 @@ import type {
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import type { EventType } from "@onepipeline-ui/timeline-categories";
 import { Activity, Clock3, Cpu, Layers3, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { LOADING_TEXT, loaded } from "../../lib/loading";
 import { RunStateBadge } from "../../lib/RunStateBadge";
 import {
@@ -35,12 +41,6 @@ import {
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration, formatDurationSeconds } from "../../lib/time";
 import type { Read } from "../../lib/useRead";
-import {
-  type BudgetLooks,
-  BudgetMetric,
-  RunBudgetList,
-  RunBudgetsUnread,
-} from "../budgets";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { conversationItemRow } from "./dispatch-list";
 import { EventListHeader, FilteredEmpty } from "./EventList";
@@ -79,6 +79,14 @@ import { type TimelineHistory, useTimelineHistory } from "./useTimelineHistory";
  * There is deliberately no time cursor at this level: a cursor locks a plot to a
  * position in a stream being read beside it, and a graph is many streams at once.
  */
+/** What Overall shows of a run's budgets, drawn by whoever read them. */
+export interface OverallBudgets {
+  /** Among the metrics. */
+  readonly metric?: ReactNode;
+  /** Between the metrics and the timeline. */
+  readonly list?: ReactNode;
+}
+
 export function OverallView({
   client,
   detail,
@@ -103,7 +111,7 @@ export function OverallView({
   /** The run's status read, which the run details card shows. */
   readonly status: Read<RunStatus>;
   /** What the run did to its repositories' budgets, once read. */
-  readonly budgets: BudgetLooks;
+  readonly budgets: OverallBudgets;
   /** The event types the reader hid from the run's event list. */
   readonly hiddenTypes?: readonly EventType[];
   readonly onHiddenTypesChange?: (hidden: readonly EventType[]) => void;
@@ -127,7 +135,6 @@ export function OverallView({
   });
   const timeline = history.timeline;
   const runLoaded = loaded(detail.progress);
-  const hasBudgets = (budgets.run?.nodes.length ?? 0) > 0;
   const graph = useMemo(
     () => graphTimeline(timeline, nodes),
     [timeline, nodes],
@@ -243,17 +250,10 @@ export function OverallView({
                   : LOADING_TEXT
               }
             />
-            {hasBudgets && budgets.run !== undefined && (
-              <BudgetMetric run={budgets.run} />
-            )}
+            {budgets.metric}
             <RunDetails detail={detail} runLoaded={runLoaded} status={status} />
           </section>
-          {hasBudgets && budgets.run !== undefined && (
-            <RunBudgetList looks={budgets} run={budgets.run} runId={runId} />
-          )}
-          {budgets.run === undefined && budgets.error !== undefined && (
-            <RunBudgetsUnread looks={budgets} />
-          )}
+          {budgets.list}
           <Card className="gap-0 py-[15px]">
             <CardContent className="px-[15px]">
               <div className="section-heading">

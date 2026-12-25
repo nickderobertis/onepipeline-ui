@@ -2,16 +2,20 @@ import { AnalysisSettings, Hint } from "@onebudgetspec/ui/lists";
 import { Button, Input } from "@oneharness/ui";
 import type { NodeBudgets } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
-import { useDeferredValue, useId, useState } from "react";
+import { useId, useState } from "react";
 import { changeRequestId } from "../../lib/change-request";
 import { BudgetAxis, BudgetChangeRow } from "./BudgetChangeRow";
 import { Counts, NodeBudgetsLine } from "./BudgetCounts";
-import { isTold, rowKey } from "./budget-model";
+import { rowKey } from "./budget-model";
 import { amountText, countText } from "./format";
 import { LookAgain } from "./LookAgain";
 import { HostLink } from "./links";
 import type { BudgetLooks } from "./useBudgetLooks";
-import { type NodeBudgetRows, useNodeBudgets } from "./useNodeBudgets";
+import {
+  type NodeBudgetRows,
+  useBudgetSearch,
+  useNodeBudgets,
+} from "./useNodeBudgets";
 import { useSentinel } from "./useSentinel";
 
 /**
@@ -33,13 +37,11 @@ export function NodeBudgetsTab({
   readonly budgets?: NodeBudgets;
   readonly looks: BudgetLooks;
 }) {
-  const [typed, setTyped] = useState("");
-  const search = useDeferredValue(typed.trim());
   const measured = budgets?.state === "measured";
   const node = { runId, nodeId };
-  const listed = useNodeBudgets(
+  const { typed, setTyped, search, listed } = useBudgetSearch(
     client,
-    measured ? { ...node, ...(search === "" ? {} : { search }) } : undefined,
+    measured ? node : undefined,
     looks.version,
   );
   const searchId = useId();
@@ -52,15 +54,7 @@ export function NodeBudgetsTab({
       </p>
     );
   const url = listed.page?.url ?? budgets.url;
-  const { change, page } = listed;
-  // Ranked by size, what has something to tell comes before what does not.
-  const rows =
-    search === "" ? listed.rows.filter((row) => isTold(row)) : listed.rows;
-  const last = listed.rows.at(-1);
-  const goesOn =
-    search !== "" || (last !== undefined && isTold(last))
-      ? listed.more
-      : undefined;
+  const { change, page, rows, more } = listed;
   const { totals } = budgets;
   const quiet = totals.normal + totals.learning;
   return (
@@ -121,8 +115,8 @@ export function NodeBudgetsTab({
             label={
               search === "" ? "Budgets this node changed" : "Matching budgets"
             }
-            listed={{ ...listed, rows }}
-            {...(goesOn === undefined ? {} : { more: goesOn })}
+            listed={listed}
+            {...(more === undefined ? {} : { more })}
           />
           {search === "" && change !== undefined && (
             <>

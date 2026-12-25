@@ -5,8 +5,15 @@ import type {
   NodeBudgetsPage,
 } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { asError } from "../../lib/useRead";
+import { isTold } from "./budget-model";
 
 const PAGE_ROWS = 100;
 /** The most rows the route answers in one page. */
@@ -110,4 +117,32 @@ export function useNodeBudgets(
     ...(held.error === undefined ? {} : { error: held.error }),
     ...(next === undefined ? {} : { more }),
   };
+}
+
+/**
+ * A node's budgets as its tab lists them: the ones with something to tell, or
+ * every one a person's search matches. Ranked by size, those with something to
+ * tell come before the rest, so the list ends at the first page that reaches past
+ * them.
+ */
+export function useBudgetSearch(
+  client: TelemetryClient,
+  node: { readonly runId: string; readonly nodeId: string } | undefined,
+  version: number,
+) {
+  const [typed, setTyped] = useState("");
+  const search = useDeferredValue(typed.trim());
+  const { more, ...read } = useNodeBudgets(
+    client,
+    node && { ...node, ...(search === "" ? {} : { search }) },
+    version,
+  );
+  const last = read.rows.at(-1);
+  const goesOn = search !== "" || (last !== undefined && isTold(last));
+  const listed: NodeBudgetRows = {
+    ...read,
+    rows: search === "" ? read.rows.filter((row) => isTold(row)) : read.rows,
+    ...(goesOn && more !== undefined ? { more } : {}),
+  };
+  return { typed, setTyped, search, listed };
 }

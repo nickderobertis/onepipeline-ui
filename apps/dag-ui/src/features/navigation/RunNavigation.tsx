@@ -17,7 +17,6 @@ import {
   type SessionBranch,
   shortRunName,
 } from "../../lib/sidebar-model";
-import { WorseBadge } from "../budgets";
 import { KIND_PALETTE, type KindColours, useKindColours } from "./kind-colours";
 import {
   type ProjectNavigation,
@@ -44,7 +43,7 @@ export function RunNavigation({
   actionItemsCurrent = false,
   onBudgets,
   budgetsCurrent = false,
-  worseBudgets = 0,
+  budgetsBadge,
   hiddenKinds,
   onKindsChange,
   updates,
@@ -77,8 +76,8 @@ export function RunNavigation({
   /** Open the Budgets page, a view of its own as the action items are. */
   readonly onBudgets?: () => void;
   readonly budgetsCurrent?: boolean;
-  /** How many budgets are worse and not yet fixed over the repositories it covers. */
-  readonly worseBudgets?: number;
+  /** Counts the budgets that are worse and not yet fixed over the repositories it covers. */
+  readonly budgetsBadge?: ReactNode;
   readonly hiddenKinds: readonly string[];
   readonly onKindsChange: (kinds: readonly string[]) => void;
   /** The navigation's own update setting, under the kinds. */
@@ -155,7 +154,7 @@ export function RunNavigation({
                 variant="ghost"
               >
                 Budgets
-                {worseBudgets > 0 && <WorseBadge count={worseBudgets} />}
+                {budgetsBadge}
               </Button>
             )}
           </div>

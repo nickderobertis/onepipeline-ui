@@ -3,7 +3,6 @@ import type {
   DagNodeState,
   StatusStyleToken,
 } from "@onepipeline-ui/dag-layout";
-import type { NodeBudgets } from "@onepipeline-ui/dag-model";
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import {
   Bot,
@@ -17,8 +16,8 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { DomainBadge } from "../../lib/sealed/Sealed";
-import { BudgetCardLine } from "../budgets";
 
 /**
  * Each node kind's icon on its card's pill, named by the kind for a reader who
@@ -48,10 +47,8 @@ export interface DagNodeData extends Record<string, unknown> {
    * releases it awaits — `awaits crate of engine +1`. Absent for every other node.
    */
   readonly awaits?: string;
-  /** What its change did to its repository's budgets; absent for a node with none to show. */
-  readonly budgets?: NodeBudgets;
-  /** When newer results were last looked for. */
-  readonly lookedAt?: string;
+  /** The line saying what its change did to budgets; absent for a node with none to show. */
+  readonly budgets?: ReactNode;
   /** The confidentiality domain the node is sealed in, as the plan serves it. */
   readonly domain?: string;
 }
@@ -106,12 +103,7 @@ export function DagNodeCard({ data }: NodeProps<DagFlowNode>) {
           {data.awaits}
         </span>
       )}
-      {data.budgets !== undefined && (
-        <BudgetCardLine
-          budgets={data.budgets}
-          {...(data.lookedAt === undefined ? {} : { lookedAt: data.lookedAt })}
-        />
-      )}
+      {data.budgets}
       <Handle type="source" position={Position.Right} />
     </article>
   );

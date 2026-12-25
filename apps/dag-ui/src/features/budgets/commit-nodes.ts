@@ -1,9 +1,10 @@
-import { COMMIT_NODES_MAX, type CommitNode } from "@onepipeline-ui/dag-model";
+import {
+  COMMIT_NODES_MAX,
+  type CommitNode,
+  WHOLE_COMMIT,
+} from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { useEffect, useState } from "react";
-
-/** A whole commit id, which is all the route takes. */
-const WHOLE = /^[0-9a-f]{40}$/u;
 
 export interface CommitNodes {
   readonly nodeOf: (sha: string) => Promise<CommitNode | undefined>;
@@ -34,7 +35,7 @@ export function createCommitNodes(client: TelemetryClient): CommitNodes {
     nodeOf: (sha) => {
       const held = asked.get(sha);
       if (held !== undefined) return held;
-      const answer = WHOLE.test(sha)
+      const answer = WHOLE_COMMIT.test(sha)
         ? gather(sha).then((commits) => commits.find((one) => one.sha === sha))
         : Promise.resolve(undefined);
       asked.set(sha, answer);

@@ -33,6 +33,7 @@ import {
 import {
   Fragment,
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -66,7 +67,6 @@ import {
   NODE_TAB_LABELS,
   type NodeTab,
 } from "../../lib/useUrlSelection";
-import { type BudgetLooks, NodeBudgetsTab, WorseBadge } from "../budgets";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { CheckRuntime } from "./CheckRuntime";
 import { CheckStatus } from "./CheckStatus";
@@ -117,6 +117,13 @@ import { useTimelineHistory } from "./useTimelineHistory";
  * behind it. The node's own task, criteria, dependencies, PR and gate result are tabs
  * beside the timeline rather than blocks pushing that record down the page.
  */
+/** What a node's view shows of its budgets, drawn by whoever read them. */
+export interface NodeTabBudgets {
+  /** Beside the tab's name; absent for a node with no budgets to show. */
+  readonly badge?: ReactNode;
+  readonly panel: ReactNode;
+}
+
 export function NodeTimelineView({
   client,
   runId,
@@ -154,10 +161,8 @@ export function NodeTimelineView({
   readonly onBack: () => void;
   readonly selectedTab: NodeTab;
   readonly onSelectTab: (tab: NodeTab) => void;
-  /** The run's budgets, among which this node's are shown. */
-  readonly budgets: BudgetLooks;
+  readonly budgets: NodeTabBudgets;
 }) {
-  const ownBudgets = budgets.run?.nodes.find(({ node: id }) => id === node.id);
   const projected = useMemo(
     () => nodeTimeline(timeline, node.id),
     [timeline, node.id],
@@ -253,15 +258,13 @@ export function NodeTimelineView({
               .filter(
                 ([value]) =>
                   value !== "budgets" ||
-                  ownBudgets !== undefined ||
+                  budgets.badge !== undefined ||
                   selectedTab === "budgets",
               )
               .map(([value, label]) => (
                 <TabsTrigger data-tab={value} key={value} value={value}>
                   {label}
-                  {value === "budgets" && ownBudgets !== undefined && (
-                    <WorseBadge count={ownBudgets.totals.worse} />
-                  )}
+                  {value === "budgets" && budgets.badge}
                 </TabsTrigger>
               ))}
           </TabsList>
@@ -361,13 +364,7 @@ export function NodeTimelineView({
           </dl>
         </TabsContent>
         <TabsContent className="node-tab-panel" value="budgets">
-          <NodeBudgetsTab
-            client={client}
-            looks={budgets}
-            nodeId={node.id}
-            runId={runId}
-            {...(ownBudgets === undefined ? {} : { budgets: ownBudgets })}
-          />
+          {budgets.panel}
         </TabsContent>
         <TabsContent className="node-tab-panel" value="remote">
           {!runLoaded && <p className="loading-value">{LOADING_TEXT}</p>}

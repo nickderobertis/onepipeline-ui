@@ -13,7 +13,7 @@ import {
   Position,
   ReactFlow,
 } from "@xyflow/react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import {
   awaitedLine,
   cardLines,
@@ -21,12 +21,22 @@ import {
   type NodeView,
   nodeReason,
 } from "../../lib/run-model";
-import { type BudgetLooks, BudgetSettings, nodeBudgetsText } from "../budgets";
 import { type DagFlowNode, DagNodeCard } from "./DagNodeCard";
 import { DagRoutedEdge } from "./DagRoutedEdge";
 
 const nodeTypes = { dagNode: DagNodeCard };
 const edgeTypes = { routed: DagRoutedEdge };
+
+/** What the graph shows of a run's budgets, drawn by whoever read them. */
+export interface GraphBudgets {
+  /** By node: its card's line, and the same in words for the list of nodes. */
+  readonly nodes: ReadonlyMap<
+    string,
+    { readonly line: ReactNode; readonly text: string }
+  >;
+  /** The settings they were judged by; absent where no node has any. */
+  readonly settings?: ReactNode;
+}
 
 export function DagGraph({
   nodes: nodeViews,
@@ -40,7 +50,7 @@ export function DagGraph({
   readonly journalSeq?: number;
   readonly selectedNodeId?: string;
   /** The run's budgets, which a node with none to show has no line of. */
-  readonly budgets: BudgetLooks;
+  readonly budgets: GraphBudgets;
   readonly onSelectNode: (nodeId: string) => void;
 }) {
   // The one-line reason a card and the list beside it both state, keyed by node so
@@ -60,11 +70,7 @@ export function DagGraph({
     () => new Map(nodeViews.map((node) => [node.id, node.task?.domain])),
     [nodeViews],
   );
-  const { run: runBudgets, lookedAt } = budgets;
-  const measured = useMemo(
-    () => new Map(runBudgets?.nodes.map((node) => [node.node, node])),
-    [runBudgets],
-  );
+  const measured = budgets.nodes;
   const { nodes, edges } = useMemo(() => {
     const drawn = new Set(nodeViews.map((node) => node.id));
     const layout = layoutDag({
@@ -114,8 +120,7 @@ export function DagGraph({
               : { domain: domains.get(node.id) }),
             ...(measured.get(node.id) === undefined
               ? {}
-              : { budgets: measured.get(node.id) }),
-            ...(lookedAt === undefined ? {} : { lookedAt }),
+              : { budgets: measured.get(node.id)?.line }),
           },
           // The node's own dimensions rather than a style: React Flow hides a card
           // it holds no size for, and every live update hands it new node objects
@@ -163,7 +168,7 @@ export function DagGraph({
         }),
       ),
     };
-  }, [nodeViews, reasons, awaits, domains, measured, lookedAt, selectedNodeId]);
+  }, [nodeViews, reasons, awaits, domains, measured, selectedNodeId]);
 
   return (
     <div className="graph-wrap" data-journal-seq={journalSeq}>
@@ -198,10 +203,10 @@ export function DagGraph({
         <Background color="var(--border)" gap={22} />
         <Controls showInteractive={false} />
       </ReactFlow>
-      {runBudgets !== undefined && runBudgets.nodes.length > 0 && (
+      {budgets.settings !== undefined && (
         <div className="graph-budgets">
           <span>Budgets</span>
-          <BudgetSettings nodes={runBudgets.nodes} of="this run's budgets" />
+          {budgets.settings}
         </div>
       )}
       {/* The keyboard path to the graph, and the only reading of it available without
@@ -218,7 +223,7 @@ export function DagGraph({
               {awaits.get(node.id) === undefined
                 ? ""
                 : ` — ${awaits.get(node.id)}`}
-              {nodeBudgetsText(measured.get(node.id))}
+              {measured.get(node.id)?.text}
             </button>
           </li>
         ))}

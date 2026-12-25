@@ -13,9 +13,9 @@ export function BudgetCardLine({
   readonly lookedAt?: string;
 }) {
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it takes no action of its own; it only keeps a press on the line's own tooltip button from also being a press on the card behind it.
     // biome-ignore lint/a11y/useKeyWithClickEvents: the card behind it opens on a pointer press alone, so there is no key press to keep from it.
-    <span
+    <fieldset
+      aria-label={`Budgets of ${budgets.node}`}
       className="node-budgets nodrag nopan"
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("button"))
@@ -26,6 +26,6 @@ export function BudgetCardLine({
         budgets={budgets}
         {...(lookedAt === undefined ? {} : { lookedAt })}
       />
-    </span>
+    </fieldset>
   );
 }
