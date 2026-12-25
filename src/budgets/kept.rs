@@ -93,7 +93,8 @@ struct Basis {
     commit: Option<CommitSha>,
 }
 
-/// A value as it is written.
+/// A value beside what it was read from, which it stands for only as long as that
+/// is still so.
 #[derive(Serialize, Deserialize)]
 struct Entry<T, B = Basis> {
     basis: B,
@@ -291,13 +292,13 @@ impl Kept {
 
     pub fn summary(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Judgement> {
         let basis = self.basis(unit, change, settings)?;
-        let entry: Entry<Judgement> = self.get(&key("summary", change))?;
+        let entry: Entry<Judgement> = self.get(&key(Part::Summary, change))?;
         (entry.basis == basis).then_some(entry.value)
     }
 
     pub fn document(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Arc<Document>> {
         let basis = self.basis(unit, change, settings)?;
-        let key = key("document", change);
+        let key = key(Part::Document, change);
         if let Some((held, of, document)) = &*lock(&self.last) {
             if *held == key && *of == basis {
                 return Some(Arc::clone(document));
@@ -320,7 +321,7 @@ impl Kept {
         settings: &str,
     ) -> Option<Arc<Document>> {
         let basis = self.basis(unit, change, settings)?;
-        let entry: Entry<HistoryChange> = self.get(&key("opening-rows", change))?;
+        let entry: Entry<HistoryChange> = self.get(&key(Part::OpeningRows, change))?;
         (entry.basis == basis).then(|| Arc::new(Document::from(entry.value)))
     }
 
@@ -345,21 +346,21 @@ impl Kept {
         whole.rows.clone_from(&document.rows);
         // The rows first: a summary held without them would name rows no page has.
         self.put(
-            &key("document", change),
+            &key(Part::Document, change),
             &Entry {
                 basis: basis.clone(),
                 value: whole,
             },
         );
         self.put(
-            &key("opening-rows", change),
+            &key(Part::OpeningRows, change),
             &Entry {
                 basis: basis.clone(),
                 value: document.opening(),
             },
         );
         self.put(
-            &key("summary", change),
+            &key(Part::Summary, change),
             &Entry {
                 basis,
                 value: judgement,
@@ -413,11 +414,33 @@ fn looks_key(unit: &Unit) -> String {
     format!("looks/{}/{}", unit.repository, unit.base_ref)
 }
 
+/// What is kept of one change's judgement, each read without the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// Its counts and largest rows.
+    Summary,
+    /// The rows its tab opens on.
+    OpeningRows,
+    /// Every row.
+    Document,
+}
+
+impl Part {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Summary => "summary",
+            Self::OpeningRows => "opening-rows",
+            Self::Document => "document",
+        }
+    }
+}
+
 /// One entry a branch: a newer head's judgement takes the place of the one
 /// before it, so what is kept does not grow with every push.
-fn key(of: &str, change: &Change) -> String {
+fn key(part: Part, change: &Change) -> String {
     format!(
-        "{of}/{}/{}",
+        "{}/{}/{}",
+        part.as_str(),
         change.unit.as_str(),
         change.reference.as_str()
     )

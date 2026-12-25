@@ -18,7 +18,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 const root = process.argv[2];
 /** Refuse a request this provider cannot answer, as one that named the wrong thing. */
@@ -29,27 +29,41 @@ const refuse = (why) => {
 if (root === undefined || !existsSync(root))
   refuse("pass the directory the results were published to");
 const request = JSON.parse(readFileSync(0, "utf8"));
-/** The fields each question names, and what each can be: all become file names. */
 // No part is `.` or `..`, which would name a directory outside the one published to.
 const NAME = /^(?!\.{1,2}$)[\w.-]+$/u;
 const REPOSITORY = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/u;
+const matching = (shape) => (value) =>
+  typeof value === "string" && shape.test(value);
+const whole = (value) => Number.isSafeInteger(value) && value >= 0;
+const directoryPath = (value) => typeof value === "string" && isAbsolute(value);
+/** What each question must name, and what it may: some become file names. */
 const ASKED = {
-  workspace: {},
-  entries: { repository: REPOSITORY, artifact: NAME },
-  entry: { repository: REPOSITORY, key: NAME, output: /^\//u },
-  commits: { repository: REPOSITORY },
+  workspace: { must: {} },
+  entries: {
+    must: { repository: matching(REPOSITORY), artifact: matching(NAME) },
+    may: { after: matching(NAME), revision: matching(NAME), newest: whole },
+  },
+  entry: {
+    must: {
+      repository: matching(REPOSITORY),
+      key: matching(NAME),
+      output: directoryPath,
+    },
+  },
+  commits: {
+    must: { repository: matching(REPOSITORY) },
+    may: { after: matching(NAME) },
+  },
 };
-const fields = Object.hasOwn(ASKED, request?.op)
+const { must, may = {} } = Object.hasOwn(ASKED, request?.op)
   ? ASKED[request.op]
   : refuse(`no such question: ${request?.op}`);
-for (const [field, shape] of Object.entries(fields))
-  if (typeof request[field] !== "string" || !shape.test(request[field]))
-    refuse(`${request.op} names no ${field} this holds: ${request[field]}`);
-if (
-  "newest" in request &&
-  !(Number.isSafeInteger(request.newest) && request.newest >= 0)
-)
-  refuse(`newest is a number of entries, not ${request.newest}`);
+for (const [field, taken] of Object.entries({ ...must, ...may })) {
+  const value = request[field];
+  const left = Object.hasOwn(may, field) && (value ?? null) === null;
+  if (!left && !taken(value))
+    refuse(`${request.op} names no ${field} this holds: ${value}`);
+}
 appendFileSync(join(root, "asked.log"), `${JSON.stringify(request)}\n`);
 if (existsSync(join(root, "down"))) {
   process.stderr.write("the host cannot be reached\n");
