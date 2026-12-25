@@ -237,7 +237,6 @@ const OWN_SERVERS = [
   "**/dag-ui-event-details.spec.ts",
   "**/dag-ui-sealed.spec.ts",
   "**/dag-ui-skill-links.spec.ts",
-  "**/dag-ui-budget-*.spec.ts",
 ];
 
 /**
@@ -248,6 +247,7 @@ const OWN_SERVERS = [
  * end on (docs/linux-cold-cache-timing.md).
  */
 const OWN_SERVERS_SECOND = [
+  "**/dag-ui-budget-*.spec.ts",
   "**/dag-ui-conversation-focus.spec.ts",
   "**/dag-ui-judge-events.spec.ts",
   "**/dag-ui-judge-turns.spec.ts",

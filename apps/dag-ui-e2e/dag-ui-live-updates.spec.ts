@@ -350,6 +350,12 @@ const requestsSince = (wire: Wire, since: number) =>
     .filter(({ at }) => at >= since)
     .map(({ method, path }) => `${method} ${path}`);
 
+/** What opening a run asks of its budgets, once, after its first screen. */
+const budgetReads = (run: string) => [
+  `GET /api/v2/runs/${run}/budgets`,
+  "GET /api/v2/budgets/list",
+];
+
 let server: FixtureServer;
 let facts: Facts;
 
@@ -393,9 +399,18 @@ test("a finished run's pages send no request the page with nothing open does not
     for (const run of [facts.settledRun, facts.stoppedRun])
       for (const view of ["graph", "overall", "node"]) {
         const previous = streaming(wire);
+        const opening = Date.now();
         await page.goto(`${server.origin}${address(run, view, "publish")}`);
         await shown(page, view, "publish");
         await streamsAnew(wire, previous, view);
+        // Budgets are read once the first screen is drawn, which is part of
+        // opening the page; from there on nothing asks for them again.
+        await expect
+          .poll(() => {
+            const sent = requestsSince(wire, opening);
+            return budgetReads(run).filter((read) => !sent.includes(read));
+          })
+          .toEqual([]);
         const since = Date.now();
         await frameArrives(
           wire,
