@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 import urllib.request
 from pathlib import Path
@@ -109,6 +110,8 @@ RELEASE_TIER_TARGETS = {'pool-maintenance/project.json': 'budgets-host'}
 SAVED_FILES = {'github-workflows.json', 'report-job.json'}
 RECORDED_POOL_SECONDS = 7.5
 RESULTS_ARTIFACT = 'budget-check-results-test-linux'
+# The action's own name for what each base push saves, which no input changes.
+HISTORY_ARTIFACT = 'budget-history-rolling'
 
 
 def fetch(url):
@@ -124,16 +127,18 @@ class Released:
         uses = [step['uses'] for step in JOB['steps'] if step.get('uses', '').startswith(f'{ACTION}@')]
         assert len(uses) == 1, uses
         self.tag = uses[0].split('@', 1)[1]
-        version = self.tag.removeprefix('v')
-        target = TARGETS[(platform.system(), platform.machine())]
-        self.archive_name = f'onebudgetspec-github-action-{version}-{target}.tar.gz'
-        releases = f'https://github.com/{ACTION}/releases/download/{self.tag}'
-        self.assets = {name: fetch(f'{releases}/{name}') for name in (self.archive_name, 'SHA256SUMS', 'action.yml')}
         source = fetch(f'https://codeload.github.com/{ACTION}/tar.gz/refs/tags/{self.tag}')
         with tarfile.open(fileobj=io.BytesIO(source)) as archive:
             for member in archive.getmembers():
                 member.name = member.name.split('/', 1)[-1]
                 archive.extract(member, self.tree, filter='data')
+        # The tag moves between releases, and a release's files are under its own version, which
+        # action/install.sh reads off this same manifest.
+        self.version = tomllib.loads((self.tree / 'Cargo.toml').read_text())['workspace']['package']['version']
+        target = TARGETS[(platform.system(), platform.machine())]
+        self.archive_name = f'onebudgetspec-github-action-{self.version}-{target}.tar.gz'
+        releases = f'https://github.com/{ACTION}/releases/download/v{self.version}'
+        self.assets = {name: fetch(f'{releases}/{name}') for name in (self.archive_name, 'SHA256SUMS', 'action.yml')}
         digest = hashlib.sha256(self.assets[self.archive_name]).hexdigest()
         assert f'{digest}  {self.archive_name}' in self.assets['SHA256SUMS'].decode().splitlines()
         saved = self.tree / 'dist' / self.archive_name
@@ -222,6 +227,7 @@ class Journey:
         case.addCleanup(self.host.close)
         self.repository = self.harness.Repository()
         case.addCleanup(self.repository.close)
+        self.host.repository = self.repository
         self.case = case
         self.tree = tree
         self.counts = Path(self.repository.path).parent / f'{Path(self.repository.path).name}.counts'
@@ -292,7 +298,7 @@ class Journey:
             self.test_linux(self.next_run + 1, head, targets_saved_from, release_tier)
         pull_request = {'head_repository': head_repository} if head_repository else {}
         event = self.harness.event_pull_request(1, head, self.base_sha, draft=draft, **pull_request)
-        job = self.run('pull_request', head, event=event, base_ref='main', register=False)
+        job = self.run('pull_request', head, event=event, base_ref='main')
         posted = [comment['body'] for comment in self.host.comments if f'head: {head} ·' in comment['body']]
         delivered = head_repository is None and self.host.write_status is None
         self.case.assertEqual(len(posted), int(delivered), job.stdout)
@@ -351,7 +357,8 @@ class Journey:
         runner = self.harness.Job(self.host, self.repository, 'pull_request', head, run_id=run_id,
                                   environment=runner_environment())
         self.case.addCleanup(runner.close)
-        outcome, _ = runner._artifact_action(step, self.harness.Expression({}), runner.temp / 'upload-output')
+        # The harness keeps an upload's files and log under an id and a name, which this step has no use for.
+        outcome, _ = runner._artifact_action({'id': 'saved-results', 'name': 'Save the results', **step}, self.harness.Expression({}), runner.temp / 'upload-output')
         self.case.assertEqual(outcome, 'success', runner.stdout)
 
 
@@ -375,6 +382,13 @@ NOT_MEASURED = 'Not measured on this run'
 MARKS = ('✅', '❌', '⚠️')
 
 
+def history_saved_by(journey, push):
+    """Every run a base push's history entry holds since the newest checkpoint, its own last."""
+    files = journey.host.artifact_files(push.run_id, HISTORY_ARTIFACT)
+    commits = json.loads(files['history-update.json'])['rolled']['commits']
+    return [commit['push']['run'] for commit in commits if commit['push']]
+
+
 def section(body, name):
     """One collapsible part of a posted comment, from its opening to its first `</details>`."""
     start = body.index(SECTIONS[name])
@@ -395,22 +409,14 @@ def not_measured(details):
     return [line[2:].split(': ', 1)[0] for line in block.splitlines() if line.startswith('- ')]
 
 
-def signed(value):
-    """A change to one decimal with its sign and no negative zero, as the core writes it."""
-    rounded = f'{value:+.1f}'
-    return '+0.0' if rounded == '-0.0' else rounded
-
-
 def reason(row, report_only):
     """The core contract's one phrase for why a row needs attention, from its saved verdict and flag."""
     if row.get('verdict') == 'over':
-        phrase = 'Over limit · flagged' if row['flag'] else 'Over limit'
+        phrase = 'Over limit · outside expected range' if row['flag'] else 'Over limit'
     elif row.get('verdict') == 'error':
         phrase = 'Error'
-    elif row.get('sd') == 0:
-        phrase = 'Flagged (was constant)'
     else:
-        phrase = f'Flagged {signed(row.get("sigma_change") or 0)} SD'
+        phrase = 'Outside expected range'
     return f'{phrase} (report-only)' if report_only else phrase
 
 
@@ -514,8 +520,8 @@ class SessionBus(unittest.TestCase):
 class ReleasedContract(unittest.TestCase):
     def test_the_vendored_contract_is_the_release_itself(self):
         vendored = HERE / 'fixtures/onebudgetspec-github-action' / RELEASED.tag
-        self.assertEqual((vendored / 'action.yml').read_bytes(), RELEASED.assets['action.yml'])
-        self.assertEqual((vendored / 'SHA256SUMS').read_bytes(), RELEASED.assets['SHA256SUMS'])
+        self.assertEqual((vendored / 'action.yml').read_bytes(), RELEASED.assets['action.yml'],
+                         f'{RELEASED.tag} moved to v{RELEASED.version}, whose action.yml differs: copy that release\'s here')
         self.assertEqual((RELEASED.tree / 'action.yml').read_bytes(), RELEASED.assets['action.yml'])
         with tempfile.TemporaryDirectory() as directory:
             with tarfile.open(fileobj=io.BytesIO(RELEASED.assets[RELEASED.archive_name])) as archive:
@@ -573,15 +579,15 @@ class ProductionCatalog(unittest.TestCase):
 
         base_files = journey.host.artifact_files(base.run_id)
         pull_files = journey.host.artifact_files(pull_request.run_id)
-        self.assertEqual(set(base_files) - set(pull_files), {'rolling-history.json'})
+        self.assertEqual(set(base_files) - set(pull_files), {'history-update.json'})
         self.assertEqual(set(pull_files) - set(base_files), set())
         own = {r['id']: r for r in json.loads(base_files['budget-run.json'])['results']['results']}[OWN_BUDGET]
         self.assertEqual(own['unit'], 'seconds')
         self.assertIn(own['verdict'], ('within', 'over'), 'a real verdict, saved')
 
         # This push had no pull request, so what it measured is the job's own, which alone saves history.
-        self.assertNotIn('no rolling file saved', ' '.join(base.saved('comparison-report.json')['diagnostics']))
-        [saved] = json.loads(base_files['rolling-history.json'])['runs']
+        self.assertIsNone(journey.host.artifact_files(pull_request.run_id, HISTORY_ARTIFACT))
+        [saved] = history_saved_by(journey, base)
         self.assertEqual(saved['head_sha'], base.sha)
         saved_own = {r['id']: r for r in saved['results']['results']}[OWN_BUDGET]
         self.assertEqual(saved_own['actual'], own['actual'])
@@ -705,7 +711,6 @@ class BasePush(unittest.TestCase):
         self.assertEqual(merged.exit_code, 0, merged.stdout)
         self.assertIn('actions-budget-figures.sh longest-job --stage pr', journey.commands_run(),
                       'the record of commands sees a figure the job did run')
-        journey.host.add_run(merged.run_id, merged.sha, minute=merged.run_id, event='pull_request', branch='change')
         members = journey.host.artifact_files(merged.run_id, RESULTS_ARTIFACT)
         artifact = {result['id']: result for content in members.values() for result in json.loads(content)['results']}
 
@@ -721,8 +726,7 @@ class BasePush(unittest.TestCase):
         self.assertEqual(journey.host.count(r'/actions/runs/\d+/jobs'), 0)
         self.assertEqual(journey.host.count(rf'/commits/{push.sha}/pulls'), 1)
 
-        history = json.loads(journey.host.artifact_files(push.run_id)['rolling-history.json'])
-        entry = history['runs'][-1]
+        entry = history_saved_by(journey, push)[-1]
         self.assertEqual(entry['head_sha'], push.sha)
         results = {result['id']: result for result in entry['results']['results']}
         for budget in SAVED:
@@ -739,7 +743,7 @@ class BasePush(unittest.TestCase):
         # The next pull request reads those figures as its baseline.
         later = journey.pull_request()
         baseline = later.saved('comparison-input.json')['baseline']
-        self.assertEqual(baseline[-1]['head_sha'], push.sha)
+        self.assertEqual(baseline[0]['head_sha'], push.sha, 'newest first')
         self.assertEqual(later.rows()[CI_TIME_ID]['baseline_n'], 1)
 
     def test_a_push_with_no_merged_run_keeps_its_rows_with_their_reasons(self):
@@ -810,16 +814,17 @@ class CatalogFixture(unittest.TestCase):
         self.assertEqual(few.rows()['demo-bundle-bytes']['baseline_n'], 4)
         # Below five samples nothing is compared: no mean, and the comment counts the samples instead.
         self.assertNotIn('mean', few.rows()['demo-bundle-bytes'])
-        self.assertIn('| **demo-bundle-bytes** | 500 bytes<br>baseline 4/5 |', journey.host.comments[0]['body'])
+        self.assertIn('| **demo-bundle-bytes** | 500 bytes<br>baseline 4/5<br>No expected range |', journey.host.comments[0]['body'])
         self.assertEqual(few.exit_code, 0, 'a missing baseline is a diagnostic')
 
         base = journey.base_push()
-        history = json.loads(journey.host.artifact_files(base.run_id)['rolling-history.json'])
-        self.assertEqual(len(history['runs']), 5)
+        self.assertEqual(len(history_saved_by(journey, base)), 5)
         worse = journey.pull_request({'packages/demo/bundle-size': '900\n'})
         self.assertEqual(worse.exit_code, 0, worse.stdout)
         row = worse.rows()['demo-bundle-bytes']
         self.assertEqual((row['baseline_n'], row['verdict'], row['flag']), (5, 'within', True))
+        self.assertRegex(journey.host.comments[0]['body'],
+                         r'\*\*demo-bundle-bytes\*\* \|[^|]*expected [^|]* bytes, from 5 commits[^|]*\| Outside expected range \|')
         better = journey.pull_request({'packages/demo/bundle-size': '100\n'})
         row = better.rows()['demo-bundle-bytes']
         self.assertEqual((row['current'], row['flag']), (100, False), 'an improvement keeps its number, unflagged')
@@ -844,7 +849,7 @@ class CatalogFixture(unittest.TestCase):
         self.assertIn('not delivered', posted.summary)
         journey.host.write_status = None
 
-        journey.host.refuse.append({'path': r'actions/runs/\d+$', 'status': 429, 'times': 1})
+        journey.host.refuse.append({'path': rf'artifacts\?name={HISTORY_ARTIFACT}&', 'status': 429, 'times': 1})
         unread = journey.pull_request()
         self.assertEqual(unread.exit_code, 0, unread.stdout)
         self.assertIn('baseline unavailable', unread.markdown())
@@ -869,7 +874,8 @@ def saved_artifact(harness):
 
 class ReportJob(unittest.TestCase):
     def test_record_a_complete_job(self):
-        """One complete PR job and one base job, recorded rather than held to a figure here."""
+        """One complete PR job and one base job, recorded rather than held to a figure here, over the
+        history an earlier push to `main` saved."""
         harness = RELEASED.harness
         journey = Journey(self, tree=True)
         host, repository = journey.host, journey.repository
@@ -877,8 +883,8 @@ class ReportJob(unittest.TestCase):
         self.assertEqual(first.exit_code, 0, first.stdout)
         keep_tools(first)
 
-        # A rolling file of synthetic copies of one real result, one per real commit.
-        heads = [repository.commit(f'base {index}') for index in range(COMMITS)]
+        # The rolling file v0.3.0 left on `main`: synthetic copies of one real result, one per real commit.
+        heads = [repository.commit(f'base {index}') for index in range(COMMITS - 1)]
         run = first.saved('budget-run.json')
         history = {'schema_version': 1, 'repository': harness.REPOSITORY, 'base_ref': 'main',
                    'runs': [{**run, 'head_sha': head, 'run_id': str(500 + index), 'attempt': 1}
@@ -888,35 +894,43 @@ class ReportJob(unittest.TestCase):
         host.add_run(519, heads[-1], minute=519)
         host.attach(519, 'budget-results', zip_of('rolling-history.json', json.dumps(history)))
 
-        journey.base_sha = heads[-1]
+        # The first push after it takes that history in, as one checkpoint.
+        checkpoint = journey.base_push()
+        self.assertEqual(checkpoint.exit_code, 0, checkpoint.stdout)
+        heads.append(checkpoint.sha)
+        saved = json.loads(host.artifact_files(checkpoint.run_id, HISTORY_ARTIFACT)['budget-history.json'])
+        self.assertEqual({saved['commits'][run['commit']]['sha'] for run in saved['runs']}, set(heads))
+
         repository.git('checkout', '--quiet', '-b', 'feature')
         head = repository.commit('change')
         host.head = head
-        # The base push reads the run of the pull request this head merged as.
-        pull_request_run = journey.next_run + 1
-        host.merge_pull_request(heads[-1], head)
-        host.attach(pull_request_run, RESULTS_ARTIFACT, saved_artifact(harness))
+        host.attach(journey.next_run + 1, RESULTS_ARTIFACT, saved_artifact(harness))
+        # The base push reads the run of the pull request it merged.
+        repository.git('checkout', '--quiet', 'main')
+        merge = repository.commit('merged')
+        host.merge_pull_request(merge, head)
         jobs = (
             ('pull_request', head, {'event': harness.event_pull_request(1, head, heads[-1]), 'base_ref': 'main'}),
-            ('push', heads[-1], {'attempt': 2}),
+            ('push', merge, {}),
         )
         recorded = []
         for event_name, sha, options in jobs:
+            repository.git('checkout', '--quiet', '--detach', sha)
             host.clear_requests()
             # One retried rate-limit response, which the figure includes.
             host.refuse.append({'path': r'artifacts\?', 'status': 429, 'times': 1, 'retry_after': 1})
-            job = journey.run(event_name, sha, register=False, **options)
+            job = journey.run(event_name, sha, **options)
             self.assertEqual(job.exit_code, 0, job.stdout)
             self.assertEqual(job.outcomes['main-upload'], 'success', job.stdout)
             self.assertEqual(job.outcomes['final-upload'], 'success', job.stdout)
             self.assertEqual(sorted(job.rows()), sorted(SHOWN))
             self.assertEqual(len(job.saved('budget-run.json')['catalog']), ROWS)
-            self.assertEqual(len(job.saved('comparison-input.json')['baseline']),
-                             COMMITS - (event_name == 'push'))
+            # The checkpoint's whole history, which the entry before this push's carries too.
+            baseline = job.saved('comparison-input.json')['baseline']
+            self.assertEqual({read['head_sha'] for read in baseline}, set(heads))
             if event_name == 'pull_request':
                 self.assertEqual(job.outcomes['saved-results'], 'success', job.stdout)
                 self.assertEqual(verdicts(job)[SAVED[0]]['actual'], 1)
-                host.add_run(job.run_id, head, minute=job.run_id, event='pull_request', branch='feature')
             else:
                 self.assertEqual(host.count(rf'/commits/{sha}/pulls'), 1, 'it read the merged run')
             telemetry = job.saved('report-job.json')

@@ -19,9 +19,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
-import { resolveWorkflow, triggered } from "../workflow-graph.mjs";
+import { interpolate, resolveWorkflow, triggered } from "../workflow-graph.mjs";
 
 const ACTION = "nickderobertis/onebudgetspec-github-action";
+/** The moving major tag, which a release or a commit would hold this job back from. */
+const REFERENCE = `${ACTION}@v1`;
 const FOUR = ["lint", "test-linux", "test-windows", "test-macos"];
 const read = (path) => parse(readFileSync(path, "utf8"));
 const ci = () => read(".github/workflows/ci.yml");
@@ -101,6 +103,8 @@ export function reportJobProblems(workflow) {
     problems.push("budgets cannot prove a saved commit's ancestry");
   const step = actionStep(job);
   if (!step) return [...problems, "budgets does not use the released action"];
+  if (step.uses !== REFERENCE)
+    problems.push(`budgets uses ${step.uses}, not ${REFERENCE}`);
   const tag = step.uses.split("@")[1];
   let declared;
   try {
@@ -126,6 +130,53 @@ export function reportJobProblems(workflow) {
     problems.push("budgets does not read what test-linux saved");
   if (step.with?.["omit-labels"] !== "not-measured-on-pr")
     problems.push("budgets shows budgets a pull request cannot measure");
+  // History saving is the action's default: either input, given, turns it off or moves it.
+  for (const name of ["collect-only", "history-artifact-name"])
+    if (name in (step.with ?? {}))
+      problems.push(`${name} changes what a push to main saves`);
+  return problems;
+}
+
+/** What `github` holds in a run of each event, as far as a concurrency group reads it. */
+const pushOf = (sha) => ({
+  github: {
+    event_name: "push",
+    ref: "refs/heads/main",
+    sha,
+    event: { after: sha },
+  },
+});
+const pullRequestPush = (number, sha) => ({
+  github: {
+    event_name: "pull_request",
+    ref: `refs/pull/${number}/merge`,
+    sha,
+    event: { number, pull_request: { number, head: { sha } } },
+  },
+});
+
+// GitHub keeps one waiting run per group and cancels the one it replaces, whatever
+// `cancel-in-progress` says, so two base pushes in one group can lose a commit's results.
+export function concurrencyProblems(workflow) {
+  const problems = [];
+  for (const [level, concurrency] of [
+    ["the workflow", workflow.concurrency],
+    ["the budgets job", workflow.jobs?.budgets?.concurrency],
+  ]) {
+    const group = (context) => interpolate(concurrency?.group, context);
+    if (group(pushOf("a".repeat(40))) === group(pushOf("b".repeat(40))))
+      problems.push(`${level} puts two pushes to main in one group`);
+    if (
+      group(pullRequestPush(7, "a".repeat(40))) !==
+      group(pullRequestPush(7, "b".repeat(40)))
+    )
+      problems.push(`${level} parts two pushes to one pull request`);
+    if (
+      group(pullRequestPush(7, "a".repeat(40))) ===
+      group(pullRequestPush(8, "a".repeat(40)))
+    )
+      problems.push(`${level} puts two pull requests in one group`);
+  }
   return problems;
 }
 
@@ -199,6 +250,18 @@ test("a job that parts from the shape or the released definition is refused", ()
       /no released definition/,
     ],
     [
+      (w) => (actionStep(w.jobs.budgets).uses = `${ACTION}@v1.0.0`),
+      /uses .*@v1\.0\.0, not .*@v1$/,
+    ],
+    [
+      (w) => (actionStep(w.jobs.budgets).with["collect-only"] = "true"),
+      /collect-only changes what a push to main saves/,
+    ],
+    [
+      (w) => (actionStep(w.jobs.budgets).with["history-artifact-name"] = ""),
+      /history-artifact-name changes what a push to main saves/,
+    ],
+    [
       (w) => (actionStep(w.jobs.budgets).with.typo = "x"),
       /input typo is not one/,
     ],
@@ -235,6 +298,27 @@ test("a job that parts from the shape or the released definition is refused", ()
       String(expected),
     );
   }
+});
+
+test("each push to main has its own concurrency group, and a pull request's pushes share one", () => {
+  assert.deepEqual(concurrencyProblems(ci()), []);
+  const byBranch = ["$", "{{ github.ref }}"].join("");
+  const byCommit = ["$", "{{ github.sha }}"].join("");
+  for (const [level, of] of [
+    ["the workflow", (w) => w.concurrency],
+    ["the budgets job", (w) => w.jobs.budgets.concurrency],
+  ])
+    for (const [group, problem] of [
+      [`ci-${byBranch}`, "puts two pushes to main in one group"],
+      [`ci-${byCommit}`, "parts two pushes to one pull request"],
+    ]) {
+      const workflow = clone(ci());
+      of(workflow).group = group;
+      assert.ok(
+        concurrencyProblems(workflow).includes(`${level} ${problem}`),
+        `${level}: ${group}`,
+      );
+    }
 });
 
 // The release server crosses from test-linux to the budgets job by a path four

@@ -21,10 +21,11 @@ permissions:
 
 # Branch protection rules on a pull request's head alone, so a run its next push
 # superseded decides nothing and would only hold one of the account's shared
-# job slots. A push to `main` is never cancelled by the next: each is a commit of
-# the base history.
+# job slots. Each push to `main` has a group of its own, by commit: in one they
+# shared, a waiting push is replaced by the next and its results never reach the
+# base history.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # rust-cache hashes these variables into its key, and `ci-cache.yml` sets them
@@ -788,7 +789,7 @@ jobs:
       actions: read
       pull-requests: write
     concurrency:
-      group: budget-report-${{ github.event.pull_request.number || github.ref }}
+      group: budget-report-${{ github.event.pull_request.number || github.sha }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -836,7 +837,7 @@ jobs:
           if [ -f "$server" ]; then chmod +x "$server"; fi
           bash scripts/workspace-install.sh
           just ci-read-latency --tier "$(bash scripts/ci-tier.sh)"
-      - uses: nickderobertis/onebudgetspec-github-action@v0.3.0
+      - uses: nickderobertis/onebudgetspec-github-action@v1
         if: ${{ !cancelled() }}
         with:
           token: ${{ github.token }}
