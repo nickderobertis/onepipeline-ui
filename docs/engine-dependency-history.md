@@ -1188,3 +1188,16 @@ each holds. This crate moves to it with the onetaskgraph family at 0.20.0, the r
 requires, and every other sibling where 0.134.0 left it, and serves that listing verbatim as
 `GET /api/v2/projects/{project}/outputs` (`docs/contract.md`). The move is announced as a break:
 `ApiError::from_engine` takes 0.135's `onepipeline::Error`.
+
+0.141.0 is the first engine that links beside `onebudgetspec-ui` 0.3.0: that crate's provider
+requires onevcs ^0.77.1, whose git2 0.22 links libgit2 as `libgit2-sys` 0.19, and every engine
+before it requires an onevcs whose git2 0.21 links the same native library as 0.18, which cargo
+refuses in one binary. This crate moves to it with onevcs 0.78.1, oneagentgraph 0.22.0, onejudge
+0.31.0, oneharness-core 0.44 and the onetaskgraph family at 0.22.0, and to Rust 1.99, which
+`onebudgetspec-ui` declares. The lock holds a second onevcs, 0.77.1, which only that provider links.
+Two things the engine does moved with it. `plan_outputs` checks a listing's attestations as one
+batch and reads the plan again for its digest, so one listing opens a local store's documents
+folder three times rather than once. And an adopted run takes each settled item's status from the
+store, which reads an issue closed as completed as `done`, so it no longer moves that item's card
+where the card still says otherwise. onejudge writes report schema 17. The move is announced as a
+break: `ApiError::from_engine` takes 0.141's `onepipeline::Error`.

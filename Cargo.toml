@@ -2,11 +2,10 @@
 name = "onepipeline-ui"
 version = "0.101.0"
 edition = "2021"
-# The floor is the engine's: a consumer cannot build this crate under a rustc
-# `onepipeline` refuses, so this moves with the `onepipeline = "=..."` line
-# below — 0.96.0 declares 1.97 — and `clippy.toml` mirrors it so clippy
-# suggests nothing newer.
-rust-version = "1.97"
+# The floor is the highest a linked library declares: a consumer cannot build this
+# crate under a rustc one of them refuses. That is `onebudgetspec-ui`'s 1.99, above
+# the engine's 1.97, and `clippy.toml` mirrors it so clippy suggests nothing newer.
+rust-version = "1.99"
 description = "Read API and browser view for onepipeline runs — the HTTP contract an axum server wrapping the onepipeline SDK serves."
 license = "MIT"
 repository = "https://github.com/nickderobertis/onepipeline-ui"
@@ -142,7 +141,7 @@ futures-core = "0.3"
 # library writes, and a requirement string cannot say "the same release" — so
 # `tests/packaging.rs` reconciles the two edges the lockfile records instead.
 # Why the store is linked at all, and read without a lock: `src/AGENTS.md`.
-oneharness-core = "0.40.0"
+oneharness-core = "0.44.0"
 # The run record `oneagentgraph` writes for every graph it runs, linked rather
 # than re-read by hand: a session's `agent_role` is served only where that
 # record's `declared_members` names the member the session was stamped with, so
@@ -156,10 +155,10 @@ oneharness-core = "0.40.0"
 # resolves two copies of `onejudge` outside its lock and fails to compile.
 # Tightening this line cannot fix that, because the requirement that drifted is
 # the engine's. `scripts/semver-check.sh` says what lets a release past it.
-oneagentgraph = "0.19.1"
+oneagentgraph = "0.22.0"
 # The document a settled member's report *is*, linked rather than copied — why,
 # and why it is unpinned, is in `src/AGENTS.md`.
-onejudge = "0.29.1"
+onejudge = "0.31.0"
 # This crate's own public surface is made of this library's types:
 # `error::ApiError::from_engine` and `from_engine_unscoped` take an
 # `onepipeline::Error`,
@@ -173,11 +172,11 @@ onejudge = "0.29.1"
 # it cannot notice, because both sides' rustdoc still spells the path
 # `onepipeline::Error` while the type behind it changed identity, so
 # `scripts/semver-check.sh` refuses a release that moved this line while the
-# commits release-plz versions from announce no break. At `=0.135.1` this crate's
-# surface follows onepipeline 0.135.1's, moved from v0.100.0's `=0.134.0`:
+# commits release-plz versions from announce no break. At `=0.141.0` this crate's
+# surface follows onepipeline 0.141.0's, moved from v0.101.0's `=0.135.1`:
 # `error::ApiError::from_engine` and `from_engine_unscoped` take that release's
 # `onepipeline::Error`, and `payload::status` its `onepipeline::verbs::RunStatus`,
-# which 0.134's are not. Since 0.117
+# which 0.135's are not. Since 0.117
 # `human_items::HumanItemList.items` holds its `HumanItemView`, which gains the
 # `checks` field and whose item gains `expiry` and the `expired` state; since 0.129 that
 # item also carries `approval_action`. 0.110 is the release
@@ -191,7 +190,7 @@ onejudge = "0.29.1"
 # The test-only sibling requirements follow its lock so the reader and fixture
 # producer share one resolution. Its native TLS requires OpenSSL's build tools (make and a C compiler).
 # Historical upgrade reasons: docs/engine-dependency-history.md.
-onepipeline = "=0.135.1"
+onepipeline = "=0.141.0"
 serde = { version = "1", features = ["derive"] }
 # `preserve_order` keeps JSON object keys in insertion order, which is what lets
 # a served payload round-trip byte for byte against the checked-in fixtures the
@@ -234,15 +233,15 @@ libc = "0.2"
 # records reaching this crate were written by, and the tree carries one version
 # of it rather than two. The same gate on `oneagentgraph`'s vocabulary reads the
 # dependency above, which the crate now links in its own right. Exact, at the
-# release the linked engine's lock resolves (0.135.1 requires ^0.73.6); earlier
+# release the linked engine's lock resolves (0.141.0 requires ^0.78.1); earlier
 # moves are in docs/engine-dependency-history.md.
-onevcs = "=0.73.6"
+onevcs = "=0.78.1"
 # The same library the crate links above, with the schema bundle it publishes
 # for its SDK consumers: the history record's schema is where `oneharness`
 # closes the two kinds an agent's own words are streamed under, so
 # `tests/contract.rs` holds `payload::graph::MESSAGE` and `REASONING` to it.
 # A test-only feature, so the shipped binary compiles none of it.
-oneharness-core = { version = "0.40.0", features = ["sdk-schema"] }
+oneharness-core = { version = "0.44.0", features = ["sdk-schema"] }
 # The bus a run's channel lives on, for the journeys that write and read a
 # channel's records through the producer's own layout rather than by hand. Held
 # at the version the SDK's own requirement resolves to, so the tree links one
@@ -260,9 +259,9 @@ predicates = "3"
 # journey in `tests/plan_linear_create.rs` that copies a plan into a loopback
 # Linear: the stand-in answers exactly the documents the linked plugin sends,
 # by the plugin's own constants rather than a second spelling of them.
-onetaskgraph-core = { version = "=0.20.0", features = ["linear"] }
-onetaskgraph-linear = "=0.20.0"
-onetaskgraph-plugin-api = "=0.20.0"
+onetaskgraph-core = { version = "=0.22.0", features = ["linear"] }
+onetaskgraph-linear = "=0.22.0"
+onetaskgraph-plugin-api = "=0.22.0"
 # The parser `oneagentgraph` writes a member's onejudge config with, so the
 # engine-driven journey over a panel-judged member reads the provider block it was
 # handed as the document it is. Held at the major that library requires, so the

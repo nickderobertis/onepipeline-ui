@@ -9,7 +9,7 @@
 //! directory the human-item routes read their configuration from. Its answer is
 //! served as the SDK serializes it, so this crate declares no copy of its shape.
 //!
-//! The store is read once per request and on nothing else: no run's
+//! The engine is asked once per request and on nothing else: no run's
 //! invalidation, no `run.changed` frame and no project-list read reaches this
 //! module, because a hosted plan store is a GitHub Projects board whose hourly
 //! allowance every manager on the host shares.

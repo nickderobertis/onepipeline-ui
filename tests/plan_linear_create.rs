@@ -517,6 +517,7 @@ async fn copy_harbor(
             destination: onetaskgraph_plugin_api::SourceName::new("linear").expect("a source name"),
             match_by: None,
             target_task: None,
+            into: None,
             recreate: false,
             create: false,
             dry_run: false,

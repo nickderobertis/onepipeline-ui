@@ -545,7 +545,7 @@ pub mod routes {
     pub const PROJECTS: &str = "/api/v2/projects";
     /// One project's group.
     pub const PROJECT: &str = "/api/v2/projects/{project}";
-    /// A plan's registered outputs: `verbs::plan_outputs`, read once per request.
+    /// A plan's registered outputs: `verbs::plan_outputs`, asked once per request.
     pub const PROJECT_OUTPUTS: &str = "/api/v2/projects/{project}/outputs";
     /// End the run and its dispatch tree: `verbs::stop`.
     pub const RUN_STOP: &str = "/api/v2/runs/{run}/stop";
@@ -757,7 +757,7 @@ impl TryFrom<&str> for DomainKeyText {
             return Err(refused());
         }
         let mut bytes = [0_u8; 32];
-        for (byte, pair) in bytes.iter_mut().zip(digits.chunks_exact(2)) {
+        for (byte, pair) in bytes.iter_mut().zip(digits.as_chunks::<2>().0) {
             let nibble = |digit: u8| char::from(digit).to_digit(16);
             let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
                 return Err(refused());
