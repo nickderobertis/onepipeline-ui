@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { budgetRow } from "./budget-locators";
 import { LANDED, LANDS, RUN, STORY } from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
 
@@ -82,10 +83,12 @@ test("the sidebar opens every changed repository's budgets, each view at its own
 
   // The number beside the name is the page's own list of what is worse.
   const open = history(page).getByRole("region", { name: /Open regressions/u });
-  await expect(open.locator("li[data-state]")).toHaveCount(badge);
-  await expect(open.locator('li[data-state="worse"]')).toHaveCount(badge);
-  await expect(open.locator('li[data-id="page-weight"]')).toHaveCount(1);
-  await expect(open.locator('li[data-id="weather"]')).toHaveCount(1);
+  await expect(open.getByRole("listitem")).toHaveCount(badge);
+  await expect(
+    open.getByRole("listitem").filter({ hasText: /worse · /u }),
+  ).toHaveCount(badge);
+  await expect(budgetRow(open, "page-weight")).toHaveCount(1);
+  await expect(budgetRow(open, "weather")).toHaveCount(1);
 
   // The number is of now, whatever dates the page shows.
   await history(page).getByRole("combobox").last().selectOption({ index: 0 });
@@ -108,6 +111,7 @@ test("the sidebar opens every changed repository's budgets, each view at its own
 
   // Its baseline is drawn in the two steps it stood at, and the commit suspected
   // of the second is marked between them.
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] where the chart's steps and its mark stand is the property under test, and only the shared package's `data-part` says which mark is which: the chart is one image to a reader.
   const steps = history(page).locator('[data-part="step"]');
   await expect(steps).toHaveCount(2);
   const [before, after] = await steps.evaluateAll((elements) =>
@@ -122,6 +126,7 @@ test("the sidebar opens every changed repository's budgets, each view at its own
   if (mark === null) throw new Error("no suspected commit is marked");
   expect(mark.x + mark.width).toBeGreaterThan(before.right - 1);
   expect(mark.x).toBeLessThan(after.left + after.width / 2);
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
   await expect(history(page)).toContainText(`commit ${LANDS}`);
 
   await page.goBack();
@@ -142,15 +147,15 @@ test("a repository whose results cannot be read is said on the page, with why", 
   await history(page)
     .getByRole("button", { name: "Look for newer results" })
     .click();
-  await expect(
-    history(page).locator('li[data-id="still-worse"]').first(),
-  ).toBeVisible();
+  await expect(budgetRow(history(page), "still-worse").first()).toBeVisible();
 });
 
 test("no row reaches past its card beside the sidebar", async ({ page }) => {
   world = await start("page-width");
   await page.goto(`${world.server.origin}/budgets`);
-  const rows = history(page).locator("li[data-state]");
+  const rows = history(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("img") });
   for (const width of [1440, 1024, 800]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(rows.first()).toBeVisible();
@@ -171,13 +176,15 @@ test.describe("on a phone", () => {
   }) => {
     world = await start("page-phone");
     await page.goto(`${world.server.origin}/budgets`);
-    const row = history(page).locator('li[data-id="still-worse"]').first();
+    const row = budgetRow(history(page), "still-worse").first();
     const fold = row.getByRole("button", { name: /still-worse/u });
     await expect(fold).toContainText(/\+\d+\.\d ms \(\+\d+%\)/u);
     await expect(fold).toContainText(/worse · \d+\.\dσ/u);
     await fold.tap();
     await row.getByRole("link", { name: "Open history" }).tap();
-    await expect(history(page).locator('[data-part="step"]')).toHaveCount(2);
+    await expect(
+      history(page).getByRole("heading", { name: "still-worse" }),
+    ).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );

@@ -413,6 +413,7 @@ async function openBudgets(page: Page, path: string): Promise<void> {
   corpus = server;
   // A window without an end closes at the server's own now, decades before the pinned
   // clock its start is counted from, so each is given the pinned instant as its end.
+  // llmlint: ignore[e2e_not_mocked, tests_mirror_real_usage] the real server answers every request; only the instant it takes for now is given it, because a picture that is the same tomorrow has to pin a clock the server keeps to itself.
   await page.route(/\/api\/v2\/budgets\/[a-z]+\?.*since=/u, (route) => {
     const url = new URL(route.request().url());
     url.searchParams.set("until", CAPTURE_INSTANT);

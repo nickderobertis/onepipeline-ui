@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
+import { cardOf as card, cardLine as line } from "./budget-locators";
 import {
   HOSTED,
   head,
@@ -21,11 +22,6 @@ test.afterEach(async () => {
   await world?.server.stop();
   world = undefined;
 });
-
-const card = (page: Page, node: string) =>
-  page.getByRole("article", { name: new RegExp(`^${node}: `, "u") });
-const line = (page: Page, node: string) =>
-  card(page, node).locator(".node-budgets");
 
 test("a card says where its node's budgets stand, in a line its height holds", async ({
   page,
@@ -84,43 +80,38 @@ test("a card says where its node's budgets stand, in a line its height holds", a
   ).toHaveCount(1);
 
   // Only the arrow is in Worse's colour.
-  const colours = await line(page, "measured").evaluate((element) => {
-    const arrow = element.querySelector(".obs-glyph-worse");
-    const words = element.querySelector(".budget-counts");
-    const title = element.closest("article")?.querySelector("strong");
-    if (arrow === null || words === null || title == null)
-      throw new Error("the card's line holds no arrow and words");
-    return {
-      arrow: getComputedStyle(arrow).color,
-      words: getComputedStyle(words).color,
-      title: getComputedStyle(title).color,
-    };
-  });
-  expect(colours.words).toBe(colours.title);
-  expect(colours.arrow).not.toBe(colours.words);
+  const colour = (element: Locator) =>
+    element.evaluate((shown) => getComputedStyle(shown).color);
+  const words = await colour(line(page, "measured").getByText(/2 worse/u));
+  expect(words).toBe(
+    await colour(card(page, "measured").getByText("measured", { exact: true })),
+  );
+  expect(
+    await colour(line(page, "measured").getByText("▲", { exact: true })),
+  ).not.toBe(words);
 
   // Every card is stacked in one column, and none reaches the next, nor does a
   // card's line reach out of its card.
-  const boxes = await page
-    .locator(".react-flow__node")
-    .evaluateAll((elements) =>
-      elements
-        .map((element) => {
-          const box = element.getBoundingClientRect();
-          const own = element.querySelector(".node-budgets");
-          return {
-            top: box.top,
-            bottom: box.bottom,
-            line: own?.getBoundingClientRect().bottom ?? box.top,
-          };
-        })
-        .sort((left, right) => left.top - right.top),
-    );
-  expect(boxes).toHaveLength(nodes.length);
-  for (const [index, box] of boxes.entries()) {
-    expect(box.line).toBeLessThanOrEqual(box.bottom);
+  const box = async (element: Locator) => {
+    const bounds = await element.boundingBox();
+    if (bounds === null) throw new Error("nothing of it is drawn");
+    return { top: bounds.y, bottom: bounds.y + bounds.height };
+  };
+  const boxes = await Promise.all(
+    nodes.map(async ({ id }) => {
+      const own = await box(card(page, id));
+      const lined = (await line(page, id).count()) > 0;
+      return {
+        ...own,
+        line: lined ? (await box(line(page, id))).bottom : own.top,
+      };
+    }),
+  );
+  boxes.sort((left, right) => left.top - right.top);
+  for (const [index, one] of boxes.entries()) {
+    expect(one.line).toBeLessThanOrEqual(one.bottom);
     const next = boxes[index + 1];
-    if (next !== undefined) expect(box.bottom).toBeLessThan(next.top);
+    if (next !== undefined) expect(one.bottom).toBeLessThan(next.top);
   }
 
   // The reason and the last look open by keyboard focus and by a press, and
@@ -184,6 +175,7 @@ test("budgets whose own code cannot be fetched leave the graph as it was", async
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen to one script and to nothing else of the page.
   await page.route(/\/assets\/BudgetCardLine-/u, (route) =>
     route.abort("connectionreset"),
   );

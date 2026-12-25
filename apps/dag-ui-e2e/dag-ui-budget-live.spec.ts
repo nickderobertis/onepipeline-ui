@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { budgetRow, cardLine, budgetTile as tile } from "./budget-locators";
 import {
   HOSTED,
   head,
@@ -30,9 +31,7 @@ const quietPasses = () =>
   new Promise((resolve) => setTimeout(resolve, QUIET_SECONDS * 1_000 + 100));
 
 const GRAPH = `/?run=${RUN}&view=graph`;
-const line = (page: Page) =>
-  page.getByRole("article", { name: /^lands: /u }).locator(".node-budgets");
-const tile = (page: Page) => page.getByRole("group", { name: "Budgets" });
+const line = (page: Page) => cardLine(page, "lands");
 const tab = (page: Page) => page.getByRole("tab", { name: /^Budgets/u });
 const refresh = (page: Page) =>
   page.getByRole("button", { name: "Look for newer budget results" });
@@ -126,6 +125,7 @@ const LOOKS: readonly {
   {
     name: "returning after ten minutes",
     look: async (page) => {
+      // llmlint: ignore-block[tests_mirror_real_usage] a browser under test holds every page focused, so no window switch reaches the page as one; the event is what a real return dispatches, and the ten minutes beside it are the page's own clock.
       const sent = budgetRequests(page);
       // Nine minutes on, a page left open has asked nothing, returned to or not.
       await page.clock.fastForward("09:00");
@@ -136,6 +136,7 @@ const LOOKS: readonly {
       await page.waitForTimeout(300);
       expect(sent).toEqual([]);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      // llmlint: ignore-end[tests_mirror_real_usage]
     },
   },
   {
@@ -184,8 +185,9 @@ for (const [index, { name, look }] of LOOKS.entries()) {
       `${served.server.origin}/?run=${RUN}&node=lands&tab=budgets`,
     );
     await expect(tab(page)).toContainText(String(before));
-    const budget = (id: string) => page.locator(`li[data-budget="${id}"]`);
-    await expect(budget("fixed-later")).toHaveAttribute("data-state", "worse");
+    const list = page.getByRole("list", { name: "Budgets this node changed" });
+    const budget = (id: string) => budgetRow(list, id);
+    await expect(budget("fixed-later")).toContainText("Worse · ");
     await expect(refresh(page)).toBeEnabled();
     served.write({ repositories: [STORY] });
     await quietPasses();

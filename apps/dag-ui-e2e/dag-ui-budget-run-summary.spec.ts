@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  cardLine,
+  drawing,
+  rowsReading,
+  budgetTile as tile,
+} from "./budget-locators";
+import {
   HOSTED,
   head,
   LANDED,
@@ -51,9 +57,10 @@ const start = (name: string) =>
     runs: [{ run: RUN, nodes: [LANDED, EARLY] }],
   });
 
-const tile = (page: Page) => page.getByRole("group", { name: "Budgets" });
 const rows = (page: Page) =>
-  page.getByRole("list", { name: "Budgets this run changed" }).locator("> li");
+  page
+    .getByRole("list", { name: "Budgets this run changed" })
+    .getByRole("listitem");
 
 /** The size in σ each row says, in the order they stand. */
 async function sizes(page: Page): Promise<readonly number[]> {
@@ -68,10 +75,7 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
 }) => {
   world = await start("run-summary");
   await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
-  const line = (node: string) =>
-    page
-      .getByRole("article", { name: new RegExp(`^${node}: `, "u") })
-      .locator(".node-budgets");
+  const line = (node: string) => cardLine(page, node);
   await expect(line("lands")).toContainText("3 worse, 1 better");
   const early = /(\d+) worse, (\d+) better/u.exec(
     await line("early").innerText(),
@@ -84,7 +88,7 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
 
   // The three largest, and the rest counted until they are asked for.
   await expect(rows(page)).toHaveCount(3);
-  await expect(rows(page).first()).toHaveAttribute("data-budget", "steady-3");
+  await expect(rows(page).first()).toContainText(/^steady-3(?!\d)/u);
   await expect(rows(page).first()).toContainText(
     /\d+(\.\d+)? s\s*→\s*(to\s*)?200 s/u,
   );
@@ -100,16 +104,14 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
   expect(all.slice(0, 3)).toEqual(top);
   expect(all).toEqual([...all].sort((left, right) => right - left));
   // The list counts as worse exactly what the tile does.
-  const listed = await rows(page).evaluateAll((elements) =>
-    elements.map((element) => element.getAttribute("data-state")),
-  );
-  expect(listed.filter((state) => state === "worse")).toHaveLength(worse);
-  expect(listed.filter((state) => state === "better")).toHaveLength(better);
+  const list = page.getByRole("list", { name: "Budgets this run changed" });
+  await expect(rowsReading(list, "Worse")).toHaveCount(worse);
+  await expect(rowsReading(list, "Better")).toHaveCount(better);
 
   // Each row's baseline, value and drawing stand on one line with its change.
   for (const row of await rows(page).all()) {
-    const drawn = await row.locator(".obs-range-strip").boundingBox();
-    const values = await row.locator(".budget-values").boundingBox();
+    const drawn = await drawing(row).boundingBox();
+    const values = await row.getByText("→").first().boundingBox();
     if (drawn === null || values === null) throw new Error("a row not drawn");
     expect(values.x + values.width).toBeLessThanOrEqual(drawn.x);
     expect(values.y).toBeLessThan(drawn.y + drawn.height);
@@ -165,7 +167,7 @@ test.describe("on a phone", () => {
     await expect(fold).toContainText(/\+\d+(\.\d+)? s \(\+\d+%\)/u);
     await expect(fold).toContainText(/Worse · \d+(\.\d+)?σ/u);
     await fold.tap();
-    await expect(rows(page).first().locator(".obs-range-strip")).toBeVisible();
+    await expect(drawing(rows(page).first())).toBeVisible();
     await expect(rows(page).first()).toContainText("200 s");
     // Nothing reaches past the screen's edge.
     const overflow = await page.evaluate(

@@ -1,5 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  budgetsOf,
+  budgetTile,
+  cardLine,
+  drawing,
+  budgetRow as row,
+  rowsReading,
+} from "./budget-locators";
+import {
   HOSTED,
   head,
   LANDED,
@@ -27,8 +35,6 @@ const tabOf = (node: string) => `/?run=${RUN}&node=${node}&tab=budgets`;
 const panel = (page: Page) => page.getByRole("tabpanel", { name: /^Budgets/u });
 const changed = (page: Page) =>
   panel(page).getByRole("list", { name: "Budgets this node changed" });
-const row = (list: Locator, budget: string) =>
-  list.locator(`li[data-budget="${budget}"]`);
 
 /** What a drawing states of itself, and where each part of it stands. */
 interface Drawn {
@@ -48,8 +54,8 @@ interface Drawn {
 
 /** Read one drawing's geometry off the page, its better side first. */
 const drawn = (list: Locator, budget: string): Promise<Drawn> =>
-  row(list, budget)
-    .locator(".obs-range-strip")
+  drawing(row(list, budget))
+    // llmlint: ignore[e2e_uses_accessible_selectors] where each mark of the drawing stands against its number is the property under test, and only the shared package's `data-part` says which mark is which: the drawing is one image to a reader, its parts no roles of their own.
     .evaluate((svg) => {
       const part = (name: string) =>
         svg.querySelector(`[data-part="${name}"]`) ?? undefined;
@@ -162,11 +168,8 @@ test("every budget is drawn where its own numbers put it, worse always to the ri
   await page.goto(`${world.server.origin}${tabOf("one")}`);
   const list = changed(page);
   await expect(row(list, "throughput")).toBeVisible();
-  const budgets = await list
-    .locator("li")
-    .evaluateAll((rows) =>
-      rows.map((element) => element.getAttribute("data-budget") ?? ""),
-    );
+  const budgets = await budgetsOf(list);
+  expect(budgets).toContain("still-worse");
   for (const budget of budgets)
     expectOnOneScale(budget, await drawn(list, budget));
 
@@ -233,19 +236,17 @@ test("what became of each regression is said with the commit that ended it", asy
 
   // Worse and still worse alone are counted: none of those above, and not the
   // budget no commit moves, while the one only partly fixed is.
-  await expect(
-    list
-      .locator('li[data-state="worse"]')
-      .evaluateAll((rows) =>
-        rows.map((element) => element.getAttribute("data-budget")).sort(),
-      ),
-  ).resolves.toEqual(["frames", "partly-fixed", "still-worse"]);
+  expect([...(await budgetsOf(rowsReading(list, "Worse")))].sort()).toEqual([
+    "frames",
+    "partly-fixed",
+    "still-worse",
+  ]);
   await expect(row(list, "weather")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /^Budgets/u })).toContainText("3");
 
   // Each says when it was measured, and has its own link where it has one.
-  for (const line of await list.locator("li").all())
-    await expect(line.locator("time")).toHaveText(
+  for (const line of await list.getByRole("listitem").all())
+    await expect(line.getByRole("time")).toHaveText(
       /^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/u,
     );
   await expect(
@@ -301,20 +302,24 @@ test("thousands of results open on the largest changes, and any one is found", a
   });
   await page.goto(`${world.server.origin}${tabOf("many")}`);
   const list = changed(page);
-  await expect(list.locator("li")).toHaveCount(100);
-  await expect(list.locator("li").first()).toContainText(/^steady-1\d\d/u);
+  await expect(list.getByRole("listitem")).toHaveCount(100);
+  await expect(list.getByRole("listitem").first()).toContainText(
+    /^steady-1\d\d/u,
+  );
   await expect(panel(page)).toContainText(`of ${TOTAL.toLocaleString("en")}`);
 
   // The rest arrives as the end is scrolled near, and then there is no more.
-  await list.locator("li").last().scrollIntoViewIfNeeded();
-  await expect.poll(() => list.locator("li").count()).toBeGreaterThan(120);
+  await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => list.getByRole("listitem").count())
+    .toBeGreaterThan(120);
 
   // Any one of them is found by its name, moved or not.
   await panel(page)
     .getByRole("searchbox", { name: "Find a budget" })
     .fill("steady-1417");
   const matching = panel(page).getByRole("list", { name: "Matching budgets" });
-  await expect(matching.locator("li")).toHaveCount(1);
+  await expect(matching.getByRole("listitem")).toHaveCount(1);
   await expect(matching).toContainText("Normal");
   await panel(page)
     .getByRole("searchbox", { name: "Find a budget" })
@@ -329,8 +334,8 @@ test("thousands of results open on the largest changes, and any one is found", a
   const unmeasured = panel(page).getByRole("list", {
     name: "Budgets not measured",
   });
-  await expect(unmeasured.locator("li")).toHaveCount(40);
-  const first = unmeasured.locator("li").first();
+  await expect(unmeasured.getByRole("listitem")).toHaveCount(40);
+  const first = unmeasured.getByRole("listitem").first();
   await expect(first).toContainText("No result");
   await first
     .getByRole("button", { name: /^Why steady-\d+ is not measured$/u })
@@ -372,9 +377,7 @@ test("a node is judged by its own result's settings until a variable says otherw
   const read = async (served: BudgetWorld) => {
     const { origin } = served.server;
     await page.goto(`${origin}/?run=${RUN}&view=graph`);
-    const line = page
-      .getByRole("article", { name: /^lands: /u })
-      .locator(".node-budgets");
+    const line = cardLine(page, "lands");
     await expect(line).toContainText(/worse/u);
     const said = [await line.innerText()];
     const settings: string[] = [];
@@ -384,7 +387,7 @@ test("a node is judged by its own result's settings until a variable says otherw
     };
     await shown("Settings of this run's budgets");
     await page.goto(`${origin}/?run=${RUN}&view=overall`);
-    const tile = page.getByRole("group", { name: "Budgets" });
+    const tile = budgetTile(page);
     await expect(tile).toContainText(/worse/u);
     said.push(await tile.innerText());
     await shown("Settings of this run's budgets");
@@ -442,17 +445,16 @@ test.describe("on a phone", () => {
     });
     // The card's line is read and its node opened by touch.
     await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
-    const card = page.getByRole("article", { name: /^lands: /u });
-    await expect(card.locator(".node-budgets")).toContainText("3 worse");
+    await expect(cardLine(page, "lands")).toContainText("3 worse");
     await page.goto(`${world.server.origin}${tabOf("lands")}`);
     await expect(page.getByRole("tab", { name: /^Budgets/u })).toBeInViewport();
     const line = row(changed(page), "still-worse");
     const fold = line.getByRole("button", { name: /^still-worse/u });
     await expect(fold).toContainText(/\+\d+\.\d ms \(\+\d+%\)/u);
     await expect(fold).toContainText(/Worse · \d+\.\dσ/u);
-    await expect(line.locator(".obs-range-strip")).toHaveCount(0);
+    await expect(drawing(line)).toHaveCount(0);
     await fold.tap();
-    await expect(line.locator(".obs-range-strip")).toBeVisible();
+    await expect(drawing(line)).toBeVisible();
     await expect(line.getByRole("link", { name: "trace" })).toBeVisible();
     // An explanation opens by touch.
     const unconfirmed = row(changed(page), "unconfirmed");

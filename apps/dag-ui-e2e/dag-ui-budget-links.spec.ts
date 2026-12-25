@@ -19,8 +19,6 @@ const ANOTHERS = 15;
 
 const history = (page: Page) =>
   page.getByRole("region", { name: "Budget history" });
-const suspected = (page: Page) =>
-  history(page).locator(".obs-suspected-row, .obs-suspects").first();
 
 test("a node's budget opens its history, and the commit there opens the node again", async ({
   page,
@@ -73,10 +71,19 @@ test("a node's budget opens its history, and the commit there opens the node aga
   await expect(
     history(page).getByRole("heading", { name: "not-ours" }),
   ).toBeVisible();
-  const host = suspected(page).getByRole("link").first();
-  await expect(host).toHaveAttribute("href", /\/acme\/app\/commit\//u);
-  await expect(suspected(page)).toContainText(`commit ${ANOTHERS}`);
+  const anothers = history(page)
+    .getByRole("list", { name: "Regressions" })
+    .getByRole("listitem");
+  await expect(anothers).toContainText(`commit ${ANOTHERS}`);
+  await expect(anothers.getByRole("link").first()).toHaveAttribute(
+    "href",
+    /\/acme\/app\/commit\//u,
+  );
+  // This host's own is named on the same page, so its nodes have been read.
   await expect(
-    suspected(page).getByRole("link", { name: /^Open node/u }),
-  ).toHaveCount(0);
+    history(page).getByRole("link", { name: /^Open node/u }),
+  ).toHaveCount(1);
+  await expect(anothers.getByRole("link", { name: /^Open node/u })).toHaveCount(
+    0,
+  );
 });
