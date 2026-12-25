@@ -39,7 +39,7 @@
       "outputs": []
     },
     "test": {
-      "//": "Fresh timings on a release build, with nothing beside them and its telemetry what `budgets` reads, so never cached: apiServerSurface is among its inputs because that is what it measures. Writes through the real CLI, so it provisions the sibling. Of the 20 repositories its budget views read, one's history is read for real and the other 19's cache files are written from it under their own names (budget-cache.ts), since all published the same and one read is minutes of a core; the library checks those files as it does its own.",
+      "//": "Fresh timings on a release build, with nothing beside them and its telemetry what `budgets` reads, so never cached: apiServerSurface is among its inputs because that is what it measures. Writes through the real CLI, so it provisions the sibling. Of the 20 repositories its budget views read, one is read for real and the other 19 are filled from its cache files to save minutes of a core each (manager ruling a67; budget-cache.ts says how that is held to the library).",
       "command": "npx playwright test --config apps/dag-ui-e2e/read-latency/read-latency.config.ts --project=budgets",
       "cache": false,
       "parallelism": false,

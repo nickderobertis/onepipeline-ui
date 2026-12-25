@@ -133,6 +133,10 @@ test("a link of the page opens beside it when a new tab is asked for", async ({
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
   await page.goto(`${world.server.origin}/?run=${RUN}&node=lands&tab=budgets`);
+  // The opening look draws the rows again, which a click must not land across.
+  await expect(
+    page.getByRole("button", { name: "Look for newer budget results" }),
+  ).toBeEnabled();
   const opened = context.waitForEvent("page");
   await page
     .getByRole("link", { name: "still-worse: open its history" })

@@ -7,6 +7,7 @@
 // download, and for a listing nothing changed in it charges nothing. Every request
 // is added to `asked.log`, so a journey can tell a page that looked from one that
 // did not. A file named `down` in the directory is a host that cannot be reached,
+// one named `slow` a host whose answer takes the milliseconds it holds to arrive,
 // and a repository whose own holds `same-as` published what the one it names did,
 // under its own name.
 import { createHash } from "node:crypto";
@@ -129,4 +130,12 @@ const answers = {
     };
   },
 };
-process.stdout.write(JSON.stringify(answers[request.op]()));
+const answer = JSON.stringify(answers[request.op]());
+const slow = join(root, "slow");
+if (existsSync(slow)) {
+  const milliseconds = Number(readFileSync(slow, "utf8"));
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 0)
+    refuse(`${slow} is a number of milliseconds, not ${milliseconds}`);
+  await new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+process.stdout.write(answer);

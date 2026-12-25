@@ -111,6 +111,58 @@ test("a result that arrives as a live node's checks end replaces the promise of 
   expect(looks).toBeLessThanOrEqual(2);
 });
 
+test("what a run says while a look is out is looked at once that look is over", async ({
+  page,
+}) => {
+  const { changes = [], ...before } = { ...STORY, landed: LANDS };
+  const served = await startBudgetWorld("live-meanwhile", {
+    repositories: [before],
+    runs: [
+      {
+        run: RUN,
+        nodes: [
+          {
+            id: "lands",
+            repository: HOSTED,
+            heads: [head("a")],
+            settled: false,
+            checked: false,
+          },
+        ],
+      },
+    ],
+  });
+  world = served;
+  await lookOver(page, () => page.goto(`${served.server.origin}${GRAPH}`));
+  await expect(line(page)).toHaveText("Budgets come with CI");
+
+  // How many looks are out at once, and how many there were.
+  const looks = { out: 0, most: 0, all: 0 };
+  const isLook = (url: string) => url.endsWith("/budgets/refresh");
+  page.on("request", (request) => {
+    if (!isLook(request.url())) return;
+    looks.out += 1;
+    looks.all += 1;
+    looks.most = Math.max(looks.most, looks.out);
+  });
+  page.on("requestfinished", (request) => {
+    if (isLook(request.url())) looks.out -= 1;
+  });
+  served.slow(2_000);
+  const asked = served.asked();
+  await page.goto(`${served.server.origin}/?run=${RUN}&view=overall`);
+  await expect.poll(served.asked).toBeGreaterThan(asked);
+  // The host has been asked and has what it will answer, which is not this yet.
+  await page.waitForTimeout(500);
+  served.write({
+    repositories: [{ ...before, changes }],
+    checks: [{ run: RUN, node: "lands", repository: HOSTED, finished: true }],
+  });
+  await expect(tile(page)).toContainText(/\d+ worse/u, { timeout: 30_000 });
+  await expect(refresh(page)).toBeEnabled({ timeout: 30_000 });
+  expect(looks).toEqual({ out: 0, most: 1, all: 2 });
+});
+
 /** The three moments a page looks again at a run nothing happens to any more. */
 const LOOKS: readonly {
   readonly name: string;

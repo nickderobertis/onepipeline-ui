@@ -361,6 +361,42 @@ test("thousands of results open on the largest changes, and any one is found", a
   await expect(first.getByRole("tooltip")).not.toBeEmpty();
 });
 
+test("an answer that arrives after a newer search's does not take its place", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-overlap", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  await page.goto(`${world.server.origin}${tabOf("lands")}`);
+  await expect(row(changed(page), "still-worse")).toBeVisible();
+  let arrive = () => {};
+  const arrives = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  // llmlint: ignore[e2e_not_mocked] the server's own answer is what arrives, only later: one request held on the network behind the next, an order no corpus can make two reads of one server take.
+  await page.route(
+    /\/nodes\/lands\/budgets\?search=steady&/u,
+    async (route) => {
+      await arrives;
+      await route.continue();
+    },
+  );
+  const find = panel(page).getByRole("searchbox", { name: "Find a budget" });
+  const held = page.waitForRequest(/search=steady&/u);
+  await find.fill("steady");
+  await held;
+  await find.fill("frames");
+  const matching = panel(page).getByRole("list", { name: "Matching budgets" });
+  await expect(matching.getByRole("listitem")).toHaveCount(1);
+  const late = page.waitForResponse(/search=steady&/u);
+  arrive();
+  await (await late).finished();
+  await page.waitForTimeout(300);
+  await expect(matching.getByRole("listitem")).toHaveCount(1);
+  await expect(row(matching, "frames")).toBeVisible();
+});
+
 test("budgets as expected are folded away, and read once they are opened", async ({
   page,
 }) => {

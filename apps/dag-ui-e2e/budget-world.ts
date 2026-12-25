@@ -60,6 +60,8 @@ export interface BudgetWorld {
   ) => Readonly<Record<string, readonly string[]>>;
   /** Whether the repositories' host can be reached. */
   readonly reachable: (reachable: boolean) => void;
+  /** Have the host's every answer take this long to arrive. */
+  readonly slow: (milliseconds: number) => void;
   /** How many requests the repositories' host was sent. */
   readonly asked: () => number;
 }
@@ -124,6 +126,8 @@ export async function startBudgetWorld(
       if (reachable) rmSync(down);
       else writeFileSync(down, "");
     },
+    slow: (milliseconds) =>
+      writeFileSync(join(published, "slow"), String(milliseconds)),
     asked: () =>
       existsSync(log) ? readFileSync(log, "utf8").split("\n").length - 1 : 0,
   };
