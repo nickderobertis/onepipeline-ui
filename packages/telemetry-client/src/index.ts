@@ -5,6 +5,9 @@ import {
   type ArtifactContent,
   apiErrorSchema,
   artifactContentSchema,
+  BUDGET_PATHS,
+  type CommitNodes,
+  commitNodesSchema,
   type DagConversation,
   dagConversationSchema,
   type HostShutdownScope,
@@ -19,7 +22,10 @@ import {
   humanItemDetailSchema,
   humanItemListSchema,
   humanItemReceiptSchema,
+  type NodeBudgetsPage,
+  type NodeBudgetsQuery,
   type NodeStreamLine,
+  nodeBudgetsPageSchema,
   nodeStreamLineSchema,
   type ProjectAgents,
   type ProjectDetail,
@@ -31,12 +37,14 @@ import {
   projectOutputsSchema,
   type RenderedRoot,
   type RunAgents,
+  type RunBudgets,
   type RunDetail,
   type RunList,
   type RunStatus,
   type RunTimeline,
   renderedRootSchema,
   runAgentsSchema,
+  runBudgetsSchema,
   runDetailSchema,
   runListSchema,
   runStatusSchema,
@@ -777,6 +785,42 @@ export class TelemetryClient {
       this.#url(API_V2_PATHS.nodeAgents(runId, nodeId)),
       runAgentsSchema.parse,
     );
+  }
+
+  /** What each node's change did to its repository's budgets; never in a run's detail. */
+  async getRunBudgets(runId: string): Promise<RunBudgets> {
+    requireOpaqueId(runId, "run ID");
+    return this.#request(
+      this.#url(BUDGET_PATHS.run(runId)),
+      runBudgetsSchema.parse,
+    );
+  }
+
+  /** One page of what one node's change did to its repository's budgets. */
+  async getNodeBudgets(
+    runId: string,
+    nodeId: string,
+    query: NodeBudgetsQuery = {},
+  ): Promise<NodeBudgetsPage> {
+    requireOpaqueId(runId, "run ID");
+    requireOpaqueId(nodeId, "node ID");
+    const url = this.#url(BUDGET_PATHS.node(runId, nodeId));
+    for (const state of query.state ?? [])
+      url.searchParams.append("state", state);
+    if (query.search) url.searchParams.set("search", query.search);
+    if (query.sort !== undefined) url.searchParams.set("sort", query.sort);
+    if (query.cursor !== undefined)
+      url.searchParams.set("cursor", query.cursor);
+    if (query.limit !== undefined)
+      url.searchParams.set("limit", String(query.limit));
+    return this.#request(url, nodeBudgetsPageSchema.parse);
+  }
+
+  /** Which runs' nodes landed these commits; one no run here landed is left out. */
+  async getCommitNodes(shas: readonly string[]): Promise<CommitNodes> {
+    const url = this.#url(BUDGET_PATHS.commitNodes);
+    for (const sha of shas) url.searchParams.append("sha", sha);
+    return this.#request(url, commitNodesSchema.parse);
   }
 
   /** The union over a project's runs, under the same id {@link getProject} takes. */
