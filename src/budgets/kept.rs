@@ -118,6 +118,23 @@ struct ReadUnit {
     epoch: DateTime<Utc>,
 }
 
+/// Whether a repository ever saved a result.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Saves {
+    /// None is known of, which says nothing against there being one.
+    #[default]
+    Unknown,
+    Known,
+}
+
+/// What a look at a repository brought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Brought {
+    Newer,
+    Nothing,
+}
+
 /// What is remembered of one repository's looks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Looks {
@@ -125,9 +142,8 @@ struct Looks {
     epoch: Option<DateTime<Utc>>,
     /// The newest look known to have found nothing newer than that.
     seen: Option<DateTime<Utc>>,
-    /// Whether it ever saved a result.
     #[serde(default)]
-    saved: bool,
+    saves: Saves,
 }
 
 /// The judgements kept for one host.
@@ -224,14 +240,14 @@ impl Kept {
         looks.epoch
     }
 
-    /// After a look at `unit`, read last at `before`: whether it `changed`.
-    pub fn looked(&self, unit: &Unit, before: Option<DateTime<Utc>>, changed: bool) {
+    /// After a look at `unit`, read last at `before`, which `brought` this.
+    pub fn looked(&self, unit: &Unit, before: Option<DateTime<Utc>>, brought: Brought) {
         let Some(read) = self.read_at(unit) else {
             return;
         };
         let _writing = lock(&self.writing);
         let mut looks = self.looks_of(unit);
-        if changed || looks.seen != before {
+        if brought == Brought::Newer || looks.seen != before {
             looks.epoch = Some(read);
         }
         looks.seen = Some(read);
@@ -244,15 +260,15 @@ impl Kept {
 
     /// Whether `unit` is known to have saved a result.
     pub fn has_saved(&self, unit: &Unit) -> bool {
-        self.looks_of(unit).saved
+        self.looks_of(unit).saves == Saves::Known
     }
 
     /// Remember that `unit` saved one, which nothing later undoes.
     pub fn saved(&self, unit: &Unit) {
         let _writing = lock(&self.writing);
         let mut looks = self.looks_of(unit);
-        if !looks.saved {
-            looks.saved = true;
+        if looks.saves != Saves::Known {
+            looks.saves = Saves::Known;
             self.put(&looks_key(unit), &looks);
         }
     }

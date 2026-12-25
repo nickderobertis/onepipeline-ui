@@ -41,7 +41,7 @@ use crate::error::ApiError;
 use crate::store::RunStore;
 
 use changes::{Branch, Change, Index, Repository, Results};
-use kept::{Judgement, Kept};
+use kept::{Brought, Judgement, Kept};
 
 /// How many of a run's changed budgets its summary lists.
 const MOVED_ROWS: usize = 20;
@@ -825,8 +825,12 @@ impl Judge {
 
     fn after_look(&self, before: Vec<(Unit, Option<DateTime<Utc>>)>, found: &Refreshed) {
         for (unit, read) in before {
-            let changed = found.changed.contains(&unit.repository);
-            self.kept.looked(&unit, read, changed);
+            let brought = if found.changed.contains(&unit.repository) {
+                Brought::Newer
+            } else {
+                Brought::Nothing
+            };
+            self.kept.looked(&unit, read, brought);
         }
     }
 }

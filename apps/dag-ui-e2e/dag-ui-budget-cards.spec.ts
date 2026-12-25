@@ -183,3 +183,29 @@ test("budgets whose own code cannot be fetched leave the graph as it was", async
   await expect(card(page, "lands")).toContainText("Budgets unavailable");
   await expect(card(page, "lands")).toContainText("DONE", { ignoreCase: true });
 });
+
+test("a count beside a name is left out where its code cannot be fetched", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("cards-no-badge", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  const address = `${world.server.origin}/?run=${RUN}&node=lands`;
+  await page.goto(address);
+  const tab = page.getByRole("tab", { name: /^Budgets/u });
+  await expect(tab).toContainText("3");
+
+  // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen to one script and to nothing else of the page.
+  await page.route(/\/assets\/lists-/u, (route) =>
+    route.abort("connectionreset"),
+  );
+  const unfetched = page.waitForEvent("requestfailed", (request) =>
+    /\/assets\/lists-/u.test(request.url()),
+  );
+  await page.reload();
+  await unfetched;
+  await expect(tab).toHaveText("Budgets");
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+});

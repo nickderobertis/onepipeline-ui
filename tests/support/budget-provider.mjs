@@ -61,6 +61,8 @@ const sameAs = join(directoryOf(repository), "same-as");
 const published = existsSync(sameAs)
   ? readFileSync(sameAs, "utf8")
   : repository;
+if (repository !== "" && !REPOSITORY.test(published))
+  refuse(`${sameAs} names no repository: ${published}`);
 const directory = directoryOf(published);
 const text = (path) => {
   const written = readFileSync(path, "utf8");
@@ -72,6 +74,14 @@ const read = (name) => {
   const path = join(directory, name);
   return existsSync(path) ? text(path) : "[]";
 };
+/** What the list `written` as `name` holds, each naming itself by `field`. */
+const listOf = (name, written, field) => {
+  const every = JSON.parse(written);
+  const named = (one) => typeof one?.[field] === "string";
+  if (!Array.isArray(every) || !every.every(named))
+    refuse(`${name} of ${published} is no list of what has a ${field}`);
+  return every;
+};
 
 const answers = {
   workspace: () => {
@@ -79,7 +89,8 @@ const answers = {
     process.exit(1);
   },
   entries: () => {
-    const listing = read(`${request.artifact}.json`);
+    const name = `${request.artifact}.json`;
+    const listing = read(name);
     const revision = createHash("sha256").update(listing).digest("hex");
     if (request.revision === revision) {
       return {
@@ -90,7 +101,7 @@ const answers = {
         cost: { requests: 1, charged: 0 },
       };
     }
-    const every = JSON.parse(listing);
+    const every = listOf(name, listing, "key");
     const held = every.findIndex((entry) => entry.key === request.after);
     const newer = held === -1 ? every : every.slice(0, held);
     return {
@@ -109,7 +120,7 @@ const answers = {
     return { files, cost: { requests: 1, charged: 1 } };
   },
   commits: () => {
-    const every = JSON.parse(read("commits.json"));
+    const every = listOf("commits.json", read("commits.json"), "sha");
     const held = every.findIndex((commit) => commit.sha === request.after);
     return {
       commits: held === -1 ? every : every.slice(0, held),
