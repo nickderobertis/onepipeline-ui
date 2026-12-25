@@ -52,7 +52,8 @@
       "//": "The tool-fold fixture is shared with the crate's own fold test (dispatch-list.test.ts reads it), so an edit to it re-runs both.",
       "inputs": [
         "default",
-        "{workspaceRoot}/tests/fixtures/turn-activity-tools.json"
+        "{workspaceRoot}/tests/fixtures/turn-activity-tools.json",
+        "{workspaceRoot}/tests/fixtures/run-node-budgets.json"
       ]
     },
     "typecheck": {

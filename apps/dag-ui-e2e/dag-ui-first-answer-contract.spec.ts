@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { LANDED, RUN, STORY } from "./budget-story";
+import { startBudgetWorld } from "./budget-world";
 import { runs } from "./fixture-facts";
 
 /**
@@ -35,6 +37,8 @@ declare global {
 const DRAWN =
   '[role="group"][aria-label="DAG execution graph"], section[aria-label="Run metrics"], section[aria-label="Node timeline"]';
 // llmlint: ignore-end[e2e_uses_accessible_selectors]
+
+const SUBSCRIPTIONS = "/api/v2/subscriptions";
 
 type Json = Record<string | number, unknown>;
 type Path = readonly (string | number)[];
@@ -251,4 +255,43 @@ test("an answer missing or mistyping any field the first screen draws shows its 
       }
     }),
   );
+});
+
+test("a run whose nodes changed budgets answers first without them, and asks for them once its first screen is drawn", async ({
+  page,
+}) => {
+  const world = await startBudgetWorld("first-answer", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  try {
+    const { origin } = world.server;
+    for (const view of ["view=graph", "view=overall", "node=lands"]) {
+      const sent: string[] = [];
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (pathname.startsWith("/api/")) sent.push(pathname);
+      });
+      const first = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === SUBSCRIPTIONS,
+      );
+      const read = page.waitForRequest((request) =>
+        request.url().endsWith(`/runs/${RUN}/budgets`),
+      );
+      await page.goto(`${origin}/?run=${RUN}&${view}`);
+      const answer = await (await first).text();
+      expect(answer).toContain(RUN);
+      expect(answer.match(/"[^"]*budget[^"]*":/giu) ?? []).toEqual([]);
+      // They are read, and only after the answer the first screen is drawn from.
+      await read;
+      expect(sent.indexOf(SUBSCRIPTIONS)).toBeGreaterThanOrEqual(0);
+      expect(
+        sent.findIndex((path) => path.includes("budgets")),
+        `${view} asks for budgets after its first answer`,
+      ).toBeGreaterThan(sent.indexOf(SUBSCRIPTIONS));
+      page.removeAllListeners("request");
+    }
+  } finally {
+    await world.server.stop();
+  }
 });
