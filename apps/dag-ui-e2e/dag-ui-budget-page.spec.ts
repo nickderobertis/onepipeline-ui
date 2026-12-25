@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { budgetRow } from "./budget-locators";
-import { LANDED, LANDS, RUN, STORY } from "./budget-story";
+import { LANDED, LANDS, type Repository, RUN, STORY } from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
 
 /**
@@ -150,6 +150,76 @@ test("a repository whose results cannot be read is said on the page, with why", 
     .getByRole("button", { name: "Look for newer results" })
     .click();
   await expect(budgetRow(history(page), "still-worse").first()).toBeVisible();
+});
+
+test("the number beside the page's name follows what a look finds, on a run and on the page", async ({
+  page,
+}) => {
+  // Each repository's base has yet to fix one regression it holds open.
+  const web: Repository = {
+    repository: WEB,
+    commits: 40,
+    budgets: [
+      {
+        id: "page-weight",
+        mean: 300,
+        noise: 3,
+        events: [{ shift: { at: 20, by: 12 } }, { fix: { at: 32 } }],
+      },
+    ],
+  };
+  const served = await startBudgetWorld(
+    "page-count",
+    {
+      repositories: [
+        { ...STORY, landed: LANDS + 5 },
+        { ...web, landed: 30 },
+      ],
+      runs: [
+        { run: RUN, nodes: [LANDED] },
+        {
+          run: "web-run",
+          nodes: [{ ...LANDED, repository: `github.com/${WEB}` }],
+        },
+      ],
+    },
+    { quietSeconds: 1 },
+  );
+  world = served;
+  // The server's own quiet time, in which a second look finds what the first did.
+  const quietPasses = () => page.waitForTimeout(1_100);
+  const entry = page.getByRole("button", { name: /^Budgets/u });
+  const count = async () => Number(/\d+/u.exec(await entry.innerText())?.[0]);
+  const again = page.getByRole("button", {
+    name: "Look for newer budget results",
+  });
+
+  await page.goto(`${served.server.origin}/?run=${RUN}&view=overall`);
+  await expect(entry).toContainText(/\d/u);
+  await expect(again).toBeEnabled();
+  const opened = await count();
+  served.write({ repositories: [STORY] });
+  await quietPasses();
+  expect(await count()).toBe(opened);
+  await again.click();
+  await expect.poll(count).toBeLessThan(opened);
+  const left = await count();
+
+  await entry.click();
+  const open = history(page).getByRole("region", { name: /Open regressions/u });
+  await expect(open.getByRole("listitem")).toHaveCount(left);
+  await expect(budgetRow(open, "page-weight")).toHaveCount(1);
+  // Named by the page itself, and only while no look is out.
+  const onPage = history(page).getByRole("button", {
+    name: "Look for newer results",
+  });
+  await expect(onPage).toBeEnabled();
+  served.write({ repositories: [web] });
+  await quietPasses();
+  await onPage.click();
+  await expect(budgetRow(open, "page-weight")).toHaveCount(0);
+  await expect.poll(count).toBe(left - 1);
+  await expect(open.getByRole("listitem")).toHaveCount(left - 1);
 });
 
 test("no row reaches past its card beside the sidebar", async ({ page }) => {
