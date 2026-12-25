@@ -1039,6 +1039,33 @@ fn the_settings_repositories_are_listed_beside_the_ones_runs_changed() {
     assert_eq!(units["units"].as_array().map(Vec::len), Some(3));
 }
 
+/// A request to look that onebudgetspec refuses asks the host nothing first.
+#[test]
+fn a_refused_look_asks_the_host_nothing() {
+    let host = Host::new();
+    host.publish(&story());
+    host.run(RUN, &[Node::new("lands", REPOSITORY, &head('a'))]);
+    let published = host.published.clone();
+    let server = serve(host, &[]);
+    for (path, body, status) in [
+        ("refresh", "{", 400),
+        ("refresh", r#"{"units":"acme/app"}"#, 400),
+        ("refresh", r#"{"units":["acme/app",""]}"#, 404),
+        ("refresh", r#"{"units":["acme/app","acme/unknown"]}"#, 404),
+        ("refresh?since=yesterday", "{}", 400),
+        ("list", "{}", 405),
+    ] {
+        let refused = http::post(server.address, &format!("/api/v2/budgets/{path}"), body);
+        assert_eq!(refused.status, status, "{path} {body}: {}", refused.body);
+        assert_eq!(asked(&published), 0, "{path} {body}");
+    }
+    for body in ["", "{}", r#"{"units":null}"#, r#"{"units":["acme/app"]}"#] {
+        let looked = http::post(server.address, "/api/v2/budgets/refresh", body);
+        assert_eq!(looked.status, 200, "{body}: {}", looked.body);
+        assert!(asked(&published) > 0, "{body}");
+    }
+}
+
 /// A node's budgets by name stand in the order onebudgetspec lists the repository's.
 #[test]
 fn a_nodes_budgets_by_name_stand_as_onebudgetspec_lists_them() {

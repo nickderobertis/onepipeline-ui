@@ -444,7 +444,8 @@ async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) ->
     if let Some(opening) = Opening::of(&request) {
         return opened(budgets, judge, opening, request, next).await;
     }
-    if request.method() != Method::POST {
+    let refresh = request.uri().path().ends_with("/refresh") && request.uri().query().is_none();
+    if request.method() != Method::POST || !refresh {
         return next.run(request).await;
     }
     let (parts, body) = request.into_parts();
@@ -576,22 +577,33 @@ async fn opened(
 struct RefreshRequest {
     /// Only ever compared with the names of the repositories already known.
     #[serde(default)]
-    units: Vec<Repository>,
+    units: Option<Vec<Repository>>,
 }
 
 impl Budgets {
-    /// The repositories a refresh request names, every one when it names none.
-    /// What it says wrongly is the mounted route's to refuse.
+    /// The repositories a refresh request names, every one when it names none, and
+    /// none when the mounted route will refuse it: nothing is asked for a request
+    /// that cannot be read or names a repository not answered for.
     fn looking_at(&self, asked: &[u8]) -> Vec<Unit> {
-        let named = serde_json::from_slice::<RefreshRequest>(asked)
-            .unwrap_or_default()
-            .units;
-        self.units
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
+        let request = if asked.iter().all(u8::is_ascii_whitespace) {
+            RefreshRequest::default()
+        } else {
+            match serde_json::from_slice(asked) {
+                Ok(request) => request,
+                Err(_) => return Vec::new(),
+            }
+        };
+        let named = request.units.unwrap_or_default();
+        let units = self.units.read().unwrap_or_else(PoisonError::into_inner);
+        let known: Vec<Repository> = units.iter().map(Repository::of).collect();
+        if !named.iter().all(|name| known.contains(name)) {
+            return Vec::new();
+        }
+        units
             .iter()
-            .filter(|unit| named.is_empty() || named.contains(&Repository::of(unit)))
-            .cloned()
+            .zip(&known)
+            .filter(|(_, name)| named.is_empty() || named.contains(name))
+            .map(|(unit, _)| unit.clone())
             .collect()
     }
 }
