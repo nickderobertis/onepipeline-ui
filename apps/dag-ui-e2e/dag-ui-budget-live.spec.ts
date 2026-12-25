@@ -47,6 +47,31 @@ function budgetRequests(page: Page): readonly string[] {
   return sent;
 }
 
+/**
+ * Resolves once the look `page` opens with is over: a look asks the host and then
+ * reads the run again, so it is over when no budget request is out for a second.
+ */
+async function lookOver(page: Page, open: () => Promise<unknown>) {
+  const out = new Set<unknown>();
+  let looked = false;
+  let quietSince = Date.now();
+  const isBudgets = (url: string) => /\/budgets(\/|$)/u.test(url);
+  page.on("request", (request) => {
+    if (isBudgets(new URL(request.url()).pathname)) out.add(request);
+  });
+  page.on("requestfinished", (request) => {
+    if (!out.delete(request)) return;
+    looked ||= request.url().endsWith("/refresh");
+    quietSince = Date.now();
+  });
+  await open();
+  await expect
+    .poll(() => looked && out.size === 0 && Date.now() - quietSince > 1_000, {
+      timeout: 30_000,
+    })
+    .toBe(true);
+}
+
 test("a result that arrives as a live node's checks end replaces the promise of one", async ({
   page,
 }) => {
@@ -62,10 +87,10 @@ test("a result that arrives as a live node's checks end replaces the promise of 
     repositories: [before],
     runs: [{ run: RUN, nodes: [working] }],
   });
-  await page.goto(`${world.server.origin}${GRAPH}`);
+  const { origin } = world.server;
+  await lookOver(page, () => page.goto(`${origin}${GRAPH}`));
   await expect(line(page)).toHaveText("Budgets come with CI");
   await page.evaluate(() => Object.assign(window, { neverReloaded: true }));
-  await page.waitForLoadState("networkidle");
 
   const sent = budgetRequests(page);
   world.write({ repositories: [{ ...before, changes }] });

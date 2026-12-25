@@ -17,7 +17,6 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { Suspense } from "react";
 import { DomainBadge } from "../../lib/sealed/Sealed";
 import { BudgetCardLine } from "../budgets";
 
@@ -108,14 +107,10 @@ export function DagNodeCard({ data }: NodeProps<DagFlowNode>) {
         </span>
       )}
       {data.budgets !== undefined && (
-        <Suspense fallback={<span className="node-budgets" />}>
-          <BudgetCardLine
-            budgets={data.budgets}
-            {...(data.lookedAt === undefined
-              ? {}
-              : { lookedAt: data.lookedAt })}
-          />
-        </Suspense>
+        <BudgetCardLine
+          budgets={data.budgets}
+          {...(data.lookedAt === undefined ? {} : { lookedAt: data.lookedAt })}
+        />
       )}
       <Handle type="source" position={Position.Right} />
     </article>

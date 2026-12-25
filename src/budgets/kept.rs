@@ -287,6 +287,19 @@ impl Kept {
         })
     }
 
+    /// The largest rows of a kept judgement, which are read without the thousands
+    /// after them.
+    pub fn opening_of(
+        &self,
+        unit: &Unit,
+        change: &Change,
+        settings: &str,
+    ) -> Option<Arc<Document>> {
+        let basis = self.basis(unit, change, settings)?;
+        let entry: Entry<HistoryChange> = self.get(&key("opening-rows", change))?;
+        (entry.basis == basis).then(|| Arc::new(Document::from(entry.value)))
+    }
+
     /// Keep what `change` was judged to be while `unit`'s history was at `epoch`.
     pub fn keep(
         &self,
@@ -312,6 +325,13 @@ impl Kept {
             &Entry {
                 basis: basis.clone(),
                 value: whole,
+            },
+        );
+        self.put(
+            &key("opening-rows", change),
+            &Entry {
+                basis: basis.clone(),
+                value: document.opening(),
             },
         );
         self.put(

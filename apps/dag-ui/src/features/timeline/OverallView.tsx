@@ -23,7 +23,7 @@ import type {
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import type { EventType } from "@onepipeline-ui/timeline-categories";
 import { Activity, Clock3, Cpu, Layers3, TriangleAlert, X } from "lucide-react";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { LOADING_TEXT, loaded } from "../../lib/loading";
 import { RunStateBadge } from "../../lib/RunStateBadge";
 import {
@@ -244,21 +244,15 @@ export function OverallView({
               }
             />
             {hasBudgets && budgets.run !== undefined && (
-              <Suspense>
-                <BudgetMetric run={budgets.run} />
-              </Suspense>
+              <BudgetMetric run={budgets.run} />
             )}
             <RunDetails detail={detail} runLoaded={runLoaded} status={status} />
           </section>
           {hasBudgets && budgets.run !== undefined && (
-            <Suspense>
-              <RunBudgetList looks={budgets} run={budgets.run} runId={runId} />
-            </Suspense>
+            <RunBudgetList looks={budgets} run={budgets.run} runId={runId} />
           )}
           {budgets.run === undefined && budgets.error !== undefined && (
-            <Suspense>
-              <RunBudgetsUnread looks={budgets} />
-            </Suspense>
+            <RunBudgetsUnread looks={budgets} />
           )}
           <Card className="gap-0 py-[15px]">
             <CardContent className="px-[15px]">

@@ -1,13 +1,7 @@
 import { Button, ScrollArea, Separator } from "@oneharness/ui";
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  type Ref,
-  Suspense,
-  useRef,
-} from "react";
+import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
 
 /** The nesting level a row is drawn at, as the custom property its CSS indents by. */
 const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
@@ -161,11 +155,7 @@ export function RunNavigation({
                 variant="ghost"
               >
                 Budgets
-                {worseBudgets > 0 && (
-                  <Suspense>
-                    <WorseBadge count={worseBudgets} />
-                  </Suspense>
-                )}
+                {worseBudgets > 0 && <WorseBadge count={worseBudgets} />}
               </Button>
             )}
           </div>

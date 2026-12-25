@@ -13,7 +13,7 @@ import {
   Position,
   ReactFlow,
 } from "@xyflow/react";
-import { Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import {
   awaitedLine,
   cardLines,
@@ -201,9 +201,7 @@ export function DagGraph({
       {runBudgets !== undefined && runBudgets.nodes.length > 0 && (
         <div className="graph-budgets">
           <span>Budgets</span>
-          <Suspense>
-            <BudgetSettings nodes={runBudgets.nodes} of="this run's budgets" />
-          </Suspense>
+          <BudgetSettings nodes={runBudgets.nodes} of="this run's budgets" />
         </div>
       )}
       {/* The keyboard path to the graph, and the only reading of it available without

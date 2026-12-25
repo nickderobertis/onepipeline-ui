@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { NodeView } from "../../lib/run-model";
 import { asError } from "../../lib/useRead";
 import { publicationsOf, repositoriesOf } from "./budget-model";
+import { loadRunPlaces } from "./places";
 
 /** How long after the last look a person's return looks again. */
 const LOOK_AGAIN_AFTER_MS = 10 * 60 * 1000;
@@ -133,6 +134,9 @@ export function useBudgetLooks({
             : { runId: id, version: was.version, found: was.found }),
           looking: true,
         }));
+        // Side by side: what draws them is there when they are.
+        if (repositoriesOf(current.current.nodes, undefined).length > 0)
+          loadRunPlaces();
         let run =
           (before.runId === id ? before.run : undefined) ?? (await read());
         do {

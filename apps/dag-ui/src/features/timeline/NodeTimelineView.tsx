@@ -33,7 +33,6 @@ import {
 import {
   Fragment,
   memo,
-  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -253,9 +252,7 @@ export function NodeTimelineView({
                 <TabsTrigger data-tab={value} key={value} value={value}>
                   {label}
                   {value === "budgets" && ownBudgets !== undefined && (
-                    <Suspense>
-                      <WorseBadge count={ownBudgets.totals.worse} />
-                    </Suspense>
+                    <WorseBadge count={ownBudgets.totals.worse} />
                   )}
                 </TabsTrigger>
               ))}
@@ -356,15 +353,13 @@ export function NodeTimelineView({
           </dl>
         </TabsContent>
         <TabsContent className="node-tab-panel" value="budgets">
-          <Suspense>
-            <NodeBudgetsTab
-              client={client}
-              looks={budgets}
-              nodeId={node.id}
-              runId={runId}
-              {...(ownBudgets === undefined ? {} : { budgets: ownBudgets })}
-            />
-          </Suspense>
+          <NodeBudgetsTab
+            client={client}
+            looks={budgets}
+            nodeId={node.id}
+            runId={runId}
+            {...(ownBudgets === undefined ? {} : { budgets: ownBudgets })}
+          />
         </TabsContent>
         <TabsContent className="node-tab-panel" value="remote">
           {!runLoaded && <p className="loading-value">{LOADING_TEXT}</p>}

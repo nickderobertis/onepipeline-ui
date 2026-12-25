@@ -98,6 +98,16 @@ pub(crate) struct NodeBudgetsQuery {
 }
 
 impl NodeBudgetsQuery {
+    /// Whether it is what a tab opens on: the largest rows of all, and no more of
+    /// them than are kept apart for it.
+    fn opens(&self) -> bool {
+        self.search.is_none()
+            && self.states.is_empty()
+            && self.sort == Sort::Change
+            && self.cursor.is_none()
+            && self.limit.unwrap_or(PAGE_ROWS).get() <= OPENING_ROWS
+    }
+
     /// Parse a raw query string.
     ///
     /// # Errors
@@ -309,10 +319,20 @@ impl Budgets {
             .into_iter()
             .find(|change| change.node == node.as_str())
             .ok_or_else(|| ApiError::NodeNotFound(node.clone()))?;
-        let document = self
-            .judge()?
-            .document(&self.unit(&change.unit), &change)?
-            .page(query)?;
+        let (judge, unit) = (self.judge()?, self.unit(&change.unit));
+        let document = if query.opens() {
+            let opening = judge.opening(&unit, &change)?;
+            // The rest is what a search or a scroll asks for next, and reading
+            // thousands of rows is what they would otherwise wait on.
+            let (judge, unit, change) = (judge.clone(), unit.clone(), change.clone());
+            tokio::runtime::Handle::current().spawn_blocking(move || {
+                drop(judge.document(&unit, &change));
+            });
+            opening
+        } else {
+            judge.document(&unit, &change)?
+        }
+        .page(query)?;
         let mut payload = json!({ "node": change.node, "change": document });
         if let Some(url) = change.url {
             payload["url"] = json!(url);
@@ -569,6 +589,17 @@ impl Judge {
             .map(|(_, document)| document)
     }
 
+    /// As much of the judgement of `change` as a question that [opens] is a page of.
+    ///
+    /// [opens]: NodeBudgetsQuery::opens
+    fn opening(&self, unit: &Unit, change: &Change) -> Result<Arc<Document>, ApiError> {
+        let settings = self.settings()?;
+        match self.kept.opening_of(unit, change, &settings) {
+            Some(document) => Ok(document),
+            None => self.document(unit, change),
+        }
+    }
+
     /// Every setting a change is judged by but its own result's.
     fn settings(&self) -> Result<String, ApiError> {
         config::resolve_for_unit(&self.sources, None, "no saved result")
@@ -792,6 +823,19 @@ impl From<HistoryChange> for Document {
 }
 
 impl Document {
+    /// Its largest rows: those a question that opens gives, and one more, by which
+    /// its page says that others follow.
+    fn opening(&self) -> HistoryChange {
+        let mut opening = self.about.clone();
+        opening.rows = self
+            .rows
+            .iter()
+            .take(OPENING_ROWS as usize + 1)
+            .cloned()
+            .collect();
+        opening
+    }
+
     /// The page `query` asks for, by onebudgetspec's own filter and order.
     fn page(&self, query: &NodeBudgetsQuery) -> Result<HistoryChange, ApiError> {
         let mut filter = Filter::new();

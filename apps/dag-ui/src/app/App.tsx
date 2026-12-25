@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -563,15 +562,7 @@ export function App({
                       projectId={projectPage}
                     />
                   ) : budgetsPage.active ? (
-                    <Suspense
-                      fallback={
-                        <div aria-live="polite" className="loading-state">
-                          Loading budget history…
-                        </div>
-                      }
-                    >
-                      <BudgetsPage client={client} onFound={onPageFound} />
-                    </Suspense>
+                    <BudgetsPage client={client} onFound={onPageFound} />
                   ) : humanItems.active ? (
                     <HumanItemsPage
                       client={client}

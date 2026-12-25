@@ -626,6 +626,42 @@ fn the_budgets_pages_first_answer_outlives_the_server_until_its_history_changes(
     assert!(worse(&after) < worse(&asked), "{}", after["totals"]);
 }
 
+/// A tab opens on the largest rows alone, which a server just started answers with
+/// the very page the whole judgement gives.
+#[test]
+fn a_nodes_opening_rows_are_the_first_of_its_whole_judgement_also_after_a_restart() {
+    let host = Host::new();
+    let mut spec = story();
+    let mut more = spec.budgets[0].clone();
+    more.id = "more".to_owned();
+    more.count = Some(120);
+    spec.budgets.push(more);
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let server = serve(host, &[]);
+    let whole = node_page(&server, "lands", "?limit=500");
+    let all = whole["change"]["rows"].as_array().expect("rows").clone();
+    assert!(all.len() > 101, "{} rows", all.len());
+
+    let (_, workspace) = server.stop_keeping_workspace(crate::serving::Stop::Terminate);
+    let server = Serving::start_in(workspace, &[]);
+    for rows in [30, 100] {
+        let opening = node_page(&server, "lands", &format!("?limit={rows}"));
+        assert_eq!(opening["change"]["rows"], json!(all[..rows]));
+        assert_eq!(opening["change"]["next_cursor"], json!(rows.to_string()));
+        assert_eq!(opening["change"]["totals"], whole["change"]["totals"]);
+        assert_eq!(opening["commit"], whole["commit"]);
+        let next = node_page(&server, "lands", &format!("?limit=10&cursor={rows}"));
+        assert_eq!(next["change"]["rows"], json!(all[rows..rows + 10]));
+    }
+    // One row further than is kept apart is a question of the whole.
+    let past = node_page(&server, "lands", "?limit=101");
+    assert_eq!(past["change"]["rows"], json!(all[..101]));
+}
+
 /// The goldens the browser's own schemas are held to, over a history whose last
 /// commit is a fixed instant; `UPDATE_CONTRACT_FIXTURES=1` rewrites them.
 #[test]
