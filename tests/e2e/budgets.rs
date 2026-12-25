@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 
 use crate::budget_corpus::Spec;
 use crate::budget_host::{
-    asked, check, edit, elsewhere, head, land, provider, reopen, settle, write_run, Host, Node,
+    asked, cache_program, check, edit, elsewhere, head, land, provider, reopen, settle, write_run,
+    Host, Node,
 };
 use crate::http;
 use crate::serving::Serving;
@@ -1083,4 +1084,39 @@ fn a_judgement_that_cannot_be_kept_or_read_back_is_worked_out_again() {
     }
     let server = Serving::start_in(workspace, &[]);
     assert_eq!(answer(&server), unkept);
+}
+
+/// A host whose settings keep onebudgetspec's cache in a program of its own is read
+/// through that program: a look that brought something is judged by it there too.
+#[test]
+fn a_host_whose_cache_is_a_program_is_judged_by_what_that_program_keeps() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS + 5);
+    host.publish(&spec);
+    let cache = host.workspace.path().join("a-cache-of-its-own");
+    let settings = json!({
+        "provider": provider(&host.published),
+        "cache": { "command": cache_program(&cache) },
+    });
+    let path = host
+        .workspace
+        .path()
+        .join("config/onebudgetspec/config.yaml");
+    std::fs::write(path, settings.to_string()).expect("the settings");
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let published = host.published.clone();
+    let server = serve(host, &[QUIET]);
+    let fixed = || rows(&node_page(&server, "lands", "?limit=100"))["fixed-later"]["state"].clone();
+    assert_eq!(fixed(), json!("worse"));
+    assert!(cache.read_dir().is_ok_and(|kept| kept.count() > 0));
+
+    spec.landed = None;
+    crate::budget_corpus::publish(&published, &spec);
+    std::thread::sleep(PAST_QUIET);
+    assert_eq!(refresh(&server)["changed"], json!(["acme/app"]));
+    assert_eq!(fixed(), json!("fixed"));
 }

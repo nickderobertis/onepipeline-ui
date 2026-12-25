@@ -62,6 +62,7 @@
       "{workspaceRoot}/tests/e2e/budgets.rs",
       "{workspaceRoot}/tests/support/budget_corpus.rs",
       "{workspaceRoot}/tests/support/budget_host.rs",
+      "{workspaceRoot}/tests/support/budget-cache-program.mjs",
       "{workspaceRoot}/tests/support/budget-provider.mjs",
       "{workspaceRoot}/tests/fixtures/budgets-units.json",
       "{workspaceRoot}/tests/fixtures/run-budgets.json",

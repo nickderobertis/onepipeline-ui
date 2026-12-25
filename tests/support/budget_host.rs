@@ -104,8 +104,17 @@ impl Host {
 /// The program, with its arguments, that answers for the repositories published to
 /// `published`.
 pub fn provider(published: &Path) -> Vec<String> {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/budget-provider.mjs");
-    [&node_binary(), &script, published]
+    program("budget-provider.mjs", published)
+}
+
+/// The program, with its arguments, that keeps a cache in `directory`.
+pub fn cache_program(directory: &Path) -> Vec<String> {
+    program("budget-cache-program.mjs", directory)
+}
+
+fn program(script: &str, directory: &Path) -> Vec<String> {
+    let support = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support");
+    [&node_binary(), &support.join(script), directory]
         .map(|part| part.to_str().expect("a UTF-8 path").to_owned())
         .into()
 }
