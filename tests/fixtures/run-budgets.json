@@ -1,0 +1,2360 @@
+{
+  "api_version": 2,
+  "telemetry_schema_version": 34,
+  "observed_at": "2026-08-07T12:00:00Z",
+  "nodes": [
+    {
+      "node": "ended",
+      "state": "unmeasured",
+      "reason": "no result for eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee yet",
+      "unit": "acme/app",
+      "ref": "work/ended",
+      "head": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "url": "https://github.com/acme/app/pull/7",
+      "analysis": {
+        "min_noise_ratio": {
+          "value": 3.0,
+          "layer": "default"
+        },
+        "confidence": {
+          "value": 0.997,
+          "layer": "default"
+        },
+        "min_measurements": {
+          "value": 5,
+          "layer": "default"
+        },
+        "min_measurements_after": {
+          "value": 3,
+          "layer": "default"
+        },
+        "noise_floor_percent": {
+          "value": 1.0,
+          "layer": "default"
+        }
+      },
+      "totals": {
+        "budgets": 0,
+        "worse": 0,
+        "fixed": 0,
+        "accepted": 0,
+        "better": 0,
+        "normal": 0,
+        "learning": 0,
+        "unmeasured": 0,
+        "over_limit": 0
+      }
+    },
+    {
+      "node": "lands",
+      "state": "measured",
+      "unit": "acme/app",
+      "ref": "work/lands",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "url": "https://github.com/acme/app/pull/7",
+      "analysis": {
+        "min_noise_ratio": {
+          "value": 3.0,
+          "layer": "default"
+        },
+        "confidence": {
+          "value": 0.997,
+          "layer": "default"
+        },
+        "min_measurements": {
+          "value": 5,
+          "layer": "default"
+        },
+        "min_measurements_after": {
+          "value": 3,
+          "layer": "default"
+        },
+        "noise_floor_percent": {
+          "value": 1.0,
+          "layer": "default"
+        }
+      },
+      "totals": {
+        "budgets": 12,
+        "worse": 3,
+        "fixed": 1,
+        "accepted": 2,
+        "better": 1,
+        "normal": 5,
+        "learning": 0,
+        "unmeasured": 0,
+        "over_limit": 1
+      }
+    }
+  ],
+  "totals": {
+    "budgets": 12,
+    "worse": 3,
+    "fixed": 1,
+    "accepted": 2,
+    "better": 1,
+    "normal": 5,
+    "learning": 0,
+    "unmeasured": 0,
+    "over_limit": 1
+  },
+  "moved": [
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "partly-fixed",
+      "path": [],
+      "labels": [],
+      "description": "partly-fixed as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 200.0,
+      "state": "worse",
+      "commit_related": true,
+      "current": 137.02919824236432,
+      "measured_at": "2026-08-06T21:10:25Z",
+      "over_limit": false,
+      "position": 24.18499311603996,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:10:25Z",
+        "to": "2026-08-06T20:10:25Z",
+        "mean": 99.63721433036204,
+        "low": 94.4315448558163,
+        "high": 104.84288380490779,
+        "sd": 1.5460820572739045,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 37.391983912002274,
+        "percent": 37.5281305918726,
+        "noise_ratio": 24.18499311603996,
+        "kind": "result",
+        "began_at": "2026-08-06T21:10:25Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "open",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 99.63721433036204,
+          "noise": 1.5460820572739045,
+          "measurements": 25
+        },
+        "noise_ratio": 16.903274668115664,
+        "amount": 26.133849673546138,
+        "percent": 26.229004744046197,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:10:25Z",
+          "value": 98.12136306160296,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:10:25Z",
+          "value": 98.93754655062273,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:10:25Z",
+          "value": 98.57699251150356,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:10:25Z",
+          "value": 99.84876101317535,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:10:25Z",
+          "value": 101.44409776660366,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:10:25Z",
+          "value": 102.03499679329975,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:10:25Z",
+          "value": 96.37576082455999,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:10:25Z",
+          "value": 101.94538188127405,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:10:25Z",
+          "value": 98.82418869531418,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:10:25Z",
+          "value": 98.37922816042114,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:10:25Z",
+          "value": 100.42513024176878,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:10:25Z",
+          "value": 99.7984218940096,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:10:25Z",
+          "value": 98.76178092662938,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:10:25Z",
+          "value": 99.99685263748316,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:10:25Z",
+          "value": 101.30487159917351,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:10:25Z",
+          "value": 98.60794923181616,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:10:25Z",
+          "value": 99.49007697809786,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:10:25Z",
+          "value": 103.31171020117634,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:10:25Z",
+          "value": 99.52297342713548,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:10:25Z",
+          "value": 99.51424322745589,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:10:25Z",
+          "value": 100.28008036491788,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:10:25Z",
+          "value": 98.10399508619271,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:10:25Z",
+          "value": 98.18242746174221,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:10:25Z",
+          "value": 98.48304610411587,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:10:25Z",
+          "value": 100.65848161895885,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "remeasured-later",
+      "path": [],
+      "labels": [],
+      "description": "remeasured-later as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 200.0,
+      "state": "normal",
+      "commit_related": true,
+      "current": 120.24229376303636,
+      "measured_at": "2026-08-06T21:10:55Z",
+      "over_limit": false,
+      "position": 12.253272011102789,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:10:55Z",
+        "to": "2026-08-06T20:10:55Z",
+        "mean": 99.84294562151784,
+        "low": 94.23752424971599,
+        "high": 105.4483669933197,
+        "sd": 1.6648082343258601,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 20.399348141518516,
+        "percent": 20.431436607297083,
+        "noise_ratio": 12.253272011102789,
+        "kind": "result",
+        "began_at": "2026-08-06T21:10:55Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "measured_differently",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 99.84294562151784,
+          "noise": 1.6648082343258601,
+          "measurements": 25
+        },
+        "noise_ratio": 11.82132712863818,
+        "amount": 19.680242744416518,
+        "percent": 19.71120004714193,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        },
+        "closed_at": "2026-08-07T03:00:00Z",
+        "closed_by": {
+          "commits": [
+            {
+              "sha": "b92ed984d9d9b954adfee90cce2f97d3ef80de40",
+              "summary": "commit 31",
+              "author": "Generated Author",
+              "committed_at": "2026-08-07T03:00:00Z",
+              "url": "https://example.test/acme/app/commit/b92ed984d9d9b954adfee90cce2f97d3ef80de40"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "remeasured": {
+        "at": "2026-08-07T03:00:00Z",
+        "changed": [
+          "unit"
+        ],
+        "from": {
+          "measure_unit": "s",
+          "direction": "max"
+        },
+        "commits": {
+          "commits": [
+            {
+              "sha": "b92ed984d9d9b954adfee90cce2f97d3ef80de40",
+              "summary": "commit 31",
+              "author": "Generated Author",
+              "committed_at": "2026-08-07T03:00:00Z",
+              "url": "https://example.test/acme/app/commit/b92ed984d9d9b954adfee90cce2f97d3ef80de40"
+            }
+          ],
+          "total": 1
+        },
+        "regression": {
+          "state": "measured_differently",
+          "opened_at": "2026-08-06T21:00:00Z",
+          "gradual": false,
+          "normal": {
+            "mean": 99.84294562151784,
+            "noise": 1.6648082343258601,
+            "measurements": 25
+          },
+          "noise_ratio": 11.82132712863818,
+          "amount": 19.680242744416518,
+          "percent": 19.71120004714193,
+          "suspects": {
+            "commits": [
+              {
+                "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+                "summary": "commit 25",
+                "author": "Generated Author",
+                "committed_at": "2026-08-06T21:00:00Z",
+                "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+              }
+            ],
+            "total": 1
+          },
+          "closed_at": "2026-08-07T03:00:00Z",
+          "closed_by": {
+            "commits": [
+              {
+                "sha": "b92ed984d9d9b954adfee90cce2f97d3ef80de40",
+                "summary": "commit 31",
+                "author": "Generated Author",
+                "committed_at": "2026-08-07T03:00:00Z",
+                "url": "https://example.test/acme/app/commit/b92ed984d9d9b954adfee90cce2f97d3ef80de40"
+              }
+            ],
+            "total": 1
+          }
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:10:55Z",
+          "value": 98.07290415376116,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:10:55Z",
+          "value": 101.92895043884992,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:10:55Z",
+          "value": 98.3889694089713,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:10:55Z",
+          "value": 100.64031289749825,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:10:55Z",
+          "value": 100.5497235535246,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:10:55Z",
+          "value": 101.05970208512721,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:10:55Z",
+          "value": 101.41451188504861,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:10:55Z",
+          "value": 100.17469286591914,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:10:55Z",
+          "value": 99.10755591989489,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:10:55Z",
+          "value": 99.74934632285326,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:10:55Z",
+          "value": 98.83346956784219,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:10:55Z",
+          "value": 101.03444084472982,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:10:55Z",
+          "value": 102.29018208147103,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:10:55Z",
+          "value": 99.26461289554881,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:10:55Z",
+          "value": 99.71508253794171,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:10:55Z",
+          "value": 99.05845547548601,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:10:55Z",
+          "value": 98.25084998250185,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:10:55Z",
+          "value": 101.44097757334703,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:10:55Z",
+          "value": 96.22092599192602,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:10:55Z",
+          "value": 100.35795576985986,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:10:55Z",
+          "value": 98.9829663406635,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:10:55Z",
+          "value": 99.5628851089564,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:10:55Z",
+          "value": 100.26846399643162,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:10:55Z",
+          "value": 96.5130613443836,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:10:55Z",
+          "value": 103.19264149540818,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "accepted-later",
+      "path": [],
+      "labels": [],
+      "description": "accepted-later as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 110.0,
+      "state": "accepted",
+      "commit_related": true,
+      "current": 121.12806290048775,
+      "measured_at": "2026-08-06T21:10:35Z",
+      "over_limit": true,
+      "position": 11.621090344200283,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:10:35Z",
+        "to": "2026-08-06T20:10:35Z",
+        "mean": 99.57877041190099,
+        "low": 93.33524062301906,
+        "high": 105.82230020078292,
+        "sd": 1.8543262164157708,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 21.549292488586758,
+        "percent": 21.6404484604997,
+        "noise_ratio": 11.621090344200283,
+        "kind": "result",
+        "began_at": "2026-08-06T21:10:35Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "accepted",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 99.57877041190099,
+          "noise": 1.8543262164157708,
+          "measurements": 25
+        },
+        "noise_ratio": 9.817993156319394,
+        "amount": 18.205762102353674,
+        "percent": 18.282774558318753,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        },
+        "closed_at": "2026-08-07T03:00:00Z",
+        "closed_by": {
+          "commits": [
+            {
+              "sha": "b92ed984d9d9b954adfee90cce2f97d3ef80de40",
+              "summary": "commit 31",
+              "author": "Generated Author",
+              "committed_at": "2026-08-07T03:00:00Z",
+              "url": "https://example.test/acme/app/commit/b92ed984d9d9b954adfee90cce2f97d3ef80de40"
+            }
+          ],
+          "total": 1
+        },
+        "limit": {
+          "from": 110.0,
+          "to": 150.0
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:10:35Z",
+          "value": 98.99079460166465,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:10:35Z",
+          "value": 97.45507224170196,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:10:35Z",
+          "value": 99.30754801903817,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:10:35Z",
+          "value": 101.96324973009112,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:10:35Z",
+          "value": 96.71093071515787,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:10:35Z",
+          "value": 99.09554013554444,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:10:35Z",
+          "value": 98.3764617079667,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:10:35Z",
+          "value": 102.7129022756227,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:10:35Z",
+          "value": 99.59643985921896,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:10:35Z",
+          "value": 101.38803903724218,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:10:35Z",
+          "value": 98.16575309135263,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:10:35Z",
+          "value": 100.21424693743177,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:10:35Z",
+          "value": 99.81769780555108,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:10:35Z",
+          "value": 100.47494347927328,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:10:35Z",
+          "value": 98.28426722542063,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:10:35Z",
+          "value": 98.67306892733275,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:10:35Z",
+          "value": 100.62491547483427,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:10:35Z",
+          "value": 96.30385271780776,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:10:35Z",
+          "value": 97.40138625403614,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:10:35Z",
+          "value": 103.62609661163579,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:10:35Z",
+          "value": 100.13489452252969,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:10:35Z",
+          "value": 101.49057152071065,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:10:35Z",
+          "value": 101.03150694615196,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:10:35Z",
+          "value": 100.03284787771436,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:10:35Z",
+          "value": 97.59623258249344,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "remeasured-early",
+      "path": [],
+      "labels": [],
+      "description": "remeasured-early as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 200.0,
+      "state": "normal",
+      "commit_related": true,
+      "current": 125.0,
+      "measured_at": "2026-08-06T21:11:05Z",
+      "over_limit": false,
+      "position": 10.54799379555737,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:11:05Z",
+        "to": "2026-08-06T20:11:05Z",
+        "mean": 100.0258497012368,
+        "low": 92.05389347877309,
+        "high": 107.9978059237005,
+        "sd": 2.3676682772871827,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 24.974150298763206,
+        "percent": 24.967696223883625,
+        "noise_ratio": 10.54799379555737,
+        "kind": "result",
+        "began_at": "2026-08-06T21:11:05Z",
+        "from_zero": false
+      },
+      "remeasured": {
+        "at": "2026-08-06T22:00:00Z",
+        "changed": [
+          "unit"
+        ],
+        "from": {
+          "measure_unit": "s",
+          "direction": "max"
+        },
+        "commits": {
+          "commits": [
+            {
+              "sha": "6745c3bb7d58272f1215ad0ed8536bc13e92d65f",
+              "summary": "commit 26",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T22:00:00Z",
+              "url": "https://example.test/acme/app/commit/6745c3bb7d58272f1215ad0ed8536bc13e92d65f"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:11:05Z",
+          "value": 102.16766173201435,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:11:05Z",
+          "value": 98.60580886319806,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:11:05Z",
+          "value": 97.125809888495,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:11:05Z",
+          "value": 101.78538330675372,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:11:05Z",
+          "value": 100.75675797708715,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:11:05Z",
+          "value": 97.9249339129706,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:11:05Z",
+          "value": 98.17948952332297,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:11:05Z",
+          "value": 102.20634025831576,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:11:05Z",
+          "value": 105.27787266316854,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:11:05Z",
+          "value": 93.94259229614889,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:11:05Z",
+          "value": 100.09536838409427,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:11:05Z",
+          "value": 99.19627645655841,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:11:05Z",
+          "value": 98.22790908908765,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:11:05Z",
+          "value": 101.91513167901442,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:11:05Z",
+          "value": 100.0405242747566,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:11:05Z",
+          "value": 99.94459718954262,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:11:05Z",
+          "value": 101.2081696169865,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:11:05Z",
+          "value": 96.77825863311115,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:11:05Z",
+          "value": 101.84535217462846,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:11:05Z",
+          "value": 100.01996053342944,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:11:05Z",
+          "value": 103.58575002116943,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:11:05Z",
+          "value": 101.3039024291859,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:11:05Z",
+          "value": 100.08166639716755,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:11:05Z",
+          "value": 99.63286148938096,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:11:05Z",
+          "value": 98.79786374133147,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "accepted-itself",
+      "path": [],
+      "labels": [],
+      "description": "accepted-itself as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 150.0,
+      "state": "accepted",
+      "commit_related": true,
+      "current": 119.20617474708298,
+      "measured_at": "2026-08-06T21:10:45Z",
+      "over_limit": false,
+      "position": 9.769771849009954,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:10:45Z",
+        "to": "2026-08-06T20:10:45Z",
+        "mean": 99.64114150766562,
+        "low": 92.89834244224036,
+        "high": 106.38394057309088,
+        "sd": 2.002609021151301,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 19.56503323941736,
+        "percent": 19.635496887510243,
+        "noise_ratio": 9.769771849009954,
+        "kind": "result",
+        "began_at": "2026-08-06T21:10:45Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "accepted",
+        "opened_at": "2026-08-06T21:10:45Z",
+        "gradual": false,
+        "normal": {
+          "mean": 99.64114150766562,
+          "noise": 2.002609021151301,
+          "measurements": 25
+        },
+        "noise_ratio": 9.769771849009954,
+        "amount": 19.56503323941736,
+        "percent": 19.635496887510243,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        },
+        "closed_at": "2026-08-06T21:10:45Z",
+        "closed_by": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        },
+        "limit": {
+          "from": 110.0,
+          "to": 150.0
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:10:45Z",
+          "value": 100.76631760989916,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:10:45Z",
+          "value": 98.94697994531079,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:10:45Z",
+          "value": 101.46143067646925,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:10:45Z",
+          "value": 101.11349180945277,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:10:45Z",
+          "value": 97.62378570335119,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:10:45Z",
+          "value": 99.37997979976177,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:10:45Z",
+          "value": 100.91190996827564,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:10:45Z",
+          "value": 97.98244360709118,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:10:45Z",
+          "value": 96.80812738478028,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:10:45Z",
+          "value": 99.51672276926904,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:10:45Z",
+          "value": 99.84650998130395,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:10:45Z",
+          "value": 101.51162258457892,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:10:45Z",
+          "value": 102.64965950219842,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:10:45Z",
+          "value": 100.0472592859177,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:10:45Z",
+          "value": 102.43285848886515,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:10:45Z",
+          "value": 97.14164680025085,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:10:45Z",
+          "value": 97.34808307688917,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:10:45Z",
+          "value": 101.8356650266527,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:10:45Z",
+          "value": 96.4742355332572,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:10:45Z",
+          "value": 97.12144304295155,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:10:45Z",
+          "value": 98.80086667999628,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:10:45Z",
+          "value": 100.6767697228895,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:10:45Z",
+          "value": 101.02890692750924,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:10:45Z",
+          "value": 102.58210371358143,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:10:45Z",
+          "value": 97.01971805113754,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "better",
+      "path": [],
+      "labels": [],
+      "description": "better as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 200.0,
+      "state": "better",
+      "commit_related": true,
+      "current": 82.54823693021973,
+      "measured_at": "2026-08-06T21:11:45Z",
+      "over_limit": false,
+      "position": -9.023018417349718,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:11:45Z",
+        "to": "2026-08-06T20:11:45Z",
+        "mean": 99.52133916991104,
+        "low": 93.18769831738678,
+        "high": 105.85498002243531,
+        "sd": 1.8810891715631377,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": -16.973102239691315,
+        "percent": -17.05473658339086,
+        "noise_ratio": 9.023018417349718,
+        "kind": "result",
+        "began_at": "2026-08-06T21:11:45Z",
+        "from_zero": false
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:11:45Z",
+          "value": 100.82753358410967,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:11:45Z",
+          "value": 99.55614062319702,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:11:45Z",
+          "value": 98.45623042181973,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:11:45Z",
+          "value": 99.74841516366382,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:11:45Z",
+          "value": 97.93775766005894,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:11:45Z",
+          "value": 101.9272703471679,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:11:45Z",
+          "value": 100.14544592675338,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:11:45Z",
+          "value": 99.71897520531458,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:11:45Z",
+          "value": 98.70406172764432,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:11:45Z",
+          "value": 97.20360061850764,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:11:45Z",
+          "value": 100.98641935470174,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:11:45Z",
+          "value": 100.14129241716326,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:11:45Z",
+          "value": 100.75522069867348,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:11:45Z",
+          "value": 100.9516274428597,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:11:45Z",
+          "value": 100.37341916575888,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:11:45Z",
+          "value": 96.5213302567025,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:11:45Z",
+          "value": 102.16747452835693,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:11:45Z",
+          "value": 96.93121628060476,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:11:45Z",
+          "value": 99.47262725891804,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:11:45Z",
+          "value": 99.41751236752722,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:11:45Z",
+          "value": 96.99935239428254,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:11:45Z",
+          "value": 99.80840738470577,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:11:45Z",
+          "value": 102.60759539584701,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:11:45Z",
+          "value": 101.41502437853704,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:11:45Z",
+          "value": 95.25952864490019,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "still-worse",
+      "path": [],
+      "labels": [],
+      "description": "still-worse as generated",
+      "measure_unit": "ms",
+      "direction": "max",
+      "limit": 380.0,
+      "state": "worse",
+      "commit_related": true,
+      "current": 233.49102206838083,
+      "measured_at": "2026-08-06T21:10:05Z",
+      "result_link": {
+        "url": "https://example.test/acme/app/trace/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0/still-worse",
+        "label": "trace"
+      },
+      "samples": {
+        "count": 5,
+        "low": 233.19862703181005,
+        "high": 233.64184829476366
+      },
+      "over_limit": false,
+      "position": 8.507678308597422,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:10:05Z",
+        "to": "2026-08-06T20:10:05Z",
+        "mean": 190.08795807200084,
+        "low": 172.91071826030583,
+        "high": 207.26519788369586,
+        "sd": 5.10163436157654,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 43.403063996379984,
+        "percent": 22.83314757894339,
+        "noise_ratio": 8.507678308597422,
+        "kind": "result",
+        "began_at": "2026-08-06T21:10:05Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "open",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 190.08795807200084,
+          "noise": 5.10163436157654,
+          "measurements": 25
+        },
+        "noise_ratio": 8.984143075795412,
+        "amount": 45.83381302479782,
+        "percent": 24.11189719205519,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:10:05Z",
+          "value": 193.0625454229154,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:10:05Z",
+          "value": 186.5929584745521,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:10:05Z",
+          "value": 190.2248392388406,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:10:05Z",
+          "value": 188.22751529076174,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:10:05Z",
+          "value": 195.01658210354296,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:10:05Z",
+          "value": 195.05006582821244,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:10:05Z",
+          "value": 180.41195180292115,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:10:05Z",
+          "value": 188.52958491927214,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:10:05Z",
+          "value": 192.35142708043531,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:10:05Z",
+          "value": 191.37104660478056,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:10:05Z",
+          "value": 195.90095435429342,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:10:05Z",
+          "value": 195.03750732181166,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:10:05Z",
+          "value": 196.23861299527726,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:10:05Z",
+          "value": 190.84916822115906,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:10:05Z",
+          "value": 176.6335055750272,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:10:05Z",
+          "value": 190.42967714563858,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:10:05Z",
+          "value": 187.50199741996477,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:10:05Z",
+          "value": 187.64772400138338,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:10:05Z",
+          "value": 184.09897399343228,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:10:05Z",
+          "value": 194.16822483449477,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:10:05Z",
+          "value": 187.76552896392474,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:10:05Z",
+          "value": 188.48456259910333,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:10:05Z",
+          "value": 185.73728529329577,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:10:05Z",
+          "value": 198.69862521524567,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:10:05Z",
+          "value": 192.16808709973486,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "frames",
+      "path": [],
+      "labels": [],
+      "description": "frames as generated",
+      "measure_unit": "fps",
+      "direction": "min",
+      "limit": 29.0,
+      "state": "worse",
+      "commit_related": true,
+      "current": 53.12309683874444,
+      "measured_at": "2026-08-06T21:11:35Z",
+      "over_limit": false,
+      "position": -8.345246497490393,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:11:35Z",
+        "to": "2026-08-06T20:11:35Z",
+        "mean": 57.960001864267596,
+        "low": 56.008484407416475,
+        "high": 59.91151932111872,
+        "sd": 0.579600018642676,
+        "noise": "floor",
+        "measurements": 25
+      },
+      "change": {
+        "amount": -4.8369050255231585,
+        "percent": -8.345246497490393,
+        "noise_ratio": 8.345246497490393,
+        "kind": "result",
+        "began_at": "2026-08-06T21:11:35Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "open",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 57.960001864267596,
+          "noise": 0.579600018642676,
+          "measurements": 25
+        },
+        "noise_ratio": 8.605621734011534,
+        "amount": -4.987818517464902,
+        "percent": -8.605621734011534,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:11:35Z",
+          "value": 57.96286445970406,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:11:35Z",
+          "value": 58.568749498028055,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:11:35Z",
+          "value": 57.62026627952125,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:11:35Z",
+          "value": 58.248491679451696,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:11:35Z",
+          "value": 57.300406713765916,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:11:35Z",
+          "value": 57.549093597943994,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:11:35Z",
+          "value": 58.918565054202055,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:11:35Z",
+          "value": 58.058909725801,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:11:35Z",
+          "value": 56.95968695657208,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:11:35Z",
+          "value": 58.44429047267546,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:11:35Z",
+          "value": 57.60374068934516,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:11:35Z",
+          "value": 57.99399036513508,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:11:35Z",
+          "value": 58.560407348604556,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:11:35Z",
+          "value": 58.16405720744715,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:11:35Z",
+          "value": 57.69505338288762,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:11:35Z",
+          "value": 57.3713725724782,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:11:35Z",
+          "value": 58.57699827496791,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:11:35Z",
+          "value": 57.61575140550687,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:11:35Z",
+          "value": 57.409333951708064,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:11:35Z",
+          "value": 58.22905629638974,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:11:35Z",
+          "value": 57.91010990542829,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:11:35Z",
+          "value": 58.71926010687879,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:11:35Z",
+          "value": 58.378613989710296,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:11:35Z",
+          "value": 58.27047337580776,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:11:35Z",
+          "value": 56.87050329672883,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "removed-later",
+      "path": [],
+      "labels": [],
+      "description": "removed-later as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 200.0,
+      "state": "normal",
+      "commit_related": true,
+      "current": 117.86390932488186,
+      "measured_at": "2026-08-06T21:11:15Z",
+      "over_limit": false,
+      "position": 7.7203950431077875,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:11:15Z",
+        "to": "2026-08-06T20:11:15Z",
+        "mean": 100.08751737968849,
+        "low": 92.33490368852773,
+        "high": 107.84013107084925,
+        "sd": 2.3025236203505997,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 17.776391945193367,
+        "percent": 17.760848116311518,
+        "noise_ratio": 7.7203950431077875,
+        "kind": "result",
+        "began_at": "2026-08-06T21:11:15Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "open",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 100.08751737968849,
+          "noise": 2.3025236203505997,
+          "measurements": 25
+        },
+        "noise_ratio": 8.053355926100215,
+        "amount": 18.543042242936224,
+        "percent": 18.526828048488795,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "removed": {
+        "at": "2026-08-07T03:00:00Z",
+        "commits": {
+          "commits": [
+            {
+              "sha": "b92ed984d9d9b954adfee90cce2f97d3ef80de40",
+              "summary": "commit 31",
+              "author": "Generated Author",
+              "committed_at": "2026-08-07T03:00:00Z",
+              "url": "https://example.test/acme/app/commit/b92ed984d9d9b954adfee90cce2f97d3ef80de40"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:11:15Z",
+          "value": 100.37250322200445,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:11:15Z",
+          "value": 96.65445870516716,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:11:15Z",
+          "value": 102.50530848560678,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:11:15Z",
+          "value": 100.20502982853286,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:11:15Z",
+          "value": 99.03491049162182,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:11:15Z",
+          "value": 98.39996441029305,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:11:15Z",
+          "value": 98.22971719174465,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:11:15Z",
+          "value": 98.97999444072146,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:11:15Z",
+          "value": 101.39289046092638,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:11:15Z",
+          "value": 101.71471591991512,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:11:15Z",
+          "value": 98.26514286911231,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:11:15Z",
+          "value": 102.97504325320513,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:11:15Z",
+          "value": 97.98752145906884,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:11:15Z",
+          "value": 97.91012792102104,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:11:15Z",
+          "value": 98.30863886233627,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:11:15Z",
+          "value": 97.35117218168632,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:11:15Z",
+          "value": 102.88823128712522,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:11:15Z",
+          "value": 99.92995228263462,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:11:15Z",
+          "value": 102.36661220185037,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:11:15Z",
+          "value": 104.28240713628855,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:11:15Z",
+          "value": 95.70313723521522,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:11:15Z",
+          "value": 101.85024594467866,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:11:15Z",
+          "value": 101.70845028801567,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:11:15Z",
+          "value": 100.01157708964304,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:11:15Z",
+          "value": 103.16018132379746,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    },
+    {
+      "unit": "acme/app",
+      "file": "budgets.yaml",
+      "id": "fixed-later",
+      "path": [],
+      "labels": [],
+      "description": "fixed-later as generated",
+      "measure_unit": "s",
+      "direction": "max",
+      "limit": 200.0,
+      "state": "fixed",
+      "commit_related": true,
+      "current": 114.94058328863456,
+      "measured_at": "2026-08-06T21:10:15Z",
+      "over_limit": false,
+      "position": 6.314629156018953,
+      "baseline": {
+        "first": {
+          "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
+          "summary": "commit 0",
+          "author": "Generated Author",
+          "committed_at": "2026-08-05T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/5792a398b1dc7368b59ceca08c673afb57e3e9eb"
+        },
+        "last": {
+          "sha": "9ff94c18022bb76138a3ef54f489baf874100238",
+          "summary": "commit 24",
+          "author": "Generated Author",
+          "committed_at": "2026-08-06T20:00:00Z",
+          "url": "https://example.test/acme/app/commit/9ff94c18022bb76138a3ef54f489baf874100238"
+        },
+        "from": "2026-08-05T20:10:15Z",
+        "to": "2026-08-06T20:10:15Z",
+        "mean": 100.37468593927406,
+        "low": 92.6080411269207,
+        "high": 108.14133075162742,
+        "sd": 2.3066908585560615,
+        "noise": "measured",
+        "measurements": 25
+      },
+      "change": {
+        "amount": 14.565897349360498,
+        "percent": 14.511524706710174,
+        "noise_ratio": 6.314629156018953,
+        "kind": "result",
+        "began_at": "2026-08-06T21:10:15Z",
+        "from_zero": false
+      },
+      "regression": {
+        "state": "fixed",
+        "opened_at": "2026-08-06T21:00:00Z",
+        "gradual": false,
+        "normal": {
+          "mean": 100.37468593927406,
+          "noise": 2.3066908585560615,
+          "measurements": 25
+        },
+        "noise_ratio": 7.285465119968038,
+        "amount": 16.805315792559313,
+        "percent": 16.742583685618108,
+        "suspects": {
+          "commits": [
+            {
+              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+              "summary": "commit 25",
+              "author": "Generated Author",
+              "committed_at": "2026-08-06T21:00:00Z",
+              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+            }
+          ],
+          "total": 1
+        },
+        "closed_at": "2026-08-07T03:00:00Z",
+        "closed_by": {
+          "commits": [
+            {
+              "sha": "b92ed984d9d9b954adfee90cce2f97d3ef80de40",
+              "summary": "commit 31",
+              "author": "Generated Author",
+              "committed_at": "2026-08-07T03:00:00Z",
+              "url": "https://example.test/acme/app/commit/b92ed984d9d9b954adfee90cce2f97d3ef80de40"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "suspects": {
+        "commits": [
+          {
+            "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
+            "summary": "commit 25",
+            "author": "Generated Author",
+            "committed_at": "2026-08-06T21:00:00Z",
+            "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
+          }
+        ],
+        "total": 1
+      },
+      "trend": [
+        {
+          "at": "2026-08-05T20:10:15Z",
+          "value": 98.13190104313237,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T21:10:15Z",
+          "value": 101.52897703912866,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T22:10:15Z",
+          "value": 99.38972934301262,
+          "step": 0
+        },
+        {
+          "at": "2026-08-05T23:10:15Z",
+          "value": 99.54406335674169,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T00:10:15Z",
+          "value": 99.2529895815161,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T01:10:15Z",
+          "value": 99.7371265324841,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T02:10:15Z",
+          "value": 99.79146424091077,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T03:10:15Z",
+          "value": 104.68158271046336,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T04:10:15Z",
+          "value": 103.14569069282093,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T05:10:15Z",
+          "value": 100.18631791951334,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T06:10:15Z",
+          "value": 98.5559734628156,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T07:10:15Z",
+          "value": 96.56751914984925,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T08:10:15Z",
+          "value": 100.69226954611469,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T09:10:15Z",
+          "value": 103.25563747968047,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T10:10:15Z",
+          "value": 99.15524412971376,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T11:10:15Z",
+          "value": 104.77686722474613,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T12:10:15Z",
+          "value": 100.44779475703726,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T13:10:15Z",
+          "value": 98.22009779408616,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T14:10:15Z",
+          "value": 96.69408884254389,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T15:10:15Z",
+          "value": 100.14388140183019,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T16:10:15Z",
+          "value": 103.47378998978806,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T17:10:15Z",
+          "value": 103.41113356948779,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T18:10:15Z",
+          "value": 98.06500688807726,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T19:10:15Z",
+          "value": 101.23530518045521,
+          "step": 0
+        },
+        {
+          "at": "2026-08-06T20:10:15Z",
+          "value": 99.28269660590178,
+          "step": 0
+        }
+      ],
+      "node": "lands"
+    }
+  ],
+  "moved_total": 10
+}

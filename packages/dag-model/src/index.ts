@@ -316,8 +316,10 @@ export const API_V2_FILTER_PROFILES = {
  * `status` and `toolCallId`.
  * `32` is the session that launched a run: a sidebar row carries `session` and
  * `parent`, and the conversation route serves `launching-session`.
+ * `34` is what a node's change did to its repository's budgets, on routes of its
+ * own (`./budgets.ts`); every field `33` served is served unchanged.
  */
-export const TELEMETRY_SCHEMA_VERSION = 33;
+export const TELEMETRY_SCHEMA_VERSION = 34;
 
 /**
  * The timeline payload's own version, which moves independently.

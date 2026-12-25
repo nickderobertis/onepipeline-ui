@@ -236,7 +236,11 @@ pub const API_VERSION: u32 = 2;
 /// the run's nodes waiting on a person from the same projection the other counts
 /// come from, and its `group` gains `own`, whether the run's launched project is
 /// its effective group. Every field 32 served is served unchanged.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 33;
+///
+/// **Schema 34 is what a node's change did to its repository's budgets**, on
+/// routes of its own (`docs/contract.md`, "Budgets"). Every field 33 served is
+/// served unchanged, and no run payload carries a budget field.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 34;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness
@@ -577,6 +581,17 @@ pub mod routes {
     pub const RUN_NODE_UNSEALED: &str = "/api/v2/runs/{run}/nodes/{node}/unsealed";
     /// The union over a project's runs: `verbs::project_agents`.
     pub const PROJECT_AGENTS: &str = "/api/v2/projects/{project}/agents";
+    /// What each node's change did to its repository's budgets, and the largest
+    /// of what the run did.
+    pub const RUN_BUDGETS: &str = "/api/v2/runs/{run}/budgets";
+    /// One page of the budgets one node's change measured.
+    pub const RUN_NODE_BUDGETS: &str = "/api/v2/runs/{run}/nodes/{node}/budgets";
+    /// Which run's node landed each commit asked about.
+    pub const COMMIT_NODES: &str = "/api/v2/commit-nodes";
+    /// Where onebudgetspec's own routes are mounted, unenveloped.
+    pub const BUDGETS: &str = "/api/v2/budgets";
+    /// Every path under [`BUDGETS`], as the contract writes it.
+    pub const BUDGETS_ANY: &str = "/api/v2/budgets/...";
     /// Create a subscription to the sidebar and at most one visible run view,
     /// answered with its initial snapshot.
     pub const SUBSCRIPTIONS: &str = "/api/v2/subscriptions";
@@ -616,6 +631,8 @@ pub mod routes {
         Post,
         /// The retirement of a subscription.
         Delete,
+        /// Whatever a mounted router answers at its own paths.
+        Any,
     }
 
     impl Method {
@@ -626,6 +643,7 @@ pub mod routes {
                 Self::Get => "GET",
                 Self::Post => "POST",
                 Self::Delete => "DELETE",
+                Self::Any => "*",
             }
         }
     }
@@ -660,8 +678,15 @@ pub mod routes {
         }
     }
 
+    const fn mounted(path: &'static str) -> Route {
+        Route {
+            method: Method::Any,
+            path,
+        }
+    }
+
     /// How many routes the contract defines.
-    pub const COUNT: usize = 37;
+    pub const COUNT: usize = 41;
 
     /// Every route above with its method, in the order `docs/contract.md`
     /// lists them.
@@ -692,6 +717,10 @@ pub mod routes {
         get(RUN_NODE_AGENTS),
         post(RUN_NODE_UNSEALED),
         get(PROJECT_AGENTS),
+        get(RUN_BUDGETS),
+        get(RUN_NODE_BUDGETS),
+        get(COMMIT_NODES),
+        mounted(BUDGETS_ANY),
         post(SUBSCRIPTIONS),
         delete(SUBSCRIPTION),
         get(HUMAN_ITEMS),
@@ -716,6 +745,43 @@ pub mod routes {
         }
         all
     };
+}
+
+/// A commit, as `GET /api/v2/commit-nodes` is asked about one: its whole hash in
+/// lowercase hexadecimal, 40 digits of SHA-1 or 64 of SHA-256.
+///
+/// Whole, because it is compared against the hash a landing recorded and an
+/// abbreviation could name two.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CommitSha(String);
+
+impl CommitSha {
+    /// The most commits one request asks about: far past what one budget's
+    /// history shows at once.
+    pub const MOST: usize = 200;
+
+    /// The hash.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<&str> for CommitSha {
+    type Error = ApiError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        let digits = value
+            .bytes()
+            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'));
+        if !digits || !matches!(value.len(), 40 | 64) {
+            return Err(ApiError::InvalidRequest(
+                "sha must be a commit's whole hash: 40 or 64 lowercase hexadecimal digits"
+                    .to_owned(),
+            ));
+        }
+        Ok(Self(value.to_owned()))
+    }
 }
 
 /// A confidentiality domain's key, as the body of

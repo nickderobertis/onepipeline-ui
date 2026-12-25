@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(33), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(34), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -413,6 +413,10 @@ fn every_route_over(
         // Outputs read the plan store, not the run; plan_outputs.rs drives
         // their SDK-owned response without the run projection's envelope.
         .filter(|route| route.path != routes::PROJECT_OUTPUTS)
+        // A node's budgets need a change to a repository on GitHub, and the
+        // commits' nodes need commits, neither of which this run recorded;
+        // budgets.rs drives both.
+        .filter(|route| ![routes::RUN_NODE_BUDGETS, routes::COMMIT_NODES].contains(&route.path))
         .map(|route| route.path)
         .map(|template| {
             let path = template
@@ -22903,6 +22907,11 @@ fn no_route_starts_adopts_or_drives_a_run() {
             }
             routes::Method::Delete => {
                 http::delete(serving.address, &path);
+            }
+            // The mounted router's own list of what it answers for: reading it
+            // asks nothing outside this host.
+            routes::Method::Any => {
+                http::get(serving.address, &path.replace("...", "units"));
             }
         }
         undriven(&serving, &asked);

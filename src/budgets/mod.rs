@@ -1,0 +1,734 @@
+//! What each node's change did to its repository's budgets.
+//!
+//! Every judgement is onebudgetspec's own, asked of [`BudgetApi`] by the node's
+//! branch, its last recorded head and the commit it landed as. What this module
+//! adds is which node made which change ([`changes`]) and what a state means
+//! beside the run (`docs/contract.md`, "Budgets"); it computes no statistic.
+//! Nothing here reaches GitHub or version control: only the mounted API does.
+//!
+//! Judging one change of a large repository costs about a second, so what was
+//! judged is kept beside onebudgetspec's own cache ([`kept`]) and answers until
+//! that repository's history or the settings change.
+
+mod changes;
+mod kept;
+
+use std::collections::HashSet;
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::Method;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::Router;
+use onebudgetspec_core::config::{self, Sources};
+use onebudgetspec_core::history::{
+    self, BudgetQuery, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Cursor,
+    Filter, HistoryChange, ListQuery, Sort, Totals, Unit, PAGE_ROWS,
+};
+use onebudgetspec_ui::{BudgetApi, Refreshed, UnitSource};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::contract::{CommitSha, Envelope, NodeId, RunId};
+use crate::error::ApiError;
+use crate::store::RunStore;
+
+use changes::{Change, Index};
+use kept::{Judgement, Kept};
+
+/// How many of a run's changed budgets its summary lists.
+const MOVED_ROWS: usize = 20;
+
+/// The largest refresh request read, which names the repositories to look at.
+const REFRESH_BYTES: usize = 1 << 20;
+
+/// The most rows one page of a node's budgets holds.
+const PAGE_MAX: u32 = 500;
+
+/// The variable onebudgetspec's own server shortens a refresh's quiet time with,
+/// honoured here so that one host's setting means the same in both.
+// llmlint: ignore[contracts_have_one_source_or_a_drift_gate] onebudgetspec-ui 0.3.0 declares it in a private module, so there is no item to import; the late-result journey sets it and fails if the look it shortens still answers from what it held.
+const QUIET_ENV: &str = "ONEBUDGETSPEC_UI_QUIET_SECONDS";
+
+/// Where a node's budgets stand, in the contract's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NodeState {
+    Measured,
+    Pending,
+    Unmeasured,
+    Unavailable,
+}
+
+/// One node of `GET /api/v2/runs/{run}/budgets`.
+#[derive(Debug, Serialize)]
+struct NodeBudgets {
+    node: String,
+    state: NodeState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+    unit: String,
+    #[serde(rename = "ref")]
+    reference: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    head: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    analysis: Option<Value>,
+    totals: Totals,
+}
+
+/// What a page of one node's budgets was asked for, as its route's query said it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NodeBudgetsQuery {
+    search: Option<String>,
+    states: Vec<BudgetState>,
+    sort: Sort,
+    cursor: Option<Cursor>,
+    limit: Option<NonZeroU32>,
+}
+
+impl NodeBudgetsQuery {
+    /// Parse a raw query string.
+    ///
+    /// # Errors
+    ///
+    /// [`ApiError::InvalidRequest`] naming the parameter that is unknown, repeated
+    /// or not a value it can be.
+    pub(crate) fn parse(raw: Option<&str>) -> Result<Self, ApiError> {
+        let invalid = |why: String| Err(ApiError::InvalidRequest(why));
+        let mut query = Self::default();
+        let mut seen = Vec::new();
+        for (key, value) in url::form_urlencoded::parse(raw.unwrap_or_default().as_bytes()) {
+            if key != "state" {
+                if seen.contains(&key) {
+                    return invalid(format!("{key} is given twice"));
+                }
+                seen.push(key.clone());
+            }
+            match &*key {
+                "search" => query.search = Some(value.into_owned()),
+                "state" => match serde_json::from_value(json!(value)) {
+                    Ok(state) => query.states.push(state),
+                    Err(_) => return invalid(format!("state is not a budget's state: {value}")),
+                },
+                "sort" => {
+                    query.sort = match &*value {
+                        "change" => Sort::Change,
+                        "name" => Sort::Name,
+                        _ => return invalid(format!("sort is change or name, got {value}")),
+                    }
+                }
+                "cursor" => match value.parse() {
+                    Ok(cursor) => query.cursor = Some(cursor),
+                    Err(_) => return invalid(format!("cursor is not one a page gave: {value}")),
+                },
+                "limit" => match value.parse::<NonZeroU32>() {
+                    Ok(limit) if limit.get() <= PAGE_MAX => query.limit = Some(limit),
+                    _ => return invalid(format!("limit is 1 to {PAGE_MAX}, got {value}")),
+                },
+                _ => return invalid(format!("unknown parameter {key}")),
+            }
+        }
+        Ok(query)
+    }
+}
+
+/// The budgets of every change the runs under one root made.
+#[derive(Clone)]
+pub(crate) struct Budgets {
+    store: Arc<RunStore>,
+    /// Set once this process is asked to stop: a run's judging stops with it.
+    stopping: Arc<AtomicBool>,
+    index: Arc<Mutex<Index>>,
+    /// The repositories answered for, as last read from the runs and the settings.
+    units: Arc<RwLock<Vec<UnitSource>>>,
+    /// onebudgetspec, or why its settings could not be read.
+    judge: Result<Judge, String>,
+}
+
+/// What a change is judged with.
+#[derive(Clone)]
+struct Judge {
+    api: BudgetApi,
+    sources: Arc<Sources>,
+    kept: Arc<Kept>,
+    /// Held while one change is judged, so that two questions about one judge it
+    /// once.
+    judging: Arc<Mutex<()>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Budgets {
+    /// Over the runs of `store`, with onebudgetspec's settings read where this
+    /// process was started, as its own commands read them.
+    pub(crate) fn over(store: Arc<RunStore>, stopping: Arc<AtomicBool>) -> Self {
+        let units = Arc::new(RwLock::new(Vec::new()));
+        let judge = Judge::build(Arc::clone(&units));
+        if let Err(reason) = &judge {
+            eprintln!("onepipeline-api: budgets are unavailable: {reason}");
+        }
+        Self {
+            store,
+            stopping,
+            index: Arc::default(),
+            units,
+            judge,
+        }
+    }
+
+    /// onebudgetspec's own routes over these repositories, to mount as they are.
+    pub(crate) fn router(&self) -> Router {
+        let routes = match &self.judge {
+            Ok(judge) => judge.api.router(),
+            Err(_) => Router::new()
+                .fallback(settings_unread)
+                .with_state(self.clone()),
+        };
+        routes.layer(axum::middleware::from_fn_with_state(self.clone(), looked))
+    }
+
+    fn judge(&self) -> Result<&Judge, ApiError> {
+        self.judge
+            .as_ref()
+            .map_err(|reason| ApiError::BudgetsUnavailable(reason.clone()))
+    }
+
+    /// Read what the runs recorded since, and which repositories that makes.
+    fn refresh(&self) -> Result<(), ApiError> {
+        let mut index = lock(&self.index);
+        index
+            .refresh(self.store.root())
+            .map_err(|error| ApiError::Read(error.kind().to_string()))?;
+        let mut units = match &self.judge {
+            Ok(judge) => judge.configured()?,
+            Err(_) => Vec::new(),
+        };
+        for unit in index.units() {
+            if !units.iter().any(|held| held.repository == unit.repository) {
+                units.push(unit);
+            }
+        }
+        *self.units.write().unwrap_or_else(PoisonError::into_inner) = units;
+        Ok(())
+    }
+
+    fn unit(&self, repository: &str) -> Unit {
+        self.units
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|unit| unit.repository == repository)
+            .cloned()
+            .unwrap_or_else(|| Unit::new(repository))
+    }
+
+    /// `GET /api/v2/runs/{run}/budgets`.
+    pub(crate) fn of_run(&self, run: &RunId) -> Result<Envelope<Value>, ApiError> {
+        self.store.present(run)?;
+        self.refresh()?;
+        let changes = lock(&self.index).of_run(run);
+        let mut judged = Vec::with_capacity(changes.len());
+        for change in changes {
+            if self.stopping.load(Ordering::Relaxed) {
+                return Err(ApiError::Read("the server is stopping".to_owned()));
+            }
+            let judgement = self
+                .judge()
+                .and_then(|judge| judge.summary(&self.unit(&change.unit), &change));
+            judged.push((change, judgement));
+        }
+        let mut nodes = Vec::new();
+        let mut totals = Totals::default();
+        let mut moved = Vec::new();
+        let mut moved_total = 0;
+        for (change, judgement) in judged {
+            let judgement = match judgement {
+                Ok(judgement) => judgement,
+                Err(error) => {
+                    nodes.push(change.unread(error.to_string()));
+                    continue;
+                }
+            };
+            if judgement.state != ChangeState::Measured
+                && !self.judge()?.ever_saved(&self.unit(&change.unit))
+            {
+                continue;
+            }
+            add(&mut totals, &judgement.totals);
+            moved_total += judgement.moved_total;
+            moved.extend(
+                judgement
+                    .moved
+                    .iter()
+                    .map(|row| (row.clone(), change.node.clone())),
+            );
+            nodes.push(change.judged(judgement));
+        }
+        moved.sort_by(|(left, _), (right, _)| history::compare_rows(left, right));
+        moved.truncate(MOVED_ROWS);
+        let moved: Vec<Value> = moved
+            .into_iter()
+            .map(|(row, node)| {
+                let mut row = json!(row);
+                row["node"] = json!(node);
+                row
+            })
+            .collect();
+        Ok(RunStore::envelope(json!({
+            "nodes": nodes,
+            "totals": totals,
+            "moved": moved,
+            "moved_total": moved_total,
+        })))
+    }
+
+    /// `GET /api/v2/runs/{run}/nodes/{node}/budgets`.
+    pub(crate) fn of_node(
+        &self,
+        run: &RunId,
+        node: &NodeId,
+        query: &NodeBudgetsQuery,
+    ) -> Result<Envelope<Value>, ApiError> {
+        self.store.present(run)?;
+        self.refresh()?;
+        let change = lock(&self.index)
+            .of_run(run)
+            .into_iter()
+            .find(|change| change.node == node.as_str())
+            .ok_or_else(|| ApiError::NodeNotFound(node.clone()))?;
+        let document = self
+            .judge()?
+            .document(&self.unit(&change.unit), &change)?
+            .page(query)?;
+        let mut payload = json!({ "node": change.node, "change": document });
+        if let Some(url) = change.url {
+            payload["url"] = json!(url);
+        }
+        if let Some(commit) = change.commit {
+            payload["commit"] = json!(commit);
+        }
+        Ok(RunStore::envelope(payload))
+    }
+
+    /// `GET /api/v2/commit-nodes`: the nodes that landed `shas`, in the order
+    /// asked; a commit no run here landed is left out.
+    pub(crate) fn commit_nodes(&self, shas: &[CommitSha]) -> Result<Envelope<Value>, ApiError> {
+        self.refresh()?;
+        let index = lock(&self.index);
+        let commits: Vec<Value> = shas
+            .iter()
+            .filter_map(|sha| {
+                let (run, node) = index.landed(sha.as_str())?;
+                Some(json!({ "sha": sha.as_str(), "run": run.as_str(), "node": node }))
+            })
+            .collect();
+        Ok(RunStore::envelope(json!({ "commits": commits })))
+    }
+}
+
+/// Every route's answer while onebudgetspec's settings cannot be read, in the
+/// shape its own errors take.
+async fn settings_unread(State(budgets): State<Budgets>) -> Response {
+    let reason = budgets.judge.err().unwrap_or_default();
+    (
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        axum::Json(json!({ "error": { "code": "settings", "message": reason } })),
+    )
+        .into_response()
+}
+
+/// Around every mounted route: the repositories the runs changed are read again
+/// before it answers, and what a look found decides which judgements stand.
+async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) -> Response {
+    let refreshing = budgets.clone();
+    let refreshed = tokio::task::spawn_blocking(move || refreshing.refresh()).await;
+    match refreshed {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return error.into_response(),
+        Err(_) => return ApiError::Read("unexpected read failure".to_owned()).into_response(),
+    }
+    let (Method::POST, Ok(judge)) = (request.method().clone(), budgets.judge.clone()) else {
+        return next.run(request).await;
+    };
+    let (parts, body) = request.into_parts();
+    let Ok(asked) = axum::body::to_bytes(body, REFRESH_BYTES).await else {
+        return ApiError::InvalidRequest("the refresh request is too large".to_owned())
+            .into_response();
+    };
+    let looking = budgets.looking_at(&asked);
+    let before = {
+        let (judge, budgets) = (judge.clone(), budgets.clone());
+        tokio::task::spawn_blocking(move || judge.before_look(&budgets, looking))
+            .await
+            .unwrap_or_default()
+    };
+    let response = next
+        .run(Request::from_parts(parts, Body::from(asked)))
+        .await;
+    if !response.status().is_success() {
+        return response;
+    }
+    let (parts, body) = response.into_parts();
+    // The answer is a list of repositories the server itself wrote.
+    let Ok(answer) = axum::body::to_bytes(body, usize::MAX).await else {
+        return ApiError::Read("unexpected read failure".to_owned()).into_response();
+    };
+    if let Ok(found) = serde_json::from_slice::<Refreshed>(&answer) {
+        let done = tokio::task::spawn_blocking(move || judge.after_look(before, &found)).await;
+        drop(done);
+    }
+    Response::from_parts(parts, Body::from(answer))
+}
+
+/// The body `POST /refresh` takes, as far as this module reads it.
+#[derive(Default, Deserialize)]
+struct RefreshRequest {
+    #[serde(default)]
+    units: Vec<String>,
+}
+
+impl Budgets {
+    /// The repositories a refresh request names, every one when it names none.
+    /// What it says wrongly is the mounted route's to refuse.
+    fn looking_at(&self, asked: &[u8]) -> Vec<Unit> {
+        let named = serde_json::from_slice::<RefreshRequest>(asked)
+            .unwrap_or_default()
+            .units;
+        self.units
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|unit| named.is_empty() || named.contains(&unit.repository))
+            .cloned()
+            .collect()
+    }
+}
+
+impl Judge {
+    fn build(units: Arc<RwLock<Vec<UnitSource>>>) -> Result<Self, String> {
+        let sources = Sources::from_process(Vec::new(), None).map_err(|error| error.to_string())?;
+        let configuration = config::resolve(&sources).map_err(|error| error.to_string())?;
+        let mut builder = BudgetApi::builder()
+            .config(sources.clone())
+            .units(move || units.read().unwrap_or_else(PoisonError::into_inner).clone());
+        if let Some(text) = std::env::var_os(QUIET_ENV) {
+            let seconds = text
+                .to_str()
+                .and_then(|text| text.parse::<u64>().ok())
+                .ok_or_else(|| format!("{QUIET_ENV} must be a whole number of seconds"))?;
+            builder = builder.quiet(Duration::from_secs(seconds));
+        }
+        let api = builder
+            .build()
+            .map_err(|error| error.message().to_owned())?;
+        Ok(Self {
+            api,
+            kept: Arc::new(Kept::beside(configuration.history(), &sources)),
+            sources: Arc::new(sources),
+            judging: Arc::default(),
+        })
+    }
+
+    /// The repositories the settings name, read afresh as a change's settings are.
+    fn configured(&self) -> Result<Vec<Unit>, ApiError> {
+        config::resolve(&self.sources)
+            .map(|configuration| configuration.history().repositories.clone())
+            .map_err(|error| ApiError::BudgetsUnavailable(error.to_string()))
+    }
+
+    /// What `change` did, without its rows.
+    fn summary(&self, unit: &Unit, change: &Change) -> Result<Judgement, ApiError> {
+        let settings = self.settings()?;
+        if let Some(judgement) = self.kept.summary(unit, change, &settings) {
+            return Ok(judgement);
+        }
+        self.judged(unit, change, &settings)
+            .map(|(judgement, _)| judgement)
+    }
+
+    /// The whole judgement of `change`.
+    fn document(&self, unit: &Unit, change: &Change) -> Result<Arc<Document>, ApiError> {
+        let settings = self.settings()?;
+        if let Some(document) = self.kept.document(unit, change, &settings) {
+            return Ok(document);
+        }
+        self.judged(unit, change, &settings)
+            .map(|(_, document)| document)
+    }
+
+    /// Every setting a change is judged by but its own result's.
+    fn settings(&self) -> Result<String, ApiError> {
+        config::resolve_for_unit(&self.sources, None, "no saved result")
+            .map(|settings| json!(settings).to_string())
+            .map_err(|error| ApiError::BudgetsUnavailable(error.to_string()))
+    }
+
+    fn judged(
+        &self,
+        unit: &Unit,
+        change: &Change,
+        settings: &str,
+    ) -> Result<(Judgement, Arc<Document>), ApiError> {
+        let _judging = lock(&self.judging);
+        // Another question may have judged it while this one waited.
+        if let (Some(judgement), Some(document)) = (
+            self.kept.summary(unit, change, settings),
+            self.kept.document(unit, change, settings),
+        ) {
+            return Ok((judgement, document));
+        }
+        let epoch = self.kept.epoch(unit);
+        let judged = self.ask(unit, change)?;
+        let judgement = Judgement::of(&judged);
+        let document = Arc::new(Document::from(judged));
+        if judgement.state == ChangeState::Measured {
+            // The first question about a repository is what fetches it, so there
+            // was no reading to be of until now.
+            if let Some(epoch) = epoch.or_else(|| self.kept.epoch(unit)) {
+                self.kept
+                    .keep(unit, change, settings, epoch, &judgement, &document);
+            }
+        }
+        Ok((judgement, document))
+    }
+
+    /// onebudgetspec's own judgement: followed from the commit it landed as,
+    /// and until the base history holds that commit, as it stood before landing.
+    fn ask(&self, unit: &Unit, change: &Change) -> Result<HistoryChange, ApiError> {
+        let mut query = ChangeQuery::new(change.reference.clone());
+        if let Some(head) = &change.head {
+            query = query.head(head.clone());
+        }
+        let Some(commit) = &change.commit else {
+            return self.question(unit, query);
+        };
+        let mut followed = self.question(unit, query.clone().landed(commit.clone()))?;
+        self.follow_removed(&mut followed)?;
+        if followed.state != ChangeState::Unavailable
+            || followed.past_fold_limit.is_some()
+            || followed.listing_incomplete.is_some()
+            || change.head.is_none()
+        {
+            return Ok(followed);
+        }
+        let before = self.question(unit, query)?;
+        Ok(if before.state == ChangeState::Unavailable {
+            followed
+        } else {
+            before
+        })
+    }
+
+    /// Read as normal what the landed change made worse and a later commit removed,
+    /// renamed or moved, with where, as onebudgetspec reads a single worse result.
+    /// 0.4.3 leaves a confirmed one open for good, though its own `history-budget`
+    /// names the commit that removed it.
+    fn follow_removed(&self, change: &mut HistoryChange) -> Result<(), ApiError> {
+        if change.totals.worse == 0 {
+            return Ok(());
+        }
+        let ask = tokio::runtime::Handle::current();
+        let unread = |error: onebudgetspec_ui::ApiError| {
+            ApiError::BudgetsUnavailable(error.message().into())
+        };
+        let mut query = ListQuery::new();
+        query.units = vec![change.unit.clone()];
+        query.limit = Some(NonZeroU32::MAX);
+        let base = ask.block_on(self.api.list(query)).map_err(unread)?;
+        let declared: HashSet<(&str, &str)> = base
+            .rows
+            .iter()
+            .map(|row| (row.file.as_str(), row.id.as_str()))
+            .collect();
+        for row in &mut change.rows {
+            if row.state != BudgetState::Worse
+                || declared.contains(&(row.file.as_str(), row.id.as_str()))
+            {
+                continue;
+            }
+            let mut query = BudgetQuery::new(change.unit.clone(), row.id.clone());
+            query.file = Some(row.file.clone());
+            let removed = ask
+                .block_on(self.api.budget(query))
+                .map_err(unread)?
+                .row
+                .removed;
+            if removed.is_some() {
+                row.removed = removed;
+                row.state = BudgetState::Normal;
+                change.totals.worse -= 1;
+                change.totals.normal += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn question(&self, unit: &Unit, change: ChangeQuery) -> Result<HistoryChange, ApiError> {
+        let mut query = ChangeRowsQuery::new(unit.repository.clone(), change);
+        query.limit = Some(NonZeroU32::MAX);
+        tokio::runtime::Handle::current()
+            .block_on(self.api.change(query))
+            .map_err(|error| ApiError::BudgetsUnavailable(error.message().to_owned()))
+    }
+
+    /// Whether `unit` ever saved a result: one of a change, or one of its base
+    /// branch. A history that cannot be read is one that may have.
+    fn ever_saved(&self, unit: &Unit) -> bool {
+        if self.kept.has_saved(unit) {
+            return true;
+        }
+        let mut query = ListQuery::new();
+        query.units = vec![unit.repository.clone()];
+        query.limit = Some(NonZeroU32::MIN);
+        let saved = tokio::runtime::Handle::current()
+            .block_on(self.api.list(query))
+            .map_or(true, |list| list.units.iter().any(|unit| unit.runs > 0));
+        if saved {
+            self.kept.saved(unit);
+        }
+        saved
+    }
+
+    /// Before `units` are looked at: when each was last read. A look lists the
+    /// results of changes only for a repository some change was asked of, so one
+    /// no run asked about yet is asked first.
+    fn before_look(&self, budgets: &Budgets, units: Vec<Unit>) -> Vec<(Unit, Option<String>)> {
+        for unit in &units {
+            if self.kept.asked(unit) {
+                continue;
+            }
+            let changed = lock(&budgets.index)
+                .units()
+                .iter()
+                .any(|held| held.repository == unit.repository);
+            if changed {
+                // A question nothing can answer, asked for the listing it makes.
+                let probe = ChangeQuery::new("onepipeline-ui").head("0".repeat(40));
+                drop(self.question(unit, probe));
+            }
+        }
+        units
+            .into_iter()
+            .map(|unit| {
+                let read = self.kept.read_at(&unit);
+                (unit, read)
+            })
+            .collect()
+    }
+
+    fn after_look(&self, before: Vec<(Unit, Option<String>)>, found: &Refreshed) {
+        for (unit, read) in before {
+            let changed = found.changed.contains(&unit.repository);
+            self.kept.looked(&unit, read.as_deref(), changed);
+        }
+    }
+}
+
+impl Change {
+    /// This node, its judgement read in the run's own words.
+    fn judged(self, judgement: Judgement) -> NodeBudgets {
+        let state = match judgement.state {
+            ChangeState::Measured => NodeState::Measured,
+            ChangeState::Unavailable => NodeState::Unavailable,
+            // `Pending`, `Unmeasured` and whatever a later onebudgetspec adds:
+            // no value yet, which is final to nobody.
+            _ if self.awaited => NodeState::Pending,
+            _ => NodeState::Unmeasured,
+        };
+        NodeBudgets {
+            node: self.node,
+            state,
+            reason: judgement.reason,
+            unit: self.unit,
+            reference: self.reference,
+            head: self.head,
+            url: self.url,
+            analysis: Some(judgement.analysis),
+            totals: judgement.totals,
+        }
+    }
+
+    /// This node, its budgets not read, for `reason`.
+    fn unread(self, reason: String) -> NodeBudgets {
+        NodeBudgets {
+            node: self.node,
+            state: NodeState::Unavailable,
+            reason: Some(reason),
+            unit: self.unit,
+            reference: self.reference,
+            head: self.head,
+            url: self.url,
+            analysis: None,
+            totals: Totals::default(),
+        }
+    }
+}
+
+/// A whole judgement, its rows apart so that a page clones only what it holds.
+#[derive(Debug)]
+struct Document {
+    about: HistoryChange,
+    rows: Vec<BudgetRow>,
+}
+
+impl From<HistoryChange> for Document {
+    fn from(mut about: HistoryChange) -> Self {
+        let rows = std::mem::take(&mut about.rows);
+        Self { about, rows }
+    }
+}
+
+impl Document {
+    /// The page `query` asks for, by onebudgetspec's own filter and order.
+    fn page(&self, query: &NodeBudgetsQuery) -> Result<HistoryChange, ApiError> {
+        let mut filter = Filter::new();
+        filter.search.clone_from(&query.search);
+        let mut rows: Vec<&BudgetRow> = self
+            .rows
+            .iter()
+            .filter(|row| query.states.is_empty() || query.states.contains(&row.state))
+            .filter(|row| filter.keeps(row))
+            .collect();
+        if query.sort == Sort::Name {
+            rows.sort_by_cached_key(|row| (row.id.to_lowercase(), &row.id, &row.file));
+        }
+        // A cursor is the position it starts at, which it writes as a number.
+        let start = query
+            .cursor
+            .and_then(|cursor| cursor.to_string().parse::<usize>().ok())
+            .unwrap_or_default();
+        if start > rows.len() {
+            return Err(ApiError::InvalidRequest(
+                "cursor is past the end of this question's rows".to_owned(),
+            ));
+        }
+        let limit = usize::try_from(query.limit.unwrap_or(PAGE_ROWS).get()).unwrap_or(usize::MAX);
+        let end = start.saturating_add(limit).min(rows.len());
+        let mut page = self.about.clone();
+        page.rows = rows[start..end].iter().map(|row| (*row).clone()).collect();
+        page.next_cursor = (end < rows.len()).then(|| end.to_string());
+        Ok(page)
+    }
+}
+
+fn add(sum: &mut Totals, more: &Totals) {
+    sum.budgets += more.budgets;
+    sum.worse += more.worse;
+    sum.fixed += more.fixed;
+    sum.accepted += more.accepted;
+    sum.better += more.better;
+    sum.normal += more.normal;
+    sum.learning += more.learning;
+    sum.unmeasured += more.unmeasured;
+    sum.over_limit += more.over_limit;
+}

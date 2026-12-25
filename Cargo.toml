@@ -137,6 +137,13 @@ futures-core = "0.3"
 # reads the public surface through a generated manifest of its own. Bump it with
 # the sibling CLI, as one change — and with `tests/fixtures/healthz.json`, which
 # pins the release `/healthz` reports off `onepipeline::VERSION`.
+# The budget history documents and the router that serves them, linked rather than
+# read through its program: `src/budgets.rs` mounts the router and asks the same API
+# for each node's change, so this crate decides nothing about a budget.
+onebudgetspec-ui = "0.3.0"
+# The question and document types that API is made of. Its `testing` generator, a
+# test-only feature below, writes the journeys' histories.
+onebudgetspec-core = "0.4.3"
 # Move it only with `oneagentgraph`: this crate reads the store whose pointer that
 # library writes, and a requirement string cannot say "the same release" — so
 # `tests/packaging.rs` reconciles the two edges the lockfile records instead.
@@ -242,6 +249,8 @@ onevcs = "=0.78.1"
 # `tests/contract.rs` holds `payload::graph::MESSAGE` and `REASONING` to it.
 # A test-only feature, so the shipped binary compiles none of it.
 oneharness-core = { version = "0.44.0", features = ["sdk-schema"] }
+# The generator the budget journeys' and the read-latency timing's histories come from.
+onebudgetspec-core = { version = "0.4.3", features = ["testing"] }
 # The bus a run's channel lives on, for the journeys that write and read a
 # channel's records through the producer's own layout rather than by hand. Held
 # at the version the SDK's own requirement resolves to, so the tree links one

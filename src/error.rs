@@ -64,6 +64,10 @@ pub enum ApiError {
     /// template root, registration or plan store it cannot read, in its words.
     #[error("{0}")]
     PlanOutputsUnavailable(String),
+    /// A node's budgets could not be judged: onebudgetspec's own words for a
+    /// setting, a cache or a history it cannot read.
+    #[error("{0}")]
+    BudgetsUnavailable(String),
     /// No human item this session may read carries that identifier.
     #[error("no human item {0}")]
     HumanItemNotFound(HumanItemId),
@@ -237,6 +241,7 @@ impl ApiError {
             Self::InvalidHumanItemId(_) => "invalid_human_item_id",
             Self::HumanItemsUnavailable(_) => "human_items_unavailable",
             Self::PlanOutputsUnavailable(_) => "plan_outputs_unavailable",
+            Self::BudgetsUnavailable(_) => "budgets_unavailable",
             Self::HumanItemNotFound(_) => "human_item_not_found",
             Self::HumanItemNotOwner(_) => "human_item_not_owner",
             Self::HumanItemConflict(_) => "human_item_conflict",
@@ -291,9 +296,9 @@ impl ApiError {
             | Self::UnknownFilterProfile(_)
             | Self::HumanItemNotFound(_) => StatusCode::NOT_FOUND,
             Self::HumanItemNotOwner(_) => StatusCode::FORBIDDEN,
-            Self::HumanItemsUnavailable(_) | Self::PlanOutputsUnavailable(_) => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::HumanItemsUnavailable(_)
+            | Self::PlanOutputsUnavailable(_)
+            | Self::BudgetsUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::ProjectionFailed(_)
             | Self::NotOwner { .. }
             | Self::NothingDriving(_)

@@ -1,0 +1,652 @@
+//! The budget routes: what each node's change did to its repository's budgets,
+//! served by the real binary.
+//!
+//! The runs are journals as the engine and `onevcs` write them, the histories
+//! and results are onebudgetspec's own files from its own generator, and the
+//! server asks for them through onebudgetspec's own provider protocol, answered
+//! by a program over a directory rather than by GitHub. So a journey can publish
+//! a result late, or the host can stop answering, exactly as they do.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use crate::budget_corpus::Spec;
+use crate::budget_host::{asked, check, head, settle, Host, Node};
+use crate::http;
+use crate::serving::Serving;
+
+const RUN: &str = "budget-run";
+const REPOSITORY: &str = "github.com/acme/app";
+/// The base commit the followed change lands as.
+const LANDS: usize = 25;
+/// How long a look keeps answering from what it held, shortened from a minute so
+/// that the minute can pass here on the server's own clock.
+const QUIET: (&str, &str) = ("ONEBUDGETSPEC_UI_QUIET_SECONDS", "1");
+const PAST_QUIET: Duration = Duration::from_millis(1_100);
+
+/// A repository of 40 commits whose change, landing as [`LANDS`], did one of
+/// everything a change can do.
+fn story() -> Spec {
+    let later = LANDS + 6;
+    serde_json::from_value(json!({
+        "repository": "acme/app",
+        "commits": 40,
+        "budgets": [
+            { "id": "still-worse", "mean": 190.0, "noise": 5.0, "unit": "ms", "samples": 5, "link": true,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } }] },
+            { "id": "fixed-later", "mean": 100.0, "noise": 2.0,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } }, { "fix": { "at": later } }] },
+            { "id": "partly-fixed", "mean": 100.0, "noise": 2.0,
+              "events": [{ "shift": { "at": LANDS, "by": 20.0 } }, { "shift": { "at": later, "by": -8.0 } }] },
+            { "id": "accepted-later", "mean": 100.0, "noise": 2.0, "limit": 110.0,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } }, { "limit": { "at": later, "to": 150.0 } }] },
+            { "id": "accepted-itself", "mean": 100.0, "noise": 2.0, "limit": 110.0,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } }, { "limit": { "at": LANDS, "to": 150.0 } }] },
+            { "id": "remeasured-later", "mean": 100.0, "noise": 2.0,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } },
+                         { "unit": { "at": later, "unit": "ms", "factor": 1000.0 } }] },
+            { "id": "remeasured-early", "mean": 100.0, "noise": 2.0,
+              "events": [{ "unit": { "at": LANDS + 1, "unit": "ms", "factor": 1000.0 } }] },
+            { "id": "removed-later", "mean": 100.0, "noise": 2.0,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } }, { "remove": { "at": later } }] },
+            { "id": "unconfirmed", "mean": 100.0, "noise": 2.0 },
+            { "id": "frames", "mean": 58.0, "noise": 0.5, "unit": "fps", "higher_is_better": true,
+              "events": [{ "shift": { "at": LANDS, "by": -10.0 } }] },
+            { "id": "better", "mean": 100.0, "noise": 2.0,
+              "events": [{ "shift": { "at": LANDS, "by": -9.0 } }] },
+            { "id": "weather", "mean": 100.0, "noise": 2.0, "commit_related": false,
+              "events": [{ "shift": { "at": LANDS, "by": 9.0 } }] },
+            { "id": "steady", "mean": 100.0, "noise": 2.0, "count": 12, "file": "apps/web/budgets.yaml" },
+        ],
+        "changes": [
+            { "ref": "work/lands", "head": head('a'), "at": LANDS,
+              "values": { "unconfirmed": 125.0, "remeasured-early": 125.0 } },
+        ],
+    }))
+    .expect("the story")
+}
+
+fn serve(host: Host, environment: &[(&str, &str)]) -> Serving {
+    Serving::start_in(host.workspace, environment)
+}
+
+fn budgets_of(server: &Serving, run: &str) -> Value {
+    let response = http::get(server.address, &format!("/api/v2/runs/{run}/budgets"));
+    assert_eq!(response.status, 200, "{}", response.body);
+    let mut budgets = response.json();
+    // When it was served, which two answers alike differ in.
+    budgets["observed_at"].take();
+    budgets
+}
+
+fn node_page(server: &Serving, node: &str, query: &str) -> Value {
+    let path = format!("/api/v2/runs/{RUN}/nodes/{node}/budgets{query}");
+    let response = http::get(server.address, &path);
+    assert_eq!(response.status, 200, "{}", response.body);
+    response.json()
+}
+
+/// Each node's state, by node.
+fn states(budgets: &Value) -> BTreeMap<String, String> {
+    budgets["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .map(|node| {
+            let said = |key: &str| node[key].as_str().expect(key).to_owned();
+            (said("node"), said("state"))
+        })
+        .collect()
+}
+
+fn node<'a>(budgets: &'a Value, id: &str) -> &'a Value {
+    budgets["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .find(|node| node["node"] == id)
+        .unwrap_or_else(|| panic!("no node {id} in {budgets}"))
+}
+
+/// The rows of `change`, by id.
+fn rows(page: &Value) -> BTreeMap<String, Value> {
+    page["change"]["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| (row["id"].as_str().expect("an id").to_owned(), row.clone()))
+        .collect()
+}
+
+fn refresh(server: &Serving) -> Value {
+    let response = http::post(server.address, "/api/v2/budgets/refresh", "{}");
+    assert_eq!(response.status, 200, "{}", response.body);
+    response.json()
+}
+
+#[test]
+fn a_run_says_where_each_nodes_budgets_stand_and_nothing_of_a_node_with_none() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS);
+    // The same change at the head before it, a branch of another node, and a
+    // stranger's fork whose branch has the node's own name: none is this node's.
+    let wild = |reference: &str, digit: char| {
+        json!({ "ref": reference, "head": head(digit), "at": LANDS - 1,
+                "values": { "steady-0": 900.0, "steady-1": 900.0 } })
+    };
+    for other in [
+        wild("work/measured", '1'),
+        wild("work/another", '2'),
+        wild("work/measured", '3'),
+    ] {
+        spec.changes
+            .push(serde_json::from_value(other).expect("a result"));
+    }
+    spec.changes.push(
+        serde_json::from_value(
+            json!({ "ref": "work/measured", "head": head('b'), "at": LANDS - 1,
+                                       "values": { "steady-3": 160.0, "weather": 190.0 } }),
+        )
+        .expect("a result"),
+    );
+    host.publish(&spec);
+    let mut measured = Node::new("measured", REPOSITORY, &head('1'));
+    measured.heads.push(head('b'));
+    let mut working = Node::new("working", REPOSITORY, &head('c'));
+    working.settled = false;
+    let mut checking = Node::new("checking", REPOSITORY, &head('d'));
+    checking.checked = Some(false);
+    let mut thinking = Node::new("thinking", REPOSITORY, &head('e'));
+    thinking.repository = None;
+    host.run(
+        RUN,
+        &[
+            measured,
+            working,
+            checking,
+            Node::new("ended", REPOSITORY, &head('e')),
+            Node::new("no-budgets-there", "github.com/acme/docs", &head('f')),
+            Node::new("elsewhere", "gitlab.com/acme/app", &head('b')),
+            thinking,
+        ],
+    );
+    let server = serve(host, &[]);
+    let budgets = budgets_of(&server, RUN);
+
+    let expected = [
+        ("checking", "pending"),
+        ("ended", "unmeasured"),
+        ("measured", "measured"),
+        ("working", "pending"),
+    ];
+    assert_eq!(
+        states(&budgets),
+        expected
+            .map(|(node, state)| (node.to_owned(), state.to_owned()))
+            .into()
+    );
+    let measured = node(&budgets, "measured");
+    assert_eq!(measured["unit"], "acme/app");
+    assert_eq!(measured["ref"], "work/measured");
+    assert_eq!(measured["head"], head('b'));
+    assert_eq!(measured["url"], "https://github.com/acme/app/pull/7");
+    assert_eq!(measured["totals"]["worse"], 1, "{measured}");
+    assert!(node(&budgets, "ended")["reason"]
+        .as_str()
+        .is_some_and(|reason| reason.contains("no result for")));
+    assert_eq!(budgets["totals"], measured["totals"]);
+    let moved = budgets["moved"].as_array().expect("moved");
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(budgets["moved_total"], 1);
+    assert_eq!(moved[0]["id"], "steady-3");
+    assert_eq!(moved[0]["node"], "measured");
+    assert_eq!(moved[0]["current"], 160.0);
+}
+
+#[test]
+fn what_a_node_made_worse_is_followed_after_it_lands() {
+    let host = Host::new();
+    let spec = story();
+    let (landed, later, next) = (
+        spec.commit(LANDS),
+        spec.commit(LANDS + 6),
+        spec.commit(LANDS + 1),
+    );
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(landed.clone())],
+    );
+    let server = serve(host, &[]);
+    let page = node_page(&server, "lands", "?limit=100");
+    let rows = rows(&page);
+    let state = |id: &str| rows[id]["state"].as_str().expect("a state").to_owned();
+    let closed_by = |id: &str| rows[id]["regression"]["closed_by"]["commits"][0]["sha"].clone();
+
+    assert_eq!(page["commit"], json!(landed));
+    assert_eq!(state("still-worse"), "worse");
+    assert_eq!(state("partly-fixed"), "worse");
+    assert_eq!(state("frames"), "worse");
+    assert_eq!(state("better"), "better");
+    assert_eq!(state("fixed-later"), "fixed");
+    assert_eq!(closed_by("fixed-later"), json!(later));
+    assert_eq!(state("accepted-later"), "accepted");
+    assert_eq!(closed_by("accepted-later"), json!(later));
+    assert_eq!(state("accepted-itself"), "accepted");
+    for accepted in ["accepted-later", "accepted-itself"] {
+        let limit = &rows[accepted]["regression"]["limit"];
+        assert_eq!(limit, &json!({ "from": 110.0, "to": 150.0 }), "{accepted}");
+    }
+    for (remeasured, by) in [("remeasured-later", &later), ("remeasured-early", &next)] {
+        assert_eq!(state(remeasured), "normal", "{}", rows[remeasured]);
+        let row = &rows[remeasured];
+        assert_eq!(row["remeasured"]["commits"]["commits"][0]["sha"], json!(by));
+        assert!(row["change"]["amount"].as_f64().is_some_and(|by| by > 0.0));
+    }
+    assert_eq!(state("removed-later"), "normal");
+    assert_eq!(
+        rows["removed-later"]["removed"]["commits"]["commits"][0]["sha"],
+        json!(later)
+    );
+    assert_eq!(state("unconfirmed"), "normal");
+    assert_eq!(rows["unconfirmed"]["unconfirmed"]["value"], 125.0);
+    assert!(rows["unconfirmed"]["unconfirmed"]["later"]["mean"]
+        .as_f64()
+        .is_some_and(|later| (later - 100.0).abs() < 3.0));
+    // No commit causes the weather, so it is on no node.
+    assert_eq!(state("weather"), "normal");
+
+    // Only what is still worse is counted, on the node and over the run.
+    let budgets = budgets_of(&server, RUN);
+    assert_eq!(budgets["totals"]["worse"], 3, "{}", budgets["totals"]);
+    assert_eq!(node(&budgets, "lands")["totals"], page["change"]["totals"]);
+    let moved: Vec<&str> = budgets["moved"]
+        .as_array()
+        .expect("moved")
+        .iter()
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    for followed in [
+        "fixed-later",
+        "accepted-later",
+        "remeasured-early",
+        "removed-later",
+    ] {
+        assert!(moved.contains(&followed), "{followed} is not in {moved:?}");
+    }
+    assert!(!moved.contains(&"unconfirmed"), "{moved:?}");
+    assert_eq!(budgets["moved_total"], moved.len());
+}
+
+#[test]
+fn a_nodes_budgets_are_searched_sorted_and_paged() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let server = serve(host, &[]);
+    let ids = |page: &Value| -> Vec<String> {
+        page["change"]["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| row["id"].as_str().expect("an id").to_owned())
+            .collect()
+    };
+
+    // Every page in turn is the whole list once, largest change first.
+    let whole = ids(&node_page(&server, "lands", "?limit=100"));
+    assert_eq!(whole.len(), 24);
+    let mut paged = Vec::new();
+    let mut query = "?limit=7".to_owned();
+    loop {
+        let page = node_page(&server, "lands", &query);
+        paged.extend(ids(&page));
+        match page["change"]["next_cursor"].as_str() {
+            Some(cursor) => query = format!("?limit=7&cursor={cursor}"),
+            None => break,
+        }
+    }
+    assert_eq!(paged, whole);
+    assert_eq!(whole[0], "partly-fixed");
+
+    assert_eq!(
+        ids(&node_page(&server, "lands", "?search=STEADY-11&sort=name")),
+        ["steady-11"]
+    );
+    assert_eq!(
+        ids(&node_page(
+            &server,
+            "lands",
+            "?state=better&state=fixed&sort=name"
+        )),
+        ["better", "fixed-later"]
+    );
+
+    let path = |rest: &str| format!("/api/v2/runs/{RUN}/nodes/lands/budgets{rest}");
+    for (query, named) in [
+        ("?state=dreadful", "state"),
+        ("?sort=size", "sort"),
+        ("?limit=0", "limit"),
+        ("?limit=501", "limit"),
+        ("?cursor=next", "cursor"),
+        ("?cursor=99", "cursor"),
+        ("?search=a&search=b", "search"),
+        ("?filter=a", "filter"),
+    ] {
+        let refused = http::get(server.address, &path(query));
+        assert_eq!(refused.status, 422, "{query}: {}", refused.body);
+        let error = &refused.json()["error"];
+        assert_eq!(error["code"], "invalid_request", "{query}");
+        assert!(
+            error["message"].as_str().is_some_and(|m| m.contains(named)),
+            "{query}: {error}"
+        );
+    }
+    for (path, code) in [
+        (
+            format!("/api/v2/runs/{RUN}/nodes/nobody/budgets"),
+            "node_not_found",
+        ),
+        (
+            "/api/v2/runs/no-such-run/budgets".to_owned(),
+            "run_not_found",
+        ),
+        (
+            "/api/v2/runs/no-such-run/nodes/a/budgets".to_owned(),
+            "run_not_found",
+        ),
+    ] {
+        let refused = http::get(server.address, &path);
+        assert_eq!(
+            (refused.status, refused.json()["error"]["code"].as_str()),
+            (404, Some(code))
+        );
+    }
+}
+
+#[test]
+fn a_result_published_late_is_found_by_the_next_look_and_only_by_a_look() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS);
+    let late = std::mem::take(&mut spec.changes);
+    host.publish(&spec);
+    let mut waiting = Node::new("lands", REPOSITORY, &head('a'));
+    waiting.settled = false;
+    waiting.checked = Some(false);
+    host.run(RUN, &[waiting]);
+    let (published, dir) = (host.published.clone(), host.runs.join(RUN));
+    let server = serve(host, &[QUIET]);
+    let state = || {
+        let budgets = budgets_of(&server, RUN);
+        states(&budgets)["lands"].clone()
+    };
+    assert_eq!(state(), "pending");
+    check(&dir, REPOSITORY, "lands", true);
+    settle(&dir, "lands");
+    assert_eq!(state(), "unmeasured");
+
+    // Published once the node has settled, with nothing more to be recorded.
+    spec.changes = late;
+    crate::budget_corpus::publish(&published, &spec);
+    let before = asked(&published);
+    assert_eq!(state(), "unmeasured");
+    assert_eq!(
+        asked(&published),
+        before,
+        "reading a run asks the host nothing"
+    );
+    std::thread::sleep(PAST_QUIET);
+    assert_eq!(refresh(&server)["changed"], json!(["acme/app"]));
+    let budgets = budgets_of(&server, RUN);
+    assert_eq!(states(&budgets)["lands"], "measured");
+    assert!(
+        budgets["totals"]["worse"].as_u64().is_some_and(|n| n > 3),
+        "{}",
+        budgets["totals"]
+    );
+
+    // A look within the quiet time sends nothing, and one that finds nothing
+    // leaves what was judged standing.
+    let before = asked(&published);
+    refresh(&server);
+    assert_eq!(asked(&published), before);
+    std::thread::sleep(PAST_QUIET);
+    assert_eq!(refresh(&server)["changed"], json!([]));
+    assert_eq!(budgets_of(&server, RUN), budgets);
+}
+
+#[test]
+fn a_later_base_result_takes_a_fixed_and_an_accepted_regression_out_of_an_ended_run() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS + 5);
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let published = host.published.clone();
+    let server = serve(host, &[QUIET]);
+    let state = |id: &str| rows(&node_page(&server, "lands", "?limit=100"))[id]["state"].clone();
+    let before = budgets_of(&server, RUN);
+    assert_eq!(
+        (state("fixed-later"), state("accepted-later")),
+        (json!("worse"), json!("worse"))
+    );
+
+    spec.landed = None;
+    crate::budget_corpus::publish(&published, &spec);
+    std::thread::sleep(PAST_QUIET);
+    refresh(&server);
+    let after = budgets_of(&server, RUN);
+    assert_eq!(
+        (state("fixed-later"), state("accepted-later")),
+        (json!("fixed"), json!("accepted"))
+    );
+    assert_eq!(after["totals"]["worse"], 3, "{}", after["totals"]);
+    assert!(before["totals"]["worse"].as_u64() > after["totals"]["worse"].as_u64());
+}
+
+#[test]
+fn a_change_is_judged_by_its_own_results_settings_until_a_variable_says_otherwise() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS);
+    host.publish(&spec);
+    // The same results, in a repository whose project file asks for more certainty.
+    spec.repository = "acme/strict".to_owned();
+    spec.analysis = Some(json!({ "confidence": 0.999_999_9 }));
+    host.publish(&spec);
+    let nodes = || {
+        [
+            Node::new("lands", REPOSITORY, &head('a')),
+            Node::new("strict", "github.com/acme/strict", &head('a')),
+        ]
+    };
+    host.run(RUN, &nodes()[..1]);
+    let mut strict = nodes();
+    strict[1].id = "lands";
+    host.run("strict-run", &strict[1..]);
+    let environment: Vec<(&str, &str)> = Vec::new();
+    let server = serve(host, &environment);
+    let default = budgets_of(&server, RUN);
+    let saved = budgets_of(&server, "strict-run");
+    let confidence = |budgets: &Value| node(budgets, "lands")["analysis"]["confidence"].clone();
+    assert_eq!(confidence(&default)["layer"], "default", "{default}");
+    assert_eq!(confidence(&saved)["layer"], "project");
+    assert_eq!(confidence(&saved)["value"], 0.999_999_9);
+    let worse = |budgets: &Value| budgets["totals"]["worse"].as_u64().expect("a count");
+    assert!(worse(&saved) < worse(&default), "{saved}");
+
+    let (_, workspace) = server.stop_keeping_workspace(crate::serving::Stop::Terminate);
+    let variable = ("ONEBUDGETSPEC_ANALYSIS__CONFIDENCE", "0.99999999999");
+    let server = Serving::start_in(workspace, &[variable]);
+    for run in [RUN, "strict-run"] {
+        let told = budgets_of(&server, run);
+        assert_eq!(confidence(&told)["layer"], "environment", "{run}");
+        assert_eq!(confidence(&told)["value"], 0.999_999_999_99);
+        assert!(worse(&told) < worse(&saved), "{told}");
+    }
+}
+
+#[test]
+fn a_host_that_cannot_be_reached_leaves_what_was_judged_and_says_so_of_the_rest() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    host.reachable(false);
+    let published = host.published.clone();
+    let server = serve(host, &[]);
+    let budgets = budgets_of(&server, RUN);
+    assert_eq!(states(&budgets)["lands"], "unavailable");
+    let reason = node(&budgets, "lands")["reason"].clone();
+    assert!(
+        reason
+            .as_str()
+            .is_some_and(|why| why.contains("cannot be reached")),
+        "{reason}"
+    );
+    let refused = http::get(
+        server.address,
+        &format!("/api/v2/runs/{RUN}/nodes/lands/budgets"),
+    );
+    assert_eq!(refused.status, 503);
+    assert_eq!(refused.json()["error"]["code"], "budgets_unavailable");
+
+    std::fs::remove_file(published.join("down")).expect("up again");
+    let judged = budgets_of(&server, RUN);
+    assert_eq!(states(&judged)["lands"], "measured");
+
+    // Another server on this host answers from what was judged, asking nothing.
+    std::fs::write(published.join("down"), "").expect("down");
+    let (_, workspace) = server.stop_keeping_workspace(crate::serving::Stop::Terminate);
+    let before = asked(&published);
+    let server = Serving::start_in(workspace, &[]);
+    assert_eq!(budgets_of(&server, RUN), judged);
+    assert_eq!(asked(&published), before);
+}
+
+#[test]
+fn a_commit_names_the_node_that_landed_it_and_the_mounted_routes_answer_beside_it() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    let landed = spec.commit(LANDS);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(landed.clone())],
+    );
+    let server = serve(host, &[]);
+    let stranger = spec.commit(3);
+    let named = http::get(
+        server.address,
+        &format!("/api/v2/commit-nodes?sha={landed}&sha={stranger}"),
+    );
+    assert_eq!(
+        named.json()["commits"],
+        json!([{ "sha": landed, "run": RUN, "node": "lands" }])
+    );
+    for query in ["?sha=abc", "?commit=abc"] {
+        let refused = http::get(server.address, &format!("/api/v2/commit-nodes{query}"));
+        assert_eq!(refused.status, 422, "{query}");
+    }
+    let many = format!("sha={landed}&").repeat(201);
+    let refused = http::get(
+        server.address,
+        &format!("/api/v2/commit-nodes?{many}sha={landed}"),
+    );
+    assert_eq!(refused.status, 422);
+
+    // onebudgetspec's own documents, unenveloped, over the repository the run
+    // changed, which no setting names.
+    let units = http::get(server.address, "/api/v2/budgets/units").json();
+    assert_eq!(units["units"][0]["unit"], "acme/app", "{units}");
+    let unknown = http::get(server.address, "/api/v2/budgets/list?unit=acme/other");
+    assert_eq!(
+        (unknown.status, unknown.json()["error"]["code"].as_str()),
+        (404, Some("unknown_unit"))
+    );
+}
+
+/// The goldens the browser's own schemas are held to, over a history whose last
+/// commit is a fixed instant; `UPDATE_CONTRACT_FIXTURES=1` rewrites them.
+#[test]
+fn the_budget_routes_serve_what_their_goldens_pin() {
+    let host = Host::new();
+    let mut spec = story();
+    spec.budgets.retain(|budget| budget.id != "steady");
+    let directory = host.published.join("acme__app");
+    std::fs::create_dir_all(&directory).expect("the repository's directory");
+    std::fs::write(directory.join("published-at"), "2026-08-07T12:00:00Z").expect("the clock");
+    host.publish(&spec);
+    let landed = spec.commit(LANDS);
+    host.run(
+        RUN,
+        &[
+            Node::new("lands", REPOSITORY, &head('a')).landed(landed.clone()),
+            Node::new("ended", REPOSITORY, &head('e')),
+        ],
+    );
+    let server = serve(host, &[]);
+    for (name, path) in [
+        ("run-budgets.json", format!("/api/v2/runs/{RUN}/budgets")),
+        (
+            "run-node-budgets.json",
+            format!("/api/v2/runs/{RUN}/nodes/lands/budgets?limit=100"),
+        ),
+        (
+            "commit-nodes.json",
+            format!("/api/v2/commit-nodes?sha={landed}"),
+        ),
+        ("budgets-units.json", "/api/v2/budgets/units".to_owned()),
+    ] {
+        let served = http::get(server.address, &path);
+        assert_eq!(served.status, 200, "{path}: {}", served.body);
+        let mut served = served.json();
+        pinned_instants(&mut served);
+        let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
+        let written = serde_json::to_string_pretty(&served).expect("JSON") + "\n";
+        if std::env::var_os("UPDATE_CONTRACT_FIXTURES").is_some() {
+            std::fs::write(&golden, written).expect("write the golden");
+            continue;
+        }
+        let held = std::fs::read_to_string(&golden).expect("the golden");
+        assert!(
+            written == held,
+            "{path} differs from {name}; rerun with UPDATE_CONTRACT_FIXTURES=1 if meant: {written}"
+        );
+    }
+}
+
+/// The instants of the read itself, as the goldens name them.
+fn pinned_instants(value: &mut Value) {
+    match value {
+        Value::Object(members) => {
+            for (key, member) in members {
+                match key.as_str() {
+                    "observed_at" | "refreshed_at" => *member = json!("2026-08-07T12:00:00Z"),
+                    "window" => {
+                        *member = json!({ "since": "2026-07-31T12:00:00Z", "until": "2026-08-07T12:00:00Z" });
+                    }
+                    _ => pinned_instants(member),
+                }
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(pinned_instants),
+        _ => {}
+    }
+}
