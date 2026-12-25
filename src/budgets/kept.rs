@@ -92,9 +92,19 @@ struct Basis {
 
 /// A value as it is written.
 #[derive(Serialize, Deserialize)]
-struct Entry<T> {
-    basis: Basis,
+struct Entry<T, B = Basis> {
+    basis: B,
     value: T,
+}
+
+/// What a page's opening answer was read from: the question, the settings, and when
+/// each repository's history last changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct OpeningBasis {
+    layout: String,
+    query: String,
+    settings: String,
+    units: Vec<(String, String, String)>,
 }
 
 /// What is remembered of one repository's looks.
@@ -313,6 +323,44 @@ impl Kept {
         );
         self.saved(unit);
     }
+}
+
+impl Kept {
+    /// What an answer to `query` over `units` is read from, `None` while one of them
+    /// has never been read.
+    pub fn opening_basis(
+        &self,
+        units: &[Unit],
+        query: &str,
+        settings: &str,
+    ) -> Option<OpeningBasis> {
+        Some(OpeningBasis {
+            layout: LAYOUT.to_owned(),
+            query: query.to_owned(),
+            settings: settings.to_owned(),
+            units: units
+                .iter()
+                .map(|unit| {
+                    let epoch = self.epoch(unit)?;
+                    Some((unit.repository.clone(), unit.base_ref.clone(), epoch))
+                })
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    pub fn opening(&self, slot: &str, basis: &OpeningBasis) -> Option<Value> {
+        let entry: Entry<Value, OpeningBasis> = self.get(&opening_key(slot))?;
+        (entry.basis == *basis).then_some(entry.value)
+    }
+
+    pub fn keep_opening(&self, slot: &str, basis: OpeningBasis, answer: &Value) {
+        let value = answer;
+        self.put(&opening_key(slot), &Entry { basis, value });
+    }
+}
+
+fn opening_key(slot: &str) -> String {
+    format!("opening/{slot}")
 }
 
 fn looks_key(unit: &Unit) -> String {

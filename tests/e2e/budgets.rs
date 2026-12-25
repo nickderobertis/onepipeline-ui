@@ -580,6 +580,52 @@ fn a_commit_names_the_node_that_landed_it_and_the_mounted_routes_answer_beside_i
     );
 }
 
+/// The Budgets page's first question reads every budget of every repository, so a
+/// server started again answers it from what the last one was asked.
+#[test]
+fn the_budgets_pages_first_answer_outlives_the_server_until_its_history_changes() {
+    const OPENING: &str =
+        "/api/v2/budgets/list?state=worse&sort=change&limit=12&since=2026-01-01T00:00:00Z";
+    let host = Host::new();
+    let mut spec = story();
+    spec.landed = Some(LANDS + 5);
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let published = host.published.clone();
+    let ask = |server: &Serving, path: &str| {
+        let response = http::get(server.address, path);
+        assert_eq!(response.status, 200, "{}", response.body);
+        response.json()
+    };
+    let server = serve(host, &[QUIET]);
+    ask(&server, OPENING);
+    let asked = ask(&server, OPENING);
+
+    let (_, workspace) = server.stop_keeping_workspace(crate::serving::Stop::Terminate);
+    let server = Serving::start_in(workspace, &[QUIET]);
+    // The very answer, down to when it was read.
+    assert_eq!(ask(&server, OPENING), asked);
+    // Another window, or a question the page does not open on, is read for itself.
+    for other in [
+        OPENING.replace("2026-01-01", "2026-02-01"),
+        format!("{OPENING}&search=frames"),
+    ] {
+        let read = ask(&server, &other);
+        assert_ne!(read["observed_at"], asked["observed_at"], "{other}");
+    }
+
+    spec.landed = None;
+    crate::budget_corpus::publish(&published, &spec);
+    std::thread::sleep(PAST_QUIET);
+    refresh(&server);
+    let after = ask(&server, OPENING);
+    let worse = |answer: &Value| answer["totals"]["worse"].as_u64().expect("a count");
+    assert!(worse(&after) < worse(&asked), "{}", after["totals"]);
+}
+
 /// The goldens the browser's own schemas are held to, over a history whose last
 /// commit is a fixed instant; `UPDATE_CONTRACT_FIXTURES=1` rewrites them.
 #[test]

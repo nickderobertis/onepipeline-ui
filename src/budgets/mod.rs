@@ -44,6 +44,9 @@ use kept::{Judgement, Kept};
 /// How many of a run's changed budgets its summary lists.
 const MOVED_ROWS: usize = 20;
 
+/// The most rows of a question a page opens on, which bounds what is kept of one.
+const OPENING_ROWS: u32 = 100;
+
 /// The largest refresh request read, which names the repositories to look at.
 const REFRESH_BYTES: usize = 1 << 20;
 
@@ -357,9 +360,15 @@ async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) ->
         Ok(Err(error)) => return error.into_response(),
         Err(_) => return ApiError::Read("unexpected read failure".to_owned()).into_response(),
     }
-    let (Method::POST, Ok(judge)) = (request.method().clone(), budgets.judge.clone()) else {
+    let Ok(judge) = budgets.judge.clone() else {
         return next.run(request).await;
     };
+    if let Some(opening) = Opening::of(&request) {
+        return opened(budgets, judge, opening, request, next).await;
+    }
+    if request.method() != Method::POST {
+        return next.run(request).await;
+    }
     let (parts, body) = request.into_parts();
     let Ok(asked) = axum::body::to_bytes(body, REFRESH_BYTES).await else {
         return ApiError::InvalidRequest("the refresh request is too large".to_owned())
@@ -387,6 +396,100 @@ async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) ->
         let done = tokio::task::spawn_blocking(move || judge.after_look(before, &found)).await;
         drop(done);
     }
+    Response::from_parts(parts, Body::from(answer))
+}
+
+/// A question a page opens on: the first rows over every repository at once. It is
+/// the one whose answer reads every budget of all of them, which a server just
+/// started has none of in memory, so its answer is kept as a judgement is.
+struct Opening {
+    /// The question without its window, whose newest answer takes the place of the
+    /// one before.
+    slot: String,
+    query: String,
+}
+
+impl Opening {
+    fn of(request: &Request) -> Option<Self> {
+        if request.method() != Method::GET || !request.uri().path().ends_with("/list") {
+            return None;
+        }
+        let query = request.uri().query().unwrap_or_default().to_owned();
+        let mut slot: Vec<(String, String)> = Vec::new();
+        for (key, value) in url::form_urlencoded::parse(query.as_bytes()).into_owned() {
+            match &*key {
+                "since" => {}
+                "state" | "sort" => slot.push((key, value)),
+                "limit" if value.parse::<u32>().is_ok_and(|rows| rows <= OPENING_ROWS) => {
+                    slot.push((key, value));
+                }
+                _ => return None,
+            }
+        }
+        slot.iter().any(|(key, _)| key == "limit").then(|| Self {
+            slot: json!(slot).to_string(),
+            query,
+        })
+    }
+}
+
+/// Answer `opening` from what is kept of it, else from onebudgetspec, keeping that.
+async fn opened(
+    budgets: Budgets,
+    judge: Judge,
+    opening: Opening,
+    request: Request,
+    next: Next,
+) -> Response {
+    let opening = Arc::new(opening);
+    let basis = {
+        let (judge, opening) = (judge.clone(), Arc::clone(&opening));
+        move || {
+            let units = budgets
+                .units
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            judge
+                .kept
+                .opening_basis(&units, &opening.query, &judge.settings().ok()?)
+        }
+    };
+    let asked = {
+        let (judge, opening, basis) = (judge.clone(), Arc::clone(&opening), basis.clone());
+        tokio::task::spawn_blocking(move || {
+            let basis = basis()?;
+            let held = judge.kept.opening(&opening.slot, &basis);
+            Some((basis, held))
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let before = match asked {
+        Some((_, Some(answer))) => return axum::Json(answer).into_response(),
+        Some((basis, None)) => Some(basis),
+        None => None,
+    };
+    let response = next.run(request).await;
+    if !response.status().is_success() {
+        return response;
+    }
+    let (parts, body) = response.into_parts();
+    // The answer is a page of rows the server itself wrote.
+    let Ok(answer) = axum::body::to_bytes(body, usize::MAX).await else {
+        return ApiError::Read("unexpected read failure".to_owned()).into_response();
+    };
+    let written = answer.clone();
+    let done = tokio::task::spawn_blocking(move || {
+        // An answer a look landed in the middle of is of neither history.
+        let basis = basis().filter(|after| before.as_ref() == Some(after))?;
+        let answer: Value = serde_json::from_slice(&written).ok()?;
+        judge.kept.keep_opening(&opening.slot, basis, &answer);
+        Some(())
+    })
+    .await;
+    drop(done);
     Response::from_parts(parts, Body::from(answer))
 }
 
