@@ -176,3 +176,18 @@ test("a host that cannot be reached is said on the card, with why", async ({
   await page.reload();
   await expect(line(page, "lands")).toContainText("3 worse");
 });
+
+test("budgets whose own code cannot be fetched leave the graph as it was", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("cards-no-code", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  await page.route(/\/assets\/BudgetCardLine-/u, (route) =>
+    route.abort("connectionreset"),
+  );
+  await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
+  await expect(card(page, "lands")).toContainText("Budgets unavailable");
+  await expect(card(page, "lands")).toContainText("DONE", { ignoreCase: true });
+});

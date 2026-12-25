@@ -1,0 +1,190 @@
+import { expect, type Page, test } from "@playwright/test";
+import { LANDED, LANDS, RUN, STORY } from "./budget-story";
+import { type BudgetWorld, startBudgetWorld } from "./budget-world";
+
+/**
+ * The budgets page journey: the whole history of every repository this host's
+ * runs changed, opened from the sidebar.
+ */
+
+let world: BudgetWorld | undefined;
+
+test.afterEach(async () => {
+  await world?.server.stop();
+  world = undefined;
+});
+
+const WEB = "acme/web";
+
+/** Two repositories runs changed, and one that measures budgets nobody here touched. */
+const start = (name: string) =>
+  startBudgetWorld(name, {
+    repositories: [
+      STORY,
+      {
+        repository: WEB,
+        commits: 40,
+        budgets: [
+          {
+            id: "page-weight",
+            mean: 300,
+            noise: 3,
+            unit: "ms",
+            events: [{ shift: { at: 20, by: 12 } }],
+          },
+          { id: "quiet", mean: 100, noise: 2, count: 5 },
+        ],
+      },
+      {
+        repository: "acme/untouched",
+        commits: 30,
+        budgets: [{ id: "elsewhere", mean: 100, noise: 2 }],
+      },
+    ],
+    runs: [
+      { run: RUN, nodes: [LANDED] },
+      {
+        run: "web-run",
+        nodes: [
+          {
+            id: "web",
+            repository: `github.com/${WEB}`,
+            heads: ["b".repeat(40)],
+            settled: true,
+            checked: true,
+          },
+        ],
+      },
+    ],
+  });
+
+const history = (page: Page) =>
+  page.getByRole("region", { name: "Budget history" });
+
+test("the sidebar opens every changed repository's budgets, each view at its own address", async ({
+  page,
+}) => {
+  world = await start("page");
+  await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
+  const entry = page.getByRole("button", { name: /^Budgets/u });
+  await expect(entry).toContainText(/\d/u);
+  const badge = Number(/\d+/u.exec(await entry.innerText())?.[0]);
+  await entry.click();
+  await expect(page).toHaveURL(/\/budgets$/u);
+
+  // The repositories this host's runs changed, and no other.
+  const nav = page.getByRole("navigation", {
+    name: "Budget history navigation",
+  });
+  await expect(nav.getByRole("link", { name: /acme\/app/u })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /acme\/web/u })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /untouched/u })).toHaveCount(0);
+
+  // The number beside the name is the page's own list of what is worse.
+  const open = history(page).getByRole("region", { name: /Open regressions/u });
+  await expect(open.locator("li[data-state]")).toHaveCount(badge);
+  await expect(open.locator('li[data-state="worse"]')).toHaveCount(badge);
+  await expect(open.locator('li[data-id="page-weight"]')).toHaveCount(1);
+  await expect(open.locator('li[data-id="weather"]')).toHaveCount(1);
+
+  // The number is of now, whatever dates the page shows.
+  await history(page).getByRole("combobox").last().selectOption({ index: 0 });
+  await expect(entry).toContainText(String(badge));
+
+  // A repository, then one budget, each at an address that opens it again.
+  await nav.getByRole("link", { name: /acme\/app/u }).click();
+  await expect(page).toHaveURL(/\/budgets#\/unit\/acme%2Fapp$/u);
+  await history(page)
+    .getByRole("link", { name: "still-worse", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(
+    /\/budgets#\/budget\/acme%2Fapp\/budgets\.yaml\/still-worse$/u,
+  );
+  await page.reload();
+  await expect(
+    history(page).getByRole("heading", { name: "still-worse" }),
+  ).toBeVisible();
+
+  // Its baseline is drawn in the two steps it stood at, and the commit suspected
+  // of the second is marked between them.
+  const steps = history(page).locator('[data-part="step"]');
+  await expect(steps).toHaveCount(2);
+  const [before, after] = await steps.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().toJSON()),
+  );
+  // Slower is higher up the chart.
+  expect(after.top).toBeLessThan(before.top);
+  const mark = await history(page)
+    .locator('[data-part="suspect"]')
+    .first()
+    .boundingBox();
+  if (mark === null) throw new Error("no suspected commit is marked");
+  expect(mark.x + mark.width).toBeGreaterThan(before.right - 1);
+  expect(mark.x).toBeLessThan(after.left + after.width / 2);
+  await expect(history(page)).toContainText(`commit ${LANDS}`);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/unit\/acme%2Fapp$/u);
+  await expect(
+    history(page).getByRole("heading", { name: "acme/app", level: 1 }),
+  ).toBeVisible();
+});
+
+test("a repository whose results cannot be read is said on the page, with why", async ({
+  page,
+}) => {
+  world = await start("page-down");
+  world.reachable(false);
+  await page.goto(`${world.server.origin}/budgets`);
+  await expect(history(page)).toContainText("cannot be reached");
+  world.reachable(true);
+  await history(page)
+    .getByRole("button", { name: "Look for newer results" })
+    .click();
+  await expect(
+    history(page).locator('li[data-id="still-worse"]').first(),
+  ).toBeVisible();
+});
+
+test("no row reaches past its card beside the sidebar", async ({ page }) => {
+  world = await start("page-width");
+  await page.goto(`${world.server.origin}/budgets`);
+  const rows = history(page).locator("li[data-state]");
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(rows.first()).toBeVisible();
+    const past = await rows.evaluateAll(
+      (elements) =>
+        elements.filter((element) => element.scrollWidth > element.clientWidth)
+          .length,
+    );
+    expect(past, `rows cut at ${width}px`).toBe(0);
+  }
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a folded row says how much it changed, and opens its history by touch", async ({
+    page,
+  }) => {
+    world = await start("page-phone");
+    await page.goto(`${world.server.origin}/budgets`);
+    const row = history(page).locator('li[data-id="still-worse"]').first();
+    const fold = row.getByRole("button", { name: /still-worse/u });
+    await expect(fold).toContainText(/\+\d+\.\d ms \(\+\d+%\)/u);
+    await expect(fold).toContainText(/worse · \d+\.\dσ/u);
+    await fold.tap();
+    await row.getByRole("link", { name: "Open history" }).tap();
+    await expect(history(page).locator('[data-part="step"]')).toHaveCount(2);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await history(page).getByRole("button", { name: "Menu" }).tap();
+    await expect(
+      page.getByRole("navigation", { name: "Budget history navigation" }),
+    ).toBeVisible();
+  });
+});

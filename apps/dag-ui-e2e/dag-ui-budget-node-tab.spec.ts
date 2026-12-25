@@ -1,0 +1,467 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  HOSTED,
+  head,
+  LANDED,
+  LANDS,
+  LATER,
+  REPOSITORY,
+  RUN,
+  STORY,
+} from "./budget-story";
+import { type BudgetWorld, startBudgetWorld } from "./budget-world";
+
+/**
+ * The budget node tab journey: what one node's change did to every budget of its
+ * repository, drawn where its numbers put it, and what became of it since.
+ */
+
+let world: BudgetWorld | undefined;
+
+test.afterEach(async () => {
+  await world?.server.stop();
+  world = undefined;
+});
+
+const tabOf = (node: string) => `/?run=${RUN}&node=${node}&tab=budgets`;
+const panel = (page: Page) => page.getByRole("tabpanel", { name: /^Budgets/u });
+const changed = (page: Page) =>
+  panel(page).getByRole("list", { name: "Budgets this node changed" });
+const row = (list: Locator, budget: string) =>
+  list.locator(`li[data-budget="${budget}"]`);
+
+/** What a drawing states of itself, and where each part of it stands. */
+interface Drawn {
+  readonly value: number;
+  readonly mean: number;
+  readonly low: number;
+  readonly high: number;
+  readonly samples?: { readonly low: number; readonly high: number };
+  readonly x: {
+    readonly value: number;
+    readonly mean: number;
+    readonly low: number;
+    readonly high: number;
+    readonly samples?: readonly [number, number];
+  };
+}
+
+/** Read one drawing's geometry off the page, its better side first. */
+const drawn = (list: Locator, budget: string): Promise<Drawn> =>
+  row(list, budget)
+    .locator(".obs-range-strip")
+    .evaluate((svg) => {
+      const part = (name: string) =>
+        svg.querySelector(`[data-part="${name}"]`) ?? undefined;
+      const need = (name: string) => {
+        const found = part(name);
+        if (found === undefined) throw new Error(`no ${name} is drawn`);
+        return found;
+      };
+      const stated = (element: Element, name: string) =>
+        Number(element.getAttribute(`data-${name}`));
+      const box = (element: Element) => element.getBoundingClientRect();
+      const middle = (element: Element) =>
+        (box(element).left + box(element).right) / 2;
+      const [value, baseline, expected, samples] = [
+        need("value"),
+        need("baseline"),
+        need("expected"),
+        part("samples"),
+      ];
+      const higherIsBetter = svg.getAttribute("data-direction") === "min";
+      const ends = (element: Element): [number, number] =>
+        higherIsBetter
+          ? [box(element).right, box(element).left]
+          : [box(element).left, box(element).right];
+      const [low, high] = ends(expected);
+      return {
+        value: stated(value, "value"),
+        mean: stated(baseline, "value"),
+        low: stated(expected, "low"),
+        high: stated(expected, "high"),
+        x: {
+          value: middle(value),
+          mean: middle(baseline),
+          low,
+          high,
+          ...(samples === undefined ? {} : { samples: ends(samples) }),
+        },
+        ...(samples === undefined
+          ? {}
+          : {
+              samples: {
+                low: stated(samples, "low"),
+                high: stated(samples, "high"),
+              },
+            }),
+      };
+    });
+
+/** Every part stands where one scale puts its number, within a pixel. */
+function expectOnOneScale(
+  budget: string,
+  { value, mean, low, high, samples, x }: Drawn,
+): void {
+  const scale = (x.high - x.low) / (high - low);
+  const at = (number: number) => x.mean + (number - mean) * scale;
+  expect(Math.abs(x.low - at(low)), budget).toBeLessThan(1);
+  expect(Math.abs(x.high - at(high)), budget).toBeLessThan(1);
+  expect(Math.abs(x.value - at(value)), budget).toBeLessThan(1);
+  if (samples === undefined || x.samples === undefined) return;
+  expect(Math.abs(x.samples[0] - at(samples.low)), budget).toBeLessThan(1);
+  expect(Math.abs(x.samples[1] - at(samples.high)), budget).toBeLessThan(1);
+}
+
+test("every budget is drawn where its own numbers put it, worse always to the right", async ({
+  page,
+}) => {
+  const node = { repository: HOSTED, settled: true, checked: true };
+  world = await startBudgetWorld("tab-drawn", {
+    repositories: [
+      {
+        ...STORY,
+        budgets: [
+          ...STORY.budgets,
+          {
+            id: "throughput",
+            mean: 40,
+            noise: 0.4,
+            unit: "req/s",
+            higher_is_better: true,
+            events: [{ shift: { at: LANDS, by: 12 } }],
+          },
+        ],
+        landed: LANDS,
+        changes: [
+          {
+            ref: "work/one",
+            head: head("b"),
+            at: LANDS,
+            values: { "steady-3": 160 },
+          },
+          {
+            ref: "work/two",
+            head: head("c"),
+            at: LANDS,
+            values: { "steady-3": 130 },
+          },
+        ],
+      },
+    ],
+    runs: [
+      {
+        run: RUN,
+        nodes: [
+          { ...node, id: "one", heads: [head("b")] },
+          { ...node, id: "two", heads: [head("c")] },
+        ],
+      },
+    ],
+  });
+  await page.goto(`${world.server.origin}${tabOf("one")}`);
+  const list = changed(page);
+  await expect(row(list, "throughput")).toBeVisible();
+  const budgets = await list
+    .locator("li")
+    .evaluateAll((rows) =>
+      rows.map((element) => element.getAttribute("data-budget") ?? ""),
+    );
+  for (const budget of budgets)
+    expectOnOneScale(budget, await drawn(list, budget));
+
+  // The value drawn is this node's own result, not another node's or the base's.
+  expect((await drawn(list, "steady-3")).value).toBe(160);
+
+  // A value with samples shows the range they span, and one without shows none.
+  const sampled = await drawn(list, "still-worse");
+  expect(sampled.samples?.high).toBeGreaterThan(sampled.samples?.low ?? 0);
+  expect((await drawn(list, "better")).samples).toBeUndefined();
+
+  // Lower is better for the first two and higher for the last two.
+  const right = ({ x }: Drawn) => x.value > x.mean;
+  expect(right(await drawn(list, "still-worse"))).toBe(true);
+  expect(right(await drawn(list, "better"))).toBe(false);
+  expect(right(await drawn(list, "frames"))).toBe(true);
+  expect(right(await drawn(list, "throughput"))).toBe(false);
+
+  await page.goto(`${world.server.origin}${tabOf("two")}`);
+  await expect(row(changed(page), "steady-3")).toBeVisible();
+  expect((await drawn(changed(page), "steady-3")).value).toBe(130);
+});
+
+test("what became of each regression is said with the commit that ended it", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-followed", { runs: [] });
+  const commits = world.write({
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  })[REPOSITORY];
+  const short = (at: number) => commits?.[at]?.slice(0, 7) ?? "no such commit";
+  await page.goto(`${world.server.origin}${tabOf("lands")}`);
+  const list = changed(page);
+  await expect(row(list, "still-worse")).toContainText(/Worse · \d+\.\dσ/u);
+
+  const ended = [
+    ["fixed-later", "Worse, since fixed", LATER],
+    ["accepted-later", "Worse, accepted", LATER],
+    ["accepted-itself", "Worse, accepted", LANDS],
+    ["remeasured-later", "Worse, then measured differently", LATER],
+    ["remeasured-early", "Worse, then measured differently", LANDS + 1],
+    ["removed-later", "Worse, then removed", LATER],
+  ] as const;
+  for (const [budget, words, commit] of ended) {
+    await expect(row(list, budget)).toContainText(words);
+    await expect(
+      row(list, budget).getByRole("link", { name: /^Commit /u }),
+      budget,
+    ).toHaveText(short(commit));
+  }
+  for (const budget of ["accepted-later", "accepted-itself"])
+    await expect(row(list, budget)).toContainText("Limit 110 s → 150 s");
+
+  // One worse result that later base results did not confirm reads normal, and
+  // says so with both figures.
+  await expect(row(list, "unconfirmed")).toContainText("Normal");
+  await row(list, "unconfirmed")
+    .getByRole("button", { name: "Why unconfirmed reads normal" })
+    .focus();
+  await expect(row(list, "unconfirmed").getByRole("tooltip")).toHaveText(
+    /read worse at first: 125 s at .*their level is (99|100|101)(\.\d)? s/u,
+  );
+
+  // Worse and still worse alone are counted: none of those above, and not the
+  // budget no commit moves, while the one only partly fixed is.
+  await expect(
+    list
+      .locator('li[data-state="worse"]')
+      .evaluateAll((rows) =>
+        rows.map((element) => element.getAttribute("data-budget")).sort(),
+      ),
+  ).resolves.toEqual(["frames", "partly-fixed", "still-worse"]);
+  await expect(row(list, "weather")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Budgets/u })).toContainText("3");
+
+  // Each says when it was measured, and has its own link where it has one.
+  for (const line of await list.locator("li").all())
+    await expect(line.locator("time")).toHaveText(
+      /^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/u,
+    );
+  await expect(
+    row(list, "still-worse").getByRole("link", { name: "trace" }),
+  ).toHaveAttribute("href", /^https:/u);
+  await expect(
+    row(list, "better").getByRole("link", { name: "trace" }),
+  ).toHaveCount(0);
+});
+
+test("thousands of results open on the largest changes, and any one is found", async ({
+  page,
+}) => {
+  const MOVED = 130;
+  const TOTAL = 1500;
+  world = await startBudgetWorld("tab-thousands", {
+    repositories: [
+      {
+        repository: REPOSITORY,
+        commits: 12,
+        budgets: [{ id: "steady", mean: 100, noise: 2, count: TOTAL }],
+        changes: [
+          {
+            ref: "work/many",
+            head: head("b"),
+            at: 11,
+            // Every one worse, the higher its number the more.
+            values: Object.fromEntries(
+              Array.from({ length: MOVED }, (_, at) => [
+                `steady-${at}`,
+                130 + at,
+              ]),
+            ),
+            measured: TOTAL - 40,
+          },
+        ],
+      },
+    ],
+    runs: [
+      {
+        run: RUN,
+        nodes: [
+          {
+            id: "many",
+            repository: HOSTED,
+            heads: [head("b")],
+            settled: true,
+            checked: true,
+          },
+        ],
+      },
+    ],
+  });
+  await page.goto(`${world.server.origin}${tabOf("many")}`);
+  const list = changed(page);
+  await expect(list.locator("li")).toHaveCount(100);
+  await expect(list.locator("li").first()).toContainText(/^steady-1\d\d/u);
+  await expect(panel(page)).toContainText(`of ${TOTAL.toLocaleString("en")}`);
+
+  // The rest arrives as the end is scrolled near, and then there is no more.
+  await list.locator("li").last().scrollIntoViewIfNeeded();
+  await expect.poll(() => list.locator("li").count()).toBeGreaterThan(120);
+
+  // Any one of them is found by its name, moved or not.
+  await panel(page)
+    .getByRole("searchbox", { name: "Find a budget" })
+    .fill("steady-1417");
+  const matching = panel(page).getByRole("list", { name: "Matching budgets" });
+  await expect(matching.locator("li")).toHaveCount(1);
+  await expect(matching).toContainText("Normal");
+  await panel(page)
+    .getByRole("searchbox", { name: "Find a budget" })
+    .fill("no-such-budget");
+  await expect(panel(page)).toContainText(
+    "No budget matches “no-such-budget”.",
+  );
+  await panel(page).getByRole("searchbox", { name: "Find a budget" }).fill("");
+
+  // What was not measured is counted, and listed with why once asked for.
+  await panel(page).getByText("40 not measured", { exact: true }).click();
+  const unmeasured = panel(page).getByRole("list", {
+    name: "Budgets not measured",
+  });
+  await expect(unmeasured.locator("li")).toHaveCount(40);
+  const first = unmeasured.locator("li").first();
+  await expect(first).toContainText("No result");
+  await first
+    .getByRole("button", { name: /^Why steady-\d+ is not measured$/u })
+    .focus();
+  await expect(first.getByRole("tooltip")).not.toBeEmpty();
+});
+
+test("a node is judged by its own result's settings until a variable says otherwise", async ({
+  page,
+}) => {
+  const strict = {
+    ...STORY,
+    landed: LANDS,
+    analysis: { confidence: 0.999 },
+  };
+  const worldOf = (name: string, env: Readonly<Record<string, string>>) =>
+    startBudgetWorld(
+      name,
+      {
+        repositories: [strict],
+        runs: [
+          {
+            run: RUN,
+            nodes: [
+              {
+                id: "lands",
+                repository: HOSTED,
+                heads: [head("a")],
+                settled: true,
+                checked: true,
+              },
+            ],
+          },
+        ],
+      },
+      { env },
+    );
+  /** The count of worse each place gives, and the settings each shows. */
+  const read = async (served: BudgetWorld) => {
+    const { origin } = served.server;
+    await page.goto(`${origin}/?run=${RUN}&view=graph`);
+    const line = page
+      .getByRole("article", { name: /^lands: /u })
+      .locator(".node-budgets");
+    await expect(line).toContainText(/worse/u);
+    const said = [await line.innerText()];
+    const settings: string[] = [];
+    const shown = async (name: string) => {
+      await page.getByRole("button", { name }).focus();
+      settings.push(await page.getByRole("tooltip").last().innerText());
+    };
+    await shown("Settings of this run's budgets");
+    await page.goto(`${origin}/?run=${RUN}&view=overall`);
+    const tile = page.getByRole("group", { name: "Budgets" });
+    await expect(tile).toContainText(/worse/u);
+    said.push(await tile.innerText());
+    await shown("Settings of this run's budgets");
+    await page.goto(`${origin}${tabOf("lands")}`);
+    const tab = panel(page).getByRole("heading", { level: 3 });
+    await expect(tab).toContainText(/worse/u);
+    said.push(await tab.innerText());
+    await shown("Settings of lands");
+    const counts = said.map((text) => Number(/(\d+) worse/u.exec(text)?.[1]));
+    expect(new Set(counts).size, said.join(" | ")).toBe(1);
+    return { worse: counts[0] ?? 0, settings };
+  };
+
+  world = await worldOf("tab-settings", {});
+  const saved = await read(world);
+  for (const text of saved.settings)
+    expect(text).toMatch(/Expected range\s+99\.9% \(project/u);
+  await world.server.stop();
+
+  world = await worldOf("tab-settings-variable", {
+    ONEBUDGETSPEC_ANALYSIS__CONFIDENCE: "0.5",
+  });
+  const told = await read(world);
+  for (const text of told.settings)
+    expect(text).toMatch(/Expected range\s+50% \(variable/u);
+  expect(told.worse).toBeGreaterThan(saved.worse);
+});
+
+test("a node whose budgets cannot be read says why on its tab", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-down", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  world.reachable(false);
+  await page.goto(`${world.server.origin}${tabOf("lands")}`);
+  await expect(panel(page)).toContainText("Budgets unavailable");
+  world.reachable(true);
+  await panel(page)
+    .getByRole("button", { name: "Look for newer budget results" })
+    .click();
+  await expect(row(changed(page), "still-worse")).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a folded budget says how much it changed, and a tap opens the rest", async ({
+    page,
+  }) => {
+    world = await startBudgetWorld("tab-phone", {
+      repositories: [STORY],
+      runs: [{ run: RUN, nodes: [LANDED] }],
+    });
+    // The card's line is read and its node opened by touch.
+    await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
+    const card = page.getByRole("article", { name: /^lands: /u });
+    await expect(card.locator(".node-budgets")).toContainText("3 worse");
+    await page.goto(`${world.server.origin}${tabOf("lands")}`);
+    await expect(page.getByRole("tab", { name: /^Budgets/u })).toBeInViewport();
+    const line = row(changed(page), "still-worse");
+    const fold = line.getByRole("button", { name: /^still-worse/u });
+    await expect(fold).toContainText(/\+\d+\.\d ms \(\+\d+%\)/u);
+    await expect(fold).toContainText(/Worse · \d+\.\dσ/u);
+    await expect(line.locator(".obs-range-strip")).toHaveCount(0);
+    await fold.tap();
+    await expect(line.locator(".obs-range-strip")).toBeVisible();
+    await expect(line.getByRole("link", { name: "trace" })).toBeVisible();
+    // An explanation opens by touch.
+    const unconfirmed = row(changed(page), "unconfirmed");
+    await unconfirmed.getByRole("button", { name: /^unconfirmed/u }).tap();
+    await unconfirmed.getByRole("button", { name: /^Why unconfirmed/u }).tap();
+    await expect(unconfirmed.getByRole("tooltip")).toBeInViewport();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});

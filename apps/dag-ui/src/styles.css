@@ -4704,6 +4704,12 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+/* Its navigation goes above the lists where both do not fit side by side. */
+@container (max-width: 760px) {
+  .budgets-page .obs-explorer-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 640px) {
   .budget-axis {

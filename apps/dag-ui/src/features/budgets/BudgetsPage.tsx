@@ -11,7 +11,11 @@ import { hourOf } from "./budget-window";
 import { createCommitNodes, useCommitNode } from "./commit-nodes";
 import { AppLink } from "./links";
 
-/** The mounted API, every window of it starting on an hour. */
+/**
+ * The mounted API, every window of it starting on an hour. The explorer reads
+ * again only the repositories a look says changed, so a look that worked after a
+ * read that did not says what it looked at changed.
+ */
 function mountedSource(onFound: () => void): BudgetDataSource {
   const source = createHttpSource({
     baseUrl: new URL(BUDGET_PATHS.mounted, window.location.origin).href,
@@ -20,16 +24,32 @@ function mountedSource(onFound: () => void): BudgetDataSource {
     query.since === undefined
       ? query
       : { ...query, since: hourOf(query.since) };
+  let failed = false;
+  const read = async <T,>(answer: Promise<T>): Promise<T> => {
+    try {
+      return await answer;
+    } catch (error) {
+      // A read the page itself gave up on is no failure of the host's.
+      failed ||= !(error instanceof Error && error.name === "AbortError");
+      throw error;
+    }
+  };
   return {
     ...source,
-    list: (query, options) => source.list(from(query), options),
-    tree: (query, options) => source.tree(from(query), options),
-    budget: (query, options) => source.budget(from(query), options),
-    shifts: (query, options) => source.shifts(from(query), options),
+    list: (query, options) => read(source.list(from(query), options)),
+    tree: (query, options) => read(source.tree(from(query), options)),
+    budget: (query, options) => read(source.budget(from(query), options)),
+    shifts: (query, options) => read(source.shifts(from(query), options)),
     refresh: async (query) => {
       const answer = (await source.refresh?.(query)) ?? { changed: [] };
       if (answer.changed.length > 0) onFound();
-      return answer;
+      if (!failed) return answer;
+      failed = false;
+      return {
+        ...answer,
+        // With no repository known yet, any name asks for all of them again.
+        changed: [...answer.changed, ...(query?.units ?? ["every repository"])],
+      };
     },
   };
 }
