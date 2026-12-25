@@ -855,6 +855,7 @@ export class TelemetryClient {
     for (const sha of shas) url.searchParams.append("sha", sha);
     return this.#request(url, commitNodesSchema.parse);
   }
+  // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
   /** The union over a project's runs, under the same id {@link getProject} takes. */
   async getProjectAgents(projectId: string): Promise<ProjectAgents> {
