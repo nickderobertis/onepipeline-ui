@@ -28,18 +28,19 @@ use axum::Router;
 use chrono::{DateTime, Utc};
 use onebudgetspec_core::config::{self, Sources};
 use onebudgetspec_core::history::{
-    self, BudgetQuery, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Cursor,
-    Filter, HistoryChange, ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
+    self, BudgetQuery, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Filter,
+    HistoryChange, ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
 };
 use onebudgetspec_ui::{BudgetApi, Refreshed, UnitSource};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use url::Url;
 
 use crate::contract::{CommitSha, Envelope, NodeId, RunId};
 use crate::error::ApiError;
 use crate::store::RunStore;
 
-use changes::{Change, Index};
+use changes::{Change, Index, Repository};
 use kept::{Judgement, Kept};
 
 /// How many of a run's changed budgets its summary lists.
@@ -72,17 +73,17 @@ enum NodeState {
 /// One node of `GET /api/v2/runs/{run}/budgets`.
 #[derive(Debug, Serialize)]
 struct NodeBudgets {
-    node: String,
+    node: NodeId,
     state: NodeState,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
-    unit: String,
+    unit: Repository,
     #[serde(rename = "ref")]
     reference: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    head: Option<String>,
+    head: Option<CommitSha>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
+    url: Option<Url>,
     #[serde(skip_serializing_if = "Option::is_none")]
     analysis: Option<Value>,
     totals: Totals,
@@ -94,7 +95,8 @@ pub(crate) struct NodeBudgetsQuery {
     search: Option<String>,
     states: Vec<BudgetState>,
     sort: Sort,
-    cursor: Option<Cursor>,
+    /// The row the page starts at, which `next_cursor` of the page before names.
+    cursor: Option<usize>,
     limit: Option<NonZeroU32>,
 }
 
@@ -300,7 +302,7 @@ impl Budgets {
             }
             let judgement = self
                 .judge()
-                .and_then(|judge| judge.summary(&self.unit(&change.unit), &change));
+                .and_then(|judge| judge.summary(&self.unit(change.unit.as_str()), &change));
             judged.push((change, judgement));
         }
         let mut nodes = Vec::new();
@@ -316,7 +318,7 @@ impl Budgets {
                 }
             };
             if judgement.state != ChangeState::Measured
-                && !self.judge()?.ever_saved(&self.unit(&change.unit))
+                && !self.judge()?.ever_saved(&self.unit(change.unit.as_str()))
             {
                 continue;
             }
@@ -360,9 +362,9 @@ impl Budgets {
         let change = lock(&self.index)
             .of_run(run)
             .into_iter()
-            .find(|change| change.node == node.as_str())
+            .find(|change| change.node == *node)
             .ok_or_else(|| ApiError::NodeNotFound(node.clone()))?;
-        let (judge, unit) = (self.judge()?, self.unit(&change.unit));
+        let (judge, unit) = (self.judge()?, self.unit(change.unit.as_str()));
         let document = if query.opens() {
             let opening = judge.opening(&unit, &change)?;
             // The rest is what a search or a scroll asks for next, and reading
@@ -394,7 +396,7 @@ impl Budgets {
         let commits: Vec<Value> = shas
             .iter()
             .filter_map(|sha| {
-                let (run, node) = index.landed(sha.as_str())?;
+                let (run, node) = index.landed(sha)?;
                 Some(json!({ "sha": sha.as_str(), "run": run.as_str(), "node": node }))
             })
             .collect();
@@ -687,12 +689,12 @@ impl Judge {
     fn ask(&self, unit: &Unit, change: &Change) -> Result<HistoryChange, ApiError> {
         let mut query = ChangeQuery::new(change.reference.clone());
         if let Some(head) = &change.head {
-            query = query.head(head.clone());
+            query = query.head(head.as_str());
         }
         let Some(commit) = &change.commit else {
             return self.question(unit, query);
         };
-        let mut followed = self.question(unit, query.clone().landed(commit.clone()))?;
+        let mut followed = self.question(unit, query.clone().landed(commit.as_str()))?;
         self.follow_removed(&mut followed)?;
         if followed.state != ChangeState::Unavailable
             || followed.past_fold_limit.is_some()
@@ -782,7 +784,11 @@ impl Judge {
     /// Before `units` are looked at: when each was last read. A look lists the
     /// results of changes only for a repository some change was asked of, so one
     /// no run asked about yet is asked first.
-    fn before_look(&self, budgets: &Budgets, units: Vec<Unit>) -> Vec<(Unit, Option<String>)> {
+    fn before_look(
+        &self,
+        budgets: &Budgets,
+        units: Vec<Unit>,
+    ) -> Vec<(Unit, Option<DateTime<Utc>>)> {
         for unit in &units {
             if self.kept.asked(unit) {
                 continue;
@@ -806,10 +812,10 @@ impl Judge {
             .collect()
     }
 
-    fn after_look(&self, before: Vec<(Unit, Option<String>)>, found: &Refreshed) {
+    fn after_look(&self, before: Vec<(Unit, Option<DateTime<Utc>>)>, found: &Refreshed) {
         for (unit, read) in before {
             let changed = found.changed.contains(&unit.repository);
-            self.kept.looked(&unit, read.as_deref(), changed);
+            self.kept.looked(&unit, read, changed);
         }
     }
 }
@@ -895,11 +901,7 @@ impl Document {
         if query.sort == Sort::Name {
             rows.sort_by_cached_key(|row| (row.id.to_lowercase(), &row.id, &row.file));
         }
-        // A cursor is the position it starts at, which it writes as a number.
-        let start = query
-            .cursor
-            .and_then(|cursor| cursor.to_string().parse::<usize>().ok())
-            .unwrap_or_default();
+        let start = query.cursor.unwrap_or_default();
         if start > rows.len() {
             return Err(ApiError::InvalidRequest(
                 "cursor is past the end of this question's rows".to_owned(),

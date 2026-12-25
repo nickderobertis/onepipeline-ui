@@ -203,6 +203,27 @@ pub fn settle(dir: &Path, node: &str) {
     );
 }
 
+/// A record of a change its own node's session did not make, which names no node:
+/// what `onevcs` relays, on the `stream` of the session that landed it.
+pub fn elsewhere(dir: &Path, stream: &str, repository: &str, kind: &str, payload: Value) {
+    let labels = json!({
+        "run_id": dir.file_name().and_then(|name| name.to_str()),
+        "identity": repository,
+    });
+    fixture_run::append_relayed_as(dir, stream, "vcs", kind, labels, payload);
+}
+
+/// The planner's edit of the plan whose `command` did `operation` to `node`.
+pub fn edit(dir: &Path, command: &str, operation: &str, node: &str) {
+    let payload = json!({
+        "author": "planner",
+        "command": { "op": command, "id": node },
+        "operations": [{ "kind": operation, "node": node }],
+        "operation_kinds": [operation],
+    });
+    fixture_run::append(dir, "edit-committed", payload);
+}
+
 fn labels(dir: &Path, node: &str) -> Value {
     json!({ "run_id": dir.file_name().and_then(|name| name.to_str()), "node": node })
 }

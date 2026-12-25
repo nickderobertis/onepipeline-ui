@@ -44,7 +44,14 @@ const analysisShape = z.looseObject({
   min_measurements_after: settingShape,
   noise_floor_percent: settingShape,
 });
-const commitShape = z.looseObject({ sha: name, committed_at: time });
+const commitShape = z.looseObject({
+  sha: name,
+  committed_at: time,
+  summary: text,
+  url: z.url().nullish(),
+});
+const linkShape = z.looseObject({ label: text, url: z.url() });
+const limitShape = z.looseObject({ from: figure, to: figure });
 const commitsShape = z.looseObject({ commits: z.array(commitShape) });
 const rowShape = z.looseObject({
   unit: name,
@@ -65,6 +72,9 @@ const rowShape = z.looseObject({
   ]),
   current: figure.nullish(),
   measured_at: time.nullish(),
+  reason: text.nullish(),
+  link: linkShape.nullish(),
+  result_link: linkShape.nullish(),
   position: figure.nullish(),
   samples: z.looseObject({ low: figure, high: figure }).nullish(),
   baseline: z
@@ -75,10 +85,15 @@ const rowShape = z.looseObject({
       amount: figure,
       percent: figure.nullish(),
       noise_ratio: figure,
+      from_zero: z.boolean(),
     })
     .nullish(),
   regression: z
-    .looseObject({ state: name, closed_by: commitsShape.nullish() })
+    .looseObject({
+      state: z.enum(["open", "fixed", "accepted", "measured_differently"]),
+      limit: limitShape.nullish(),
+      closed_by: commitsShape.nullish(),
+    })
     .nullish(),
   removed: z.looseObject({ commits: commitsShape }).nullish(),
   remeasured: z.looseObject({ commits: commitsShape.nullish() }).nullish(),
@@ -93,6 +108,8 @@ const rowShape = z.looseObject({
 const changeShape = z.looseObject({
   unit: name,
   ref: name,
+  reason: text.nullish(),
+  commit: commitShape.nullish(),
   analysis: analysisShape,
   state: z.enum(["measured", "pending", "unmeasured", "unavailable"]),
   totals: totalsShape,
@@ -203,6 +220,9 @@ export const budgetsRefreshedSchema = z.looseObject({ changed: z.array(name) });
 export const budgetCountsSchema = z.looseObject({
   totals: z.looseObject({ worse: count }),
 });
+
+/** A commit as `commit-nodes` is asked about one: its whole hash, of SHA-1 or SHA-256. */
+export const WHOLE_COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 /** How many commits one `commit-nodes` request may name. */
 export const COMMIT_NODES_MAX = 200;

@@ -210,7 +210,7 @@ thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal"] }
 tokio-stream = "0.1"
-url = "2"
+url = { version = "2", features = ["serde"] }
 # A subscription's id and the epoch a server's event ids are minted under: both
 # random UUIDs, so an id one process issued cannot be guessed or reused by
 # another, and a cursor names the process that issued it.

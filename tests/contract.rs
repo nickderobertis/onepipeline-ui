@@ -22,12 +22,12 @@ use onepipeline::views::{RunPaths, RunSummary, RunView};
 use onepipeline_ui::api::RunApi;
 use onepipeline_ui::cli::{Cli, Command, ServeArgs, SessionId, EXIT_SOFTWARE};
 use onepipeline_ui::contract::{
-    routes, ArtifactId, ConversationId, DispatchId, DomainKeyText, Envelope, ErrorEnvelope,
-    EventFrame, EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId, PageLimit, PageOwner,
-    ProjectId, ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery, ShutdownRequest,
-    ShutdownScope, SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery, TimelineScope,
-    TranscriptQuery, API_VERSION, RUNS_PAGE_LIMIT, TELEMETRY_SCHEMA_VERSION, TIMELINE_EVENTS_PAGE,
-    TIMELINE_EVENTS_PAGE_MAX, TIMELINE_SCHEMA_VERSION,
+    routes, ArtifactId, CommitSha, ConversationId, DispatchId, DomainKeyText, Envelope,
+    ErrorEnvelope, EventFrame, EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId,
+    PageLimit, PageOwner, ProjectId, ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery,
+    ShutdownRequest, ShutdownScope, SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery,
+    TimelineScope, TranscriptQuery, API_VERSION, RUNS_PAGE_LIMIT, TELEMETRY_SCHEMA_VERSION,
+    TIMELINE_EVENTS_PAGE, TIMELINE_EVENTS_PAGE_MAX, TIMELINE_SCHEMA_VERSION,
 };
 use onepipeline_ui::store::RunStore;
 use onepipeline_ui::ApiError;
@@ -1512,6 +1512,33 @@ fn the_contract_describes_the_queued_span_and_every_field_it_carries() {
             "docs/contract.md does not name `{field}`, which a served queued span carries"
         );
     }
+}
+
+/// What `commit-nodes` takes is declared twice, here and in the browser's model,
+/// which must ask about every commit the server would and no more at once.
+#[test]
+fn the_browser_asks_commit_nodes_about_the_hashes_and_the_number_the_server_takes() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages/dag-model/src/budgets.ts");
+    let model = fs::read_to_string(path).expect("read the browser's budget model");
+    let declared = |name: &str| {
+        model
+            .split_once(&format!("export const {name} = "))
+            .and_then(|(_, rest)| rest.split_once(';'))
+            .map(|(value, _)| value)
+            .unwrap_or_else(|| panic!("the browser's model declares no {name}"))
+    };
+    assert_eq!(declared("COMMIT_NODES_MAX"), CommitSha::MOST.to_string());
+    let lengths: Vec<usize> = (0..=130)
+        .filter(|&digits| CommitSha::try_from("a".repeat(digits).as_str()).is_ok())
+        .collect();
+    let taken: Vec<String> = lengths
+        .iter()
+        .map(|digits| format!("[0-9a-f]{{{digits}}}"))
+        .collect();
+    assert_eq!(
+        declared("WHOLE_COMMIT"),
+        format!("/^(?:{})$/u", taken.join("|"))
+    );
 }
 
 /// The two versions move independently, and the browser client carries a copy of

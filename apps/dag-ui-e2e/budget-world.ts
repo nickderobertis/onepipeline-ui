@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Writing } from "./budget-story";
+import type { Node, Writing } from "./budget-story";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 
 /**
@@ -31,6 +31,22 @@ const factsSchema = z.object({
   runs: z.string().min(1),
 });
 const commitsSchema = z.record(z.string(), z.array(z.string().length(40)));
+
+/** A node as the writer reads one: what it changed apart from where it stands. */
+const node = ({
+  id,
+  settled,
+  checked,
+  repository,
+  heads,
+  landed_at,
+}: Node) => ({
+  id,
+  settled,
+  checked,
+  change:
+    repository === undefined ? undefined : { repository, heads, landed_at },
+});
 
 export interface BudgetWorld {
   readonly server: FixtureServer;
@@ -69,7 +85,15 @@ export async function startBudgetWorld(
     commitsSchema.parse(
       JSON.parse(
         execFileSync(WRITER, {
-          input: JSON.stringify({ published, runs_root: runs, ...more }),
+          input: JSON.stringify({
+            published,
+            runs_root: runs,
+            ...more,
+            runs: more.runs?.map(({ run, nodes }) => ({
+              run,
+              nodes: nodes.map(node),
+            })),
+          }),
           encoding: "utf8",
         }),
       ),

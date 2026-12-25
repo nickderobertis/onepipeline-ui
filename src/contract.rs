@@ -752,8 +752,23 @@ pub mod routes {
 ///
 /// Whole, because it is compared against the hash a landing recorded and an
 /// abbreviation could name two.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct CommitSha(String);
+
+impl TryFrom<String> for CommitSha {
+    type Error = ApiError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::try_from(value.as_str())
+    }
+}
+
+impl From<CommitSha> for String {
+    fn from(sha: CommitSha) -> Self {
+        sha.0
+    }
+}
 
 impl CommitSha {
     /// The most commits one request asks about: far past what one budget's

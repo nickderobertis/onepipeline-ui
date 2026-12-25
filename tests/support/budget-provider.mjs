@@ -20,7 +20,31 @@ import {
 import { join } from "node:path";
 
 const root = process.argv[2];
+/** Refuse a request this provider cannot answer, as one that named the wrong thing. */
+const refuse = (why) => {
+  process.stderr.write(`budget-provider: ${why}\n`);
+  process.exit(2);
+};
+if (root === undefined || !existsSync(root))
+  refuse("pass the directory the results were published to");
 const request = JSON.parse(readFileSync(0, "utf8"));
+/** The fields each question names, and what each can be: all become file names. */
+const NAME = /^[\w.-]+$/u;
+const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
+const ASKED = {
+  workspace: {},
+  entries: { repository: REPOSITORY, artifact: NAME },
+  entry: { repository: REPOSITORY, key: NAME, output: /^\//u },
+  commits: { repository: REPOSITORY },
+};
+const fields = Object.hasOwn(ASKED, request?.op)
+  ? ASKED[request.op]
+  : refuse(`no such question: ${request?.op}`);
+for (const [field, shape] of Object.entries(fields))
+  if (typeof request[field] !== "string" || !shape.test(request[field]))
+    refuse(`${request.op} names no ${field} this holds: ${request[field]}`);
+if ("newest" in request && !Number.isSafeInteger(request.newest))
+  refuse(`newest is a number of entries, not ${request.newest}`);
 appendFileSync(join(root, "asked.log"), `${JSON.stringify(request)}\n`);
 if (existsSync(join(root, "down"))) {
   process.stderr.write("the host cannot be reached\n");

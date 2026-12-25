@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::budget_corpus::Spec;
-use crate::budget_host::{asked, check, head, settle, Host, Node};
+use crate::budget_host::{asked, check, edit, elsewhere, head, settle, Host, Node};
 use crate::http;
 use crate::serving::Serving;
 
@@ -558,7 +558,7 @@ fn a_commit_names_the_node_that_landed_it_and_the_mounted_routes_answer_beside_i
         named.json()["commits"],
         json!([{ "sha": landed, "run": RUN, "node": "lands" }])
     );
-    for query in ["?sha=abc", "?commit=abc"] {
+    for query in ["", "?sha=abc", "?commit=abc"] {
         let refused = http::get(server.address, &format!("/api/v2/commit-nodes{query}"));
         assert_eq!(refused.status, 422, "{query}");
     }
@@ -578,6 +578,120 @@ fn a_commit_names_the_node_that_landed_it_and_the_mounted_routes_answer_beside_i
         (unknown.status, unknown.json()["error"]["code"].as_str()),
         (404, Some("unknown_unit"))
     );
+}
+
+/// A change landed from outside its node's own session is recorded without the
+/// node's name: by its change request or its branch it is still that node's.
+#[test]
+fn a_change_landed_from_outside_its_nodes_session_is_still_that_nodes() {
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    let (by_url, by_branch) = (spec.commit(LANDS), spec.commit(LANDS + 1));
+    host.run(RUN, &[Node::new("by-url", REPOSITORY, &head('a'))]);
+    host.run(
+        "other-run",
+        &[Node::new("by-branch", REPOSITORY, &head('b'))],
+    );
+    let [first, other] = [RUN, "other-run"].map(|run| host.runs.join(run));
+    let server = serve(host, &[]);
+    let landed = || {
+        let asked = format!("/api/v2/commit-nodes?sha={by_url}&sha={by_branch}");
+        http::get(server.address, &asked).json()["commits"].clone()
+    };
+    assert_eq!(landed(), json!([]));
+
+    let url = format!("https://{REPOSITORY}/pull/7");
+    elsewhere(
+        &first,
+        "landing",
+        REPOSITORY,
+        "change-merged",
+        json!({ "url": url, "sha": by_url }),
+    );
+    // Its first record names the branch, and the ones after it only their stream.
+    let branch = json!({ "branch": "work/by-branch", "head": head('b'), "accepted": true });
+    elsewhere(&other, "landing", REPOSITORY, "push", branch);
+    elsewhere(
+        &other,
+        "landing",
+        REPOSITORY,
+        "merge-completed",
+        json!({ "sha": by_branch }),
+    );
+    // Another repository's branch of the same name is nobody's here.
+    let stranger = json!({ "branch": "work/by-url", "head": head('c'), "accepted": true });
+    elsewhere(
+        &first,
+        "stranger",
+        "github.com/acme/other",
+        "push",
+        stranger,
+    );
+
+    assert_eq!(
+        landed(),
+        json!([
+            { "sha": by_url, "run": RUN, "node": "by-url" },
+            { "sha": by_branch, "run": "other-run", "node": "by-branch" },
+        ])
+    );
+    let kept = budgets_of(&server, RUN);
+    assert_eq!(node(&kept, "by-url")["head"], head('a'));
+}
+
+/// An edited plan moves what its nodes' changes count for: a dropped node has
+/// none, one added back has its own again, and a requeued one is awaited again.
+#[test]
+fn a_node_dropped_added_or_requeued_is_counted_as_the_plan_has_it() {
+    let host = Host::new();
+    host.publish(&story());
+    host.run(
+        RUN,
+        &[
+            Node::new("lands", REPOSITORY, &head('a')),
+            Node::new("again", REPOSITORY, &head('d')),
+        ],
+    );
+    let run = host.runs.join(RUN);
+    let server = serve(host, &[]);
+    let expect = |states_now: &[(&str, &str)]| {
+        let want = states_now
+            .iter()
+            .map(|(node, state)| ((*node).to_owned(), (*state).to_owned()))
+            .collect();
+        assert_eq!(states(&budgets_of(&server, RUN)), want);
+    };
+    expect(&[("again", "unmeasured"), ("lands", "measured")]);
+
+    edit(&run, "drop", "node-dropped", "lands");
+    edit(&run, "retry", "node-requeued", "again");
+    expect(&[("again", "pending")]);
+
+    edit(&run, "add", "node-added", "lands");
+    expect(&[("again", "pending"), ("lands", "measured")]);
+}
+
+/// The base branch's results arrive some time after a landing. Until its history
+/// holds the commit, a node's budgets are the ones its own head measured.
+#[test]
+fn a_change_just_landed_is_judged_by_its_head_until_the_base_history_holds_it() {
+    let host = Host::new();
+    host.publish(&story());
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(head('f'))],
+    );
+    let server = serve(host, &[]);
+    assert_eq!(
+        node(&budgets_of(&server, RUN), "lands")["state"],
+        "measured"
+    );
+    let page = node_page(&server, "lands", "?limit=500");
+    assert_eq!(page["commit"], head('f'));
+    // Nothing later is held to have confirmed or ended what the head read.
+    let unconfirmed = &rows(&page)["unconfirmed"];
+    assert_eq!(unconfirmed["state"], "worse", "{unconfirmed}");
 }
 
 /// A host whose runs changed no repository has no budgets: the directory the server

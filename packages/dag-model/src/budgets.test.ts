@@ -32,17 +32,23 @@ describe("budget records", () => {
 
   it("refuse a row whose figure or state is not one, naming where", () => {
     const run = served("run-budgets");
-    const [first] = run.moved as Record<string, unknown>[];
-    for (const [field, value] of [
-      ["current", "fast"],
-      ["state", "worst"],
-      ["node", ""],
-    ]) {
+    const [first] = runBudgetsSchema.parse(run).moved;
+    for (const [field, value] of Object.entries({
+      current: "fast",
+      state: "worst",
+      node: "",
+      link: { label: "Report", url: "elsewhere" },
+      regression: { state: "forgotten" },
+    })) {
       const read = runBudgetsSchema.safeParse({
         ...run,
-        moved: [{ ...first, [field as string]: value }],
+        moved: [{ ...first, [field]: value }],
       });
-      expect(read.error?.issues[0]?.path).toEqual(["moved", 0, field]);
+      expect(read.error?.issues[0]?.path.slice(0, 3)).toEqual([
+        "moved",
+        0,
+        field,
+      ]);
     }
   });
 });

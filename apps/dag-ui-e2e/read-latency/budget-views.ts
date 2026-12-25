@@ -92,9 +92,11 @@ function written() {
         run: RUN,
         nodes: nodes.map((at) => ({
           id: nodeId(at),
-          repository: `github.com/${repository(at % workload.budget_repositories)}`,
-          heads: [headOf(at)],
-          landed_at: LANDS,
+          change: {
+            repository: `github.com/${repository(at % workload.budget_repositories)}`,
+            heads: [headOf(at)],
+            landed_at: LANDS,
+          },
           settled: true,
           checked: true,
         })),
@@ -118,12 +120,10 @@ function buildHost(): Host {
       `no ${writer}: run 'npx nx run dag-ui-read-latency:compile-release-server'`,
     );
   const workspace = mkdtempSync(join(tmpdir(), "dag-ui-budget-views-"));
-  const [runs, published, cache, config] = [
-    "runs",
-    "published",
-    "cache",
-    "config",
-  ].map((name) => join(workspace, name)) as [string, string, string, string];
+  const runs = join(workspace, "runs");
+  const published = join(workspace, "published");
+  const cache = join(workspace, "cache");
+  const config = join(workspace, "config");
   for (const directory of [
     runs,
     published,
@@ -261,6 +261,7 @@ function watchBudgets({
   readonly view: BudgetView;
   readonly nodes: number;
 }): void {
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] this runs inside the page on every frame to stamp the one its budgets are drawn in, where Playwright's role engine does not exist; the journeys find the same parts by role.
   const shown = (selector: string) =>
     [...document.querySelectorAll(selector)].filter((found) =>
       found.checkVisibility({ visibilityProperty: true }),
@@ -274,6 +275,7 @@ function watchBudgets({
     node: () => shown(".node-budgets-tab .budget-row .obs-range-strip") > 0,
     budgets: () => shown(".budgets-page li[data-state]") > 0,
   };
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
   const look = () => {
     if (!holds[view]()) {
       requestAnimationFrame(look);
@@ -386,21 +388,22 @@ export async function measureBudgetViews(
       await on((origin) => open(browser, origin, view));
       return read(view);
     };
-    const views = {} as Record<
-      BudgetView,
-      { readings: BudgetReading[]; median_s: number }
-    >;
-    for (const view of BUDGET_VIEWS) {
+    const measured = async (view: BudgetView) => {
       const readings = await read(view);
       const ordered = readings
         .map(({ seconds }) => seconds)
         .sort((left, right) => left - right);
-      views[view] = {
+      return {
         readings,
         median_s: ordered[Math.floor(READINGS / 2)] ?? Number.NaN,
       };
-    }
-    return views;
+    };
+    return {
+      graph: await measured("graph"),
+      overall: await measured("overall"),
+      node: await measured("node"),
+      budgets: await measured("budgets"),
+    };
   } finally {
     rmSync(host.workspace, { recursive: true, force: true });
   }

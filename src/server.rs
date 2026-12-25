@@ -1202,8 +1202,8 @@ async fn commit_nodes(
             Err(error) => return error.into_response(),
         }
     }
-    if shas.len() > CommitSha::MOST {
-        return ApiError::InvalidRequest(format!("at most {} commits at once", CommitSha::MOST))
+    if !(1..=CommitSha::MOST).contains(&shas.len()) {
+        return ApiError::InvalidRequest(format!("ask about 1 to {} commits", CommitSha::MOST))
             .into_response();
     }
     answer(move || serving.budgets.commit_nodes(&shas)).await

@@ -19,9 +19,9 @@ use std::path::PathBuf;
 use std::thread;
 
 use budget_corpus::Spec;
+use onepipeline_ui::contract::{CommitSha, NodeId, RunId};
 use serde::Deserialize;
 
-/// What to write.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct World {
@@ -29,7 +29,6 @@ struct World {
     published: PathBuf,
     #[serde(default)]
     repositories: Vec<Spec>,
-    /// The runs root.
     runs_root: PathBuf,
     #[serde(default)]
     runs: Vec<Run>,
@@ -44,42 +43,72 @@ struct World {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Run {
-    run: String,
+    run: RunId,
     nodes: Vec<Node>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
-    id: String,
-    /// The change's repository, host first; absent for a node that made none.
-    repository: Option<String>,
-    #[serde(default)]
-    heads: Vec<String>,
-    /// Which commit of its repository it landed as, counted from the oldest.
-    landed_at: Option<usize>,
+    id: NodeId,
+    /// Absent for a node that changed nothing.
+    change: Option<NodeChange>,
     settled: bool,
     checked: Option<bool>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct NodeChange {
+    repository: HostedRepository,
+    #[serde(default)]
+    heads: Vec<CommitSha>,
+    /// Which commit of its repository it landed as, counted from the oldest.
+    landed_at: Option<usize>,
+}
+
+/// A repository as a run's records label one: its host, then its name there.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct HostedRepository(String);
+
+impl TryFrom<String> for HostedRepository {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text.split('/').filter(|part| !part.is_empty()).count() == 3 {
+            Ok(Self(text))
+        } else {
+            Err(format!("{text:?} is not host/owner/name"))
+        }
+    }
+}
+
+impl HostedRepository {
+    /// Its name on its host, as the results are published under.
+    fn name(&self) -> &str {
+        self.0.split_once('/').map_or(&*self.0, |(_, name)| name)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Checked {
-    run: String,
-    node: String,
-    repository: String,
+    run: RunId,
+    node: NodeId,
+    repository: HostedRepository,
     finished: bool,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NodeOf {
-    run: String,
-    node: String,
+    run: RunId,
+    node: NodeId,
 }
 
-fn main() {
-    let world: World = serde_json::from_reader(std::io::stdin().lock()).expect("a world");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let world: World = serde_json::from_reader(std::io::stdin().lock())?;
     let published = &world.published;
     thread::scope(|scope| {
         for spec in &world.repositories {
@@ -95,33 +124,47 @@ fn main() {
         commits.insert(&spec.repository, base);
     }
     for run in &world.runs {
-        let nodes: Vec<budget_host::Node> = run
-            .nodes
-            .iter()
-            .map(|node| budget_host::Node {
-                id: &node.id,
-                repository: node.repository.as_deref(),
-                heads: node.heads.clone(),
-                landed: node.landed_at.map(|at| {
-                    let repository = node
-                        .repository
-                        .as_deref()
-                        .expect("a landed node's repository");
-                    let (_, name) = repository.split_once('/').expect("a host first");
-                    commits[name][at].clone()
+        let mut nodes = Vec::with_capacity(run.nodes.len());
+        for node in &run.nodes {
+            let change = node.change.as_ref();
+            nodes.push(budget_host::Node {
+                id: node.id.as_str(),
+                repository: change.map(|change| &*change.repository.0),
+                heads: change.map_or_else(Vec::new, |change| {
+                    let heads = change.heads.iter();
+                    heads.map(|head| head.as_str().to_owned()).collect()
                 }),
+                landed: match change.and_then(|change| Some((change, change.landed_at?))) {
+                    Some((change, at)) => {
+                        let name = change.repository.name();
+                        let commit = commits.get(name).and_then(|commits| commits.get(at));
+                        Some(commit.cloned().ok_or_else(|| {
+                            format!(
+                                "{} landed as commit {at} of {name}, which this world has not",
+                                node.id
+                            )
+                        })?)
+                    }
+                    None => None,
+                },
                 settled: node.settled,
                 checked: node.checked,
-            })
-            .collect();
-        budget_host::write_run(&world.runs_root, &run.run, &nodes);
+            });
+        }
+        budget_host::write_run(&world.runs_root, run.run.as_str(), &nodes);
     }
     for one in &world.checks {
-        let directory = world.runs_root.join(&one.run);
-        budget_host::check(&directory, &one.repository, &one.node, one.finished);
+        let directory = world.runs_root.join(one.run.as_str());
+        budget_host::check(
+            &directory,
+            &one.repository.0,
+            one.node.as_str(),
+            one.finished,
+        );
     }
     for one in &world.settled {
-        budget_host::settle(&world.runs_root.join(&one.run), &one.node);
+        budget_host::settle(&world.runs_root.join(one.run.as_str()), one.node.as_str());
     }
-    println!("{}", serde_json::to_string(&commits).expect("commits"));
+    println!("{}", serde_json::to_string(&commits)?);
+    Ok(())
 }

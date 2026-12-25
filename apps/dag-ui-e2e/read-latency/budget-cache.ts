@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 
 const ENTRY_MAGIC = "onebudgetspec-entry-3\n";
 const HISTORY_FILE = "budget-history.json";
@@ -23,6 +24,18 @@ const DIGEST_BYTES = 32;
 const LENGTH_BYTES = 8;
 /** The bytes of each end of a history file its summary's seal reads. */
 const SEALED_ENDS = 64 * 1024;
+
+/** What a summary's seal is over, kept in the order the file has it. */
+const instant = z.iso.datetime().nullable();
+const summarySchema = z.strictObject({
+  seal: z.string().nullable(),
+  runs: z.array(z.string()),
+  commits: z.array(z.string()),
+  newest: z.string().nullable(),
+  oldest_completed: instant,
+  base_ref: z.string().nullable(),
+  newest_committed_at: instant,
+});
 
 const sha256 = (...parts: Buffer[]) => {
   const hash = createHash("sha256");
@@ -61,7 +74,7 @@ function digested(entry: Buffer): Map<string, Buffer> {
 
 /** `summary` sealed over `history`, the file it is of. */
 function sealed(summary: string, history: Buffer): string {
-  const said = JSON.parse(summary) as Record<string, unknown>;
+  const said = summarySchema.parse(JSON.parse(summary));
   const fingerprint = sha256(
     length(history.length),
     history.subarray(0, SEALED_ENDS),
@@ -87,6 +100,7 @@ function sealed(summary: string, history: Buffer): string {
  * Give each of `others` what the cache under `cache` holds of `repository`'s
  * history. Every name is as long as the first's, since the files state lengths.
  */
+// llmlint: ignore[tests_mirror_real_usage] the subject of the timing is a filled cache, not its filling: one repository's is filled through the real refresh, and working the other nineteen out the same way is an hour of one core for byte-identical files, which onebudgetspec checks here as it does its own.
 export function fillAlike(
   cache: string,
   repository: string,

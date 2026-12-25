@@ -13,6 +13,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, Utc};
 use onebudgetspec_core::config::Sources;
 use onebudgetspec_core::history::cache::{Cache, HostCache, ProgramCache};
 use onebudgetspec_core::history::provider::{
@@ -27,13 +28,15 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::contract::CommitSha;
+
 use super::changes::Change;
 use super::{lock, Document, MOVED_ROWS};
 
 /// The version of what is kept here: another build's is judged again.
-const LAYOUT: &str = concat!("v1/", env!("CARGO_PKG_VERSION"));
+const LAYOUT: &str = concat!("v2/", env!("CARGO_PKG_VERSION"));
 
-/// What a change did, without its rows.
+/// What a change did, with no more than its largest rows.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Judgement {
     pub state: ChangeState,
@@ -84,10 +87,10 @@ impl Judgement {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Basis {
     layout: String,
-    epoch: String,
+    epoch: DateTime<Utc>,
     settings: String,
-    head: Option<String>,
-    commit: Option<String>,
+    head: Option<CommitSha>,
+    commit: Option<CommitSha>,
 }
 
 /// A value as it is written.
@@ -104,16 +107,24 @@ pub(super) struct OpeningBasis {
     layout: String,
     query: String,
     settings: String,
-    units: Vec<(String, String, String)>,
+    units: Vec<ReadUnit>,
+}
+
+/// One repository an opening answer was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ReadUnit {
+    repository: String,
+    base_ref: String,
+    epoch: DateTime<Utc>,
 }
 
 /// What is remembered of one repository's looks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Looks {
     /// The look its history last changed at.
-    epoch: Option<String>,
+    epoch: Option<DateTime<Utc>>,
     /// The newest look known to have found nothing newer than that.
-    seen: Option<String>,
+    seen: Option<DateTime<Utc>>,
     /// Whether it ever saved a result.
     #[serde(default)]
     saved: bool,
@@ -195,21 +206,18 @@ impl Kept {
     }
 
     /// When onebudgetspec's cache last looked at `unit`.
-    pub fn read_at(&self, unit: &Unit) -> Option<String> {
-        history::refreshed_at(&self.looks, unit)
-            .ok()
-            .flatten()
-            .map(|at| at.to_rfc3339())
+    pub fn read_at(&self, unit: &Unit) -> Option<DateTime<Utc>> {
+        history::refreshed_at(&self.looks, unit).ok().flatten()
     }
 
     /// The look `unit`'s history last changed at, `None` for one never looked at.
-    pub fn epoch(&self, unit: &Unit) -> Option<String> {
+    pub fn epoch(&self, unit: &Unit) -> Option<DateTime<Utc>> {
         let read = self.read_at(unit)?;
         let _writing = lock(&self.writing);
         let mut looks = self.looks_of(unit);
-        if looks.seen.as_ref() != Some(&read) {
+        if looks.seen != Some(read) {
             // Another program looked and did not say what it found.
-            looks.epoch = Some(read.clone());
+            looks.epoch = Some(read);
             looks.seen = Some(read);
             self.put(&looks_key(unit), &looks);
         }
@@ -217,14 +225,14 @@ impl Kept {
     }
 
     /// After a look at `unit`, read last at `before`: whether it `changed`.
-    pub fn looked(&self, unit: &Unit, before: Option<&str>, changed: bool) {
+    pub fn looked(&self, unit: &Unit, before: Option<DateTime<Utc>>, changed: bool) {
         let Some(read) = self.read_at(unit) else {
             return;
         };
         let _writing = lock(&self.writing);
         let mut looks = self.looks_of(unit);
-        if changed || looks.seen.as_deref() != before {
-            looks.epoch = Some(read.clone());
+        if changed || looks.seen != before {
+            looks.epoch = Some(read);
         }
         looks.seen = Some(read);
         self.put(&looks_key(unit), &looks);
@@ -306,7 +314,7 @@ impl Kept {
         unit: &Unit,
         change: &Change,
         settings: &str,
-        epoch: String,
+        epoch: DateTime<Utc>,
         judgement: &Judgement,
         document: &Document,
     ) {
@@ -361,8 +369,11 @@ impl Kept {
             units: units
                 .iter()
                 .map(|unit| {
-                    let epoch = self.epoch(unit)?;
-                    Some((unit.repository.clone(), unit.base_ref.clone(), epoch))
+                    Some(ReadUnit {
+                        repository: unit.repository.clone(),
+                        base_ref: unit.base_ref.clone(),
+                        epoch: self.epoch(unit)?,
+                    })
                 })
                 .collect::<Option<_>>()?,
         })
@@ -390,5 +401,5 @@ fn looks_key(unit: &Unit) -> String {
 /// One entry a branch: a newer head's judgement takes the place of the one
 /// before it, so what is kept does not grow with every push.
 fn key(of: &str, change: &Change) -> String {
-    format!("{of}/{}/{}", change.unit, change.reference)
+    format!("{of}/{}/{}", change.unit.as_str(), change.reference)
 }
