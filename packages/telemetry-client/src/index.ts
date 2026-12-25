@@ -6,6 +6,8 @@ import {
   apiErrorSchema,
   artifactContentSchema,
   BUDGET_PATHS,
+  budgetCountsSchema,
+  budgetsRefreshedSchema,
   type CommitNodes,
   commitNodesSchema,
   type DagConversation,
@@ -814,6 +816,36 @@ export class TelemetryClient {
     if (query.limit !== undefined)
       url.searchParams.set("limit", String(query.limit));
     return this.#request(url, nodeBudgetsPageSchema.parse);
+  }
+
+  /**
+   * Look for newer results of these repositories, and say which had any: the one
+   * budget request that may reach a host.
+   */
+  async refreshBudgets(units: readonly string[]): Promise<readonly string[]> {
+    const { changed } = await this.#request(
+      this.#url(BUDGET_PATHS.refresh),
+      budgetsRefreshedSchema.parse,
+      json("POST", { units }),
+    );
+    return changed;
+  }
+
+  /**
+   * How many budgets are worse and not yet fixed, over every repository the
+   * mounted API answers for. It is the Budgets page's own first question, so
+   * whichever asks first readies the other's answer.
+   */
+  async countOpenRegressions(since: string): Promise<number> {
+    const url = this.#url(BUDGET_PATHS.list);
+    for (const [key, value] of Object.entries({
+      state: "worse",
+      sort: "change",
+      since,
+      limit: "12",
+    }))
+      url.searchParams.set(key, value);
+    return (await this.#request(url, budgetCountsSchema.parse)).totals.worse;
   }
 
   /** Which runs' nodes landed these commits; one no run here landed is left out. */

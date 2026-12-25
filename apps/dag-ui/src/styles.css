@@ -4508,3 +4508,255 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .plan-output-kind {
   font-weight: 600;
 }
+
+/*
+ * Budgets. Every number and word is plain: the one coloured mark is the arrow of
+ * Worse or Better, whose colours are onebudgetspec-ui's own tokens.
+ */
+.budget-counts,
+.budget-heading .obs-analysis,
+.budget-look,
+.graph-budgets .obs-analysis {
+  color: inherit;
+  font-size: inherit;
+}
+/* The layout grows a card by exactly this line: 20px, and 2px above it. */
+.dag-node .node-budgets {
+  height: 20px;
+  margin-top: 2px;
+  color: var(--foreground);
+  font-size: 10px;
+  line-height: 20px;
+}
+.dag-node .budget-counts {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An explanation is read outside the card's one line. */
+.dag-node .budget-counts:has(.obs-hint) {
+  overflow: visible;
+}
+.dag-node .obs-hint-panel {
+  white-space: normal;
+}
+.graph-budgets {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 12px;
+}
+.nav-pages .obs-worse-badge,
+.node-tabs .obs-worse-badge {
+  margin-left: 6px;
+  color: inherit;
+  font-size: 11px;
+}
+.budget-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.budget-heading h3 {
+  margin: 0;
+}
+.budget-heading a,
+.budget-row a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.budget-look {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.budget-where,
+.budget-none,
+.budget-facts {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.budget-none {
+  margin: 10px 0 0;
+}
+.budget-rows {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.budget-axis,
+.budget-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(290px, 1.2fr) minmax(
+      170px,
+      0.8fr
+    );
+  align-items: center;
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.budget-axis {
+  padding: 0;
+  border-top: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.budget-title {
+  display: grid;
+  min-width: 0;
+}
+.budget-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.budget-where {
+  overflow-wrap: anywhere;
+}
+.budget-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  align-items: center;
+  gap: 10px;
+}
+.budget-values {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.budget-change {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+}
+.budget-facts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px 12px;
+}
+.budget-more {
+  width: 100%;
+  margin-top: 8px;
+}
+.budget-search {
+  max-width: 320px;
+  margin-top: 12px;
+}
+.budget-axis > span {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  justify-self: end;
+  width: 160px;
+}
+.budget-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.budget-folded {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.budget-folded > summary {
+  cursor: pointer;
+}
+.budgets-page {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* The explorer lays a row out for a whole window; beside this app's sidebar its
+ * suspected commit, then its drawing, move under the figures. */
+@container (max-width: 1300px) {
+  .budgets-page .obs-row-desktop {
+    grid-template-columns: minmax(130px, 1fr) minmax(220px, 1.2fr) 160px minmax(
+        140px,
+        1fr
+      );
+  }
+  .budgets-page .obs-row-suspect {
+    flex-flow: row wrap;
+    grid-column: 1 / -1;
+    gap: 0 12px;
+  }
+}
+@container (max-width: 1040px) {
+  .budgets-page .obs-row-desktop {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .budget-axis {
+    display: none;
+  }
+  .budget-row {
+    display: block;
+  }
+  .budget-fold {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .budget-fold > svg[data-open="true"] {
+    transform: rotate(90deg);
+  }
+  .budget-fold .budget-change {
+    text-align: right;
+  }
+  .budget-opened {
+    display: grid;
+    gap: 6px;
+    padding: 4px 0 6px 22px;
+  }
+  .budget-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .budget-values {
+    text-align: left;
+  }
+  .budget-opened a,
+  .budget-look > button,
+  .budget-folded > summary,
+  .budget-more,
+  .budget-search {
+    min-height: 44px;
+  }
+  .budget-opened a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .budget-look > button {
+    min-width: 44px;
+  }
+  .budget-folded > summary {
+    align-content: center;
+  }
+}

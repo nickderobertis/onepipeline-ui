@@ -156,8 +156,17 @@ impl Spec {
 
     /// The hash of base commit `at`, counted from the oldest.
     pub fn commit(&self, at: usize) -> String {
+        self.base_commits().swap_remove(at)
+    }
+
+    /// The hash of every base commit, oldest first.
+    pub fn base_commits(&self) -> Vec<String> {
         let base = self.scenario().base();
-        base.commits[self.commits - 1 - at].sha.clone()
+        base.commits
+            .into_iter()
+            .rev()
+            .map(|commit| commit.sha)
+            .collect()
     }
 }
 

@@ -33,6 +33,7 @@ import {
 import {
   Fragment,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -66,6 +67,7 @@ import {
   NODE_TAB_LABELS,
   type NodeTab,
 } from "../../lib/useUrlSelection";
+import { type BudgetLooks, NodeBudgetsTab, WorseBadge } from "../budgets";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { CheckRuntime } from "./CheckRuntime";
 import { CheckStatus } from "./CheckStatus";
@@ -132,6 +134,7 @@ export function NodeTimelineView({
   onBack,
   selectedTab,
   onSelectTab,
+  budgets,
 }: {
   readonly client: TelemetryClient;
   readonly runId: string;
@@ -152,7 +155,10 @@ export function NodeTimelineView({
   readonly onBack: () => void;
   readonly selectedTab: NodeTab;
   readonly onSelectTab: (tab: NodeTab) => void;
+  /** The run's budgets, among which this node's are shown. */
+  readonly budgets: BudgetLooks;
 }) {
+  const ownBudgets = budgets.run?.nodes.find(({ node: id }) => id === node.id);
   const projected = useMemo(
     () => nodeTimeline(timeline, node.id),
     [timeline, node.id],
@@ -169,6 +175,13 @@ export function NodeTimelineView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onBack, onSelectItem, selectedItemId]);
+  const tabStrip = useRef<HTMLDivElement>(null);
+  // A phone shows part of the strip, and a link can name a tab past its edge.
+  useEffect(() => {
+    tabStrip.current
+      ?.querySelector(`[data-tab="${selectedTab}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [selectedTab]);
   const prUrl =
     node.detail?.publication === undefined
       ? (node.result?.pr ?? undefined)
@@ -226,12 +239,26 @@ export function NodeTimelineView({
               </a>
             )}
           </div>
-          <TabsList aria-label="Node details" variant="line">
-            {Object.entries(NODE_TAB_LABELS).map(([value, label]) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-              </TabsTrigger>
-            ))}
+          <TabsList aria-label="Node details" ref={tabStrip} variant="line">
+            {Object.entries(NODE_TAB_LABELS)
+              // A node with no budgets to show says nothing of them, unless the
+              // address asked for the tab by name.
+              .filter(
+                ([value]) =>
+                  value !== "budgets" ||
+                  ownBudgets !== undefined ||
+                  selectedTab === "budgets",
+              )
+              .map(([value, label]) => (
+                <TabsTrigger data-tab={value} key={value} value={value}>
+                  {label}
+                  {value === "budgets" && ownBudgets !== undefined && (
+                    <Suspense>
+                      <WorseBadge count={ownBudgets.totals.worse} />
+                    </Suspense>
+                  )}
+                </TabsTrigger>
+              ))}
           </TabsList>
         </section>
 
@@ -327,6 +354,17 @@ export function NodeTimelineView({
               <dd>{node.dependents.join(", ") || "None"}</dd>
             </div>
           </dl>
+        </TabsContent>
+        <TabsContent className="node-tab-panel" value="budgets">
+          <Suspense>
+            <NodeBudgetsTab
+              client={client}
+              looks={budgets}
+              nodeId={node.id}
+              runId={runId}
+              {...(ownBudgets === undefined ? {} : { budgets: ownBudgets })}
+            />
+          </Suspense>
         </TabsContent>
         <TabsContent className="node-tab-panel" value="remote">
           {!runLoaded && <p className="loading-value">{LOADING_TEXT}</p>}

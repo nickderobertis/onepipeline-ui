@@ -1,7 +1,13 @@
 import { Button, ScrollArea, Separator } from "@oneharness/ui";
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
-import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  Suspense,
+  useRef,
+} from "react";
 
 /** The nesting level a row is drawn at, as the custom property its CSS indents by. */
 const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
@@ -17,6 +23,7 @@ import {
   type SessionBranch,
   shortRunName,
 } from "../../lib/sidebar-model";
+import { WorseBadge } from "../budgets";
 import { KIND_PALETTE, type KindColours, useKindColours } from "./kind-colours";
 import {
   type ProjectNavigation,
@@ -41,6 +48,9 @@ export function RunNavigation({
   hostCurrent = false,
   onActionItems,
   actionItemsCurrent = false,
+  onBudgets,
+  budgetsCurrent = false,
+  worseBudgets = 0,
   hiddenKinds,
   onKindsChange,
   updates,
@@ -70,6 +80,11 @@ export function RunNavigation({
   /** Open the action-items page, a view of its own beside the Host page. */
   readonly onActionItems?: () => void;
   readonly actionItemsCurrent?: boolean;
+  /** Open the Budgets page, a view of its own as the action items are. */
+  readonly onBudgets?: () => void;
+  readonly budgetsCurrent?: boolean;
+  /** How many budgets are worse and not yet fixed over the repositories it covers. */
+  readonly worseBudgets?: number;
   readonly hiddenKinds: readonly string[];
   readonly onKindsChange: (kinds: readonly string[]) => void;
   /** The navigation's own update setting, under the kinds. */
@@ -137,6 +152,20 @@ export function RunNavigation({
                 variant="ghost"
               >
                 Action items
+              </Button>
+            )}
+            {onBudgets && (
+              <Button
+                aria-current={budgetsCurrent ? "page" : undefined}
+                onClick={onBudgets}
+                variant="ghost"
+              >
+                Budgets
+                {worseBudgets > 0 && (
+                  <Suspense>
+                    <WorseBadge count={worseBudgets} />
+                  </Suspense>
+                )}
               </Button>
             )}
           </div>

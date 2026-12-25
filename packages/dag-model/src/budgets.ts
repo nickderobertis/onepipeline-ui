@@ -81,7 +81,7 @@ const rowShape = z.looseObject({
     .looseObject({ state: name, closed_by: commitsShape.nullish() })
     .nullish(),
   removed: z.looseObject({ commits: commitsShape }).nullish(),
-  remeasured: z.looseObject({ commits: commitsShape }).nullish(),
+  remeasured: z.looseObject({ commits: commitsShape.nullish() }).nullish(),
   unconfirmed: z
     .looseObject({
       value: figure,
@@ -196,6 +196,14 @@ export const commitNodesSchema = z.looseObject({
 export type CommitNodes = z.infer<typeof commitNodesSchema>;
 export type CommitNode = CommitNodes["commits"][number];
 
+/** `POST /api/v2/budgets/refresh`: the repositories a look found newer results of. */
+export const budgetsRefreshedSchema = z.looseObject({ changed: z.array(name) });
+
+/** `GET /api/v2/budgets/list`, as far as its counts. */
+export const budgetCountsSchema = z.looseObject({
+  totals: z.looseObject({ worse: count }),
+});
+
 /** How many commits one `commit-nodes` request may name. */
 export const COMMIT_NODES_MAX = 200;
 
@@ -206,6 +214,8 @@ export const BUDGET_PATHS = {
   commitNodes: "/api/v2/commit-nodes",
   /** onebudgetspec-ui's own routes, mounted as they are. */
   mounted: "/api/v2/budgets",
+  list: "/api/v2/budgets/list",
+  refresh: "/api/v2/budgets/refresh",
 } as const;
 
 /** What one page of a node's budgets is asked for. */

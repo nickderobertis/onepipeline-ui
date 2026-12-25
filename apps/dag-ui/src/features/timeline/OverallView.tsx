@@ -23,7 +23,7 @@ import type {
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import type { EventType } from "@onepipeline-ui/timeline-categories";
 import { Activity, Clock3, Cpu, Layers3, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { LOADING_TEXT, loaded } from "../../lib/loading";
 import { RunStateBadge } from "../../lib/RunStateBadge";
 import {
@@ -35,6 +35,12 @@ import {
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration, formatDurationSeconds } from "../../lib/time";
 import type { Read } from "../../lib/useRead";
+import {
+  type BudgetLooks,
+  BudgetMetric,
+  RunBudgetList,
+  RunBudgetsUnread,
+} from "../budgets";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
 import { conversationItemRow } from "./dispatch-list";
 import { EventListHeader, FilteredEmpty } from "./EventList";
@@ -88,6 +94,7 @@ export function OverallView({
   onSelectItem,
   state,
   status,
+  budgets,
 }: {
   readonly client: TelemetryClient;
   readonly detail: LiveRunDetail;
@@ -95,6 +102,8 @@ export function OverallView({
   readonly state?: RunState;
   /** The run's status read, which the run details card shows. */
   readonly status: Read<RunStatus>;
+  /** What the run did to its repositories' budgets, once read. */
+  readonly budgets: BudgetLooks;
   /** The event types the reader hid from the run's event list. */
   readonly hiddenTypes?: readonly EventType[];
   readonly onHiddenTypesChange?: (hidden: readonly EventType[]) => void;
@@ -118,6 +127,7 @@ export function OverallView({
   });
   const timeline = history.timeline;
   const runLoaded = loaded(detail.progress);
+  const hasBudgets = (budgets.run?.nodes.length ?? 0) > 0;
   const graph = useMemo(
     () => graphTimeline(timeline, nodes),
     [timeline, nodes],
@@ -233,8 +243,23 @@ export function OverallView({
                   : LOADING_TEXT
               }
             />
+            {hasBudgets && budgets.run !== undefined && (
+              <Suspense>
+                <BudgetMetric run={budgets.run} />
+              </Suspense>
+            )}
             <RunDetails detail={detail} runLoaded={runLoaded} status={status} />
           </section>
+          {hasBudgets && budgets.run !== undefined && (
+            <Suspense>
+              <RunBudgetList looks={budgets} run={budgets.run} runId={runId} />
+            </Suspense>
+          )}
+          {budgets.run === undefined && budgets.error !== undefined && (
+            <Suspense>
+              <RunBudgetsUnread looks={budgets} />
+            </Suspense>
+          )}
           <Card className="gap-0 py-[15px]">
             <CardContent className="px-[15px]">
               <div className="section-heading">

@@ -28,12 +28,19 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
+  Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import {
+  BudgetsPage,
+  useBudgetLooks,
+  useOpenRegressions,
+} from "../features/budgets";
 import { RunActions } from "../features/control/RunActions";
 import { useRunControl } from "../features/control/useRunControl";
 import { DagGraph } from "../features/graph/DagGraph";
@@ -55,6 +62,7 @@ import { OverallView } from "../features/timeline/OverallView";
 import { ConversationDetail } from "../features/timeline/TimelineItemDetail";
 import { TimelinePopoverLayer } from "../features/timeline/TimelinePopover";
 import { runPageKind } from "../first-screen/address";
+import { useBudgetsRoute } from "../lib/budgetsRoute";
 import { useHumanItemsRoute } from "../lib/humanItemsRoute";
 import { HISTORY_LOADING_TEXT, loaded } from "../lib/loading";
 import { graphOf, nodeViews, openedNode, runState } from "../lib/run-model";
@@ -100,15 +108,18 @@ export function App({
   // run, so while it is open nothing picks a run: its subscription carries the
   // sidebar and the items, and nothing of any run.
   const humanItems = useHumanItemsRoute();
+  // So is the Budgets page: it reads every repository's history, and no run.
+  const budgetsPage = useBudgetsRoute();
+  const ownPage = humanItems.active || budgetsPage.active;
   // A launching session's conversation is a page of its own, as the Host page
   // is: nothing beneath it picks a run.
   const sessionPage =
-    !selection.host && !humanItems.active && selection.sessionKey !== undefined;
+    !selection.host && !ownPage && selection.sessionKey !== undefined;
   // A project's own page, as the address names it with no run open beneath it;
   // the runs with no project have no page.
   const projectPage =
     !selection.host &&
-    !humanItems.active &&
+    !ownPage &&
     !sessionPage &&
     selection.runId === undefined &&
     selection.projectKey !== undefined &&
@@ -116,10 +127,7 @@ export function App({
       ? selection.projectKey
       : undefined;
   const runless =
-    selection.host ||
-    humanItems.active ||
-    sessionPage ||
-    projectPage !== undefined;
+    selection.host || ownPage || sessionPage || projectPage !== undefined;
   const humanItemsSelection = useHumanItemsSelection(humanItems.active);
   const updates = useUpdateSettings();
   const drawer = useNavigationDrawer();
@@ -211,6 +219,32 @@ export function App({
   );
   const graph = detail === undefined ? undefined : graphOf(detail);
   const runLoaded = loaded(detail?.progress);
+  const pageKind = runPageKind(selection.view, selection.nodeId);
+  const budgets = useBudgetLooks({
+    client,
+    loaded: runLoaded,
+    nodes,
+    ...(runless || detail === undefined || selectedRunId === undefined
+      ? {}
+      : {
+          runId: selectedRunId,
+          place: [
+            pageKind,
+            ...(pageKind === "node"
+              ? [selection.nodeId, selection.nodeTab === "budgets"]
+              : []),
+          ].join(" "),
+        }),
+  });
+  // The page's own looks count beside a run's: either may move the number.
+  const [pageFound, setPageFound] = useState(0);
+  const onPageFound = useCallback(() => setPageFound((was) => was + 1), []);
+  const worseBudgets = useOpenRegressions(
+    client,
+    rows !== undefined &&
+      (runless || budgets.run !== undefined || budgets.error !== undefined),
+    budgets.found + pageFound,
+  );
   const historyFailed =
     detail?.progress?.failed ?? telemetry.timeline?.progress?.failed;
   const historyLoading =
@@ -271,11 +305,13 @@ export function App({
 
   const title = humanItems.active
     ? "Action items"
-    : selection.host
-      ? "Host"
-      : sessionPage
-        ? `Launching session ${launching?.label ?? ""}`.trim()
-        : (selectedRunId ?? "No DAG selected");
+    : budgetsPage.active
+      ? "Budgets"
+      : selection.host
+        ? "Host"
+        : sessionPage
+          ? `Launching session ${launching?.label ?? ""}`.trim()
+          : (selectedRunId ?? "No DAG selected");
   /**
    * The one bar above every view: the title, the run's state and actions, its last
    * activity, the run's views where there are any, and the update setting.
@@ -464,12 +500,18 @@ export function App({
                 selection.selectHost();
                 drawer.close();
               }}
-              hostCurrent={selection.host && !humanItems.active}
+              hostCurrent={selection.host && !ownPage}
               onActionItems={() => {
                 humanItems.open();
                 drawer.close();
               }}
               actionItemsCurrent={humanItems.active}
+              onBudgets={() => {
+                budgetsPage.open();
+                drawer.close();
+              }}
+              budgetsCurrent={budgetsPage.active}
+              {...(worseBudgets === undefined ? {} : { worseBudgets })}
               hiddenKinds={selection.hiddenKinds}
               onKindsChange={selection.selectKinds}
               drawerOpen={drawer.open}
@@ -520,6 +562,16 @@ export function App({
                       label={projectLabel ?? projectPage}
                       projectId={projectPage}
                     />
+                  ) : budgetsPage.active ? (
+                    <Suspense
+                      fallback={
+                        <div aria-live="polite" className="loading-state">
+                          Loading budget history…
+                        </div>
+                      }
+                    >
+                      <BudgetsPage client={client} onFound={onPageFound} />
+                    </Suspense>
                   ) : humanItems.active ? (
                     <HumanItemsPage
                       client={client}
@@ -598,6 +650,7 @@ export function App({
                     ) : detail && selectedRunId ? (
                       selection.view === "overall" ? (
                         <OverallView
+                          budgets={budgets}
                           client={client}
                           detail={detail}
                           hiddenTypes={selection.hiddenEventTypes}
@@ -618,6 +671,7 @@ export function App({
                         // Opening a node hands it the whole working area: the graph stays
                         // one breadcrumb away rather than one narrow column beside it.
                         <NodeTimelineView
+                          budgets={budgets}
                           client={client}
                           hiddenTypes={selection.hiddenEventTypes}
                           key={`${selectedRunId}:${selectedNode.id}`}
@@ -637,6 +691,7 @@ export function App({
                         />
                       ) : (
                         <DagGraph
+                          budgets={budgets}
                           journalSeq={graph?.last_seq}
                           nodes={nodes}
                           selectedNodeId={selection.nodeId}

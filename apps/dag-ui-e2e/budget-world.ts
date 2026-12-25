@@ -1,0 +1,81 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import type { Writing } from "./budget-story";
+import { type FixtureServer, startFixtureServer } from "./fixture-server";
+
+/**
+ * A host whose runs changed repositories that measure budgets.
+ *
+ * The runs, the histories and the results are written by the crate's own writers
+ * (`examples/budget-corpus.rs`): journals as the engine and `onevcs` write them,
+ * and onebudgetspec's own files from its own generator, which the real server
+ * reads through onebudgetspec's own provider protocol. A journey writes more
+ * while it is served, which is how a result arrives late.
+ */
+
+const WRITER = join(
+  import.meta.dirname,
+  "../../target/dag-ui-api/debug/examples/budget-corpus",
+);
+
+const factsSchema = z.object({
+  published: z.string().min(1),
+  runs: z.string().min(1),
+});
+const commitsSchema = z.record(z.string(), z.array(z.string().length(40)));
+
+export interface BudgetWorld {
+  readonly server: FixtureServer;
+  /** Write more of it, and answer each named repository's commits, oldest first. */
+  readonly write: (
+    more: Writing,
+  ) => Readonly<Record<string, readonly string[]>>;
+  /** Whether the repositories' host can be reached. */
+  readonly reachable: (reachable: boolean) => void;
+  /** How many requests the repositories' host was sent. */
+  readonly asked: () => number;
+}
+
+/** Start a server over `world`, its looks answered anew after `quietSeconds`. */
+export async function startBudgetWorld(
+  name: string,
+  world: Writing,
+  {
+    quietSeconds = 0,
+    env = {},
+  }: {
+    readonly quietSeconds?: number;
+    readonly env?: Readonly<Record<string, string>>;
+  } = {},
+): Promise<BudgetWorld> {
+  const server = await startFixtureServer(
+    `budgets-${name}`,
+    ["--budgets-corpus"],
+    { ONEBUDGETSPEC_UI_QUIET_SECONDS: String(quietSeconds), ...env },
+  );
+  const { published, runs } = factsSchema.parse(server.facts);
+  const write = (more: Writing) =>
+    commitsSchema.parse(
+      JSON.parse(
+        execFileSync(WRITER, {
+          input: JSON.stringify({ published, runs_root: runs, ...more }),
+          encoding: "utf8",
+        }),
+      ),
+    );
+  write(world);
+  const log = join(published, "asked.log");
+  return {
+    server,
+    write,
+    reachable: (reachable) => {
+      const down = join(published, "down");
+      if (reachable) rmSync(down);
+      else writeFileSync(down, "");
+    },
+    asked: () =>
+      existsSync(log) ? readFileSync(log, "utf8").split("\n").length - 1 : 0,
+  };
+}
