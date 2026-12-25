@@ -242,6 +242,7 @@ impl ApiError {
             Self::InvalidHumanItemId(_) => "invalid_human_item_id",
             Self::HumanItemsUnavailable(_) => "human_items_unavailable",
             Self::PlanOutputsUnavailable(_) => "plan_outputs_unavailable",
+            // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the variant's own directive above says why this sum holds it, and every variant's code is given here.
             Self::BudgetsUnavailable(_) => "budgets_unavailable",
             Self::HumanItemNotFound(_) => "human_item_not_found",
             Self::HumanItemNotOwner(_) => "human_item_not_owner",
@@ -299,6 +300,7 @@ impl ApiError {
             Self::HumanItemNotOwner(_) => StatusCode::FORBIDDEN,
             Self::HumanItemsUnavailable(_)
             | Self::PlanOutputsUnavailable(_)
+            // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the variant's own directive above says why this sum holds it, and every variant's status is given here.
             | Self::BudgetsUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::ProjectionFailed(_)
             | Self::NotOwner { .. }
