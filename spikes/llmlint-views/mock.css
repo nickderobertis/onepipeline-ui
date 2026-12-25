@@ -48,3 +48,9 @@ svg{vertical-align:middle}
 .say{display:grid;grid-template-columns:32px 1fr;gap:14px;margin-bottom:20px;font-size:14px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--primary);color:var(--primary-foreground);display:grid;place-items:center;font-size:11px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.chips span{background:var(--muted);border-radius:99px;padding:2px 10px;font-size:12px}
+/* Diff code: coloured by language; .ch is a changed word, .want the line a test case names. */
+.diff .k{color:#7a3e9d}.diff .s{color:#0b6472}.diff .t{color:#2450b0}.diff .f{color:#7d4a00}
+.diff .ch{border-bottom:2px solid;border-radius:3px 3px 0 0;font-weight:700}.diff .a .ch{background:#a8d8b1}.diff .d .ch{background:#f0b4b9}
+.diff .want{box-shadow:inset 4px 0 0 var(--primary),inset 0 0 0 1px var(--primary)}
+.diff .want+.note{border-left-color:var(--primary)}
+.diff .ok{box-shadow:inset 4px 0 0 var(--pass),inset 0 0 0 1px var(--pass)}
