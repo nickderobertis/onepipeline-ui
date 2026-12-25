@@ -123,7 +123,7 @@ function heldToProducer(written: ReadonlyMap<string, string>): void {
  * Give each of `others` what the cache under `cache` holds of `repository`'s
  * history. Every name is as long as the first's, since the files state lengths.
  */
-// llmlint: ignore-block[tests_mirror_real_usage] the subject of the timing is a filled cache, not its filling: one repository's is filled through the real refresh, and working the other nineteen out the same way is an hour of one core for byte-identical files, which onebudgetspec checks here as it does its own.
+// llmlint: ignore-block[e2e_not_mocked, tests_mirror_real_usage] allowed by manager ruling a67: the subject of the timing is a filled cache, not its filling: one repository's is filled through the real refresh, and working the other nineteen out the same way is an hour of one core for byte-identical files, which onebudgetspec checks here as it does its own.
 export function fillAlike(
   cache: string,
   repository: string,
@@ -173,4 +173,4 @@ export function fillAlike(
     }
   }
 }
-// llmlint: ignore-end[tests_mirror_real_usage]
+// llmlint: ignore-end[e2e_not_mocked, tests_mirror_real_usage]
