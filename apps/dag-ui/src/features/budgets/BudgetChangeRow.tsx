@@ -96,7 +96,7 @@ export function BudgetChangeRow({
 export function BudgetAxis() {
   return (
     <div aria-hidden="true" className="budget-axis">
-      <span>
+      <span className="budget-axis-sides">
         <span>← better</span>
         <span>worse →</span>
       </span>
