@@ -7,7 +7,7 @@
     "dev": "vite"
   },
   "dependencies": {
-    "@onebudgetspec/ui": "0.3.0",
+    "@onebudgetspec/ui": "0.3.1",
     "@oneharness/ui": "0.18.2",
     "@onepipeline-ui/dag-layout": "workspace:*",
     "@onepipeline-ui/dag-model": "workspace:*",

@@ -28,8 +28,8 @@ use axum::Router;
 use chrono::{DateTime, Utc};
 use onebudgetspec_core::config::{self, Sources};
 use onebudgetspec_core::history::{
-    self, BudgetQuery, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Filter,
-    HistoryChange, ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
+    self, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Filter, HistoryChange,
+    ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
 };
 use onebudgetspec_ui::{BudgetApi, Refreshed, UnitSource};
 use serde::{Deserialize, Serialize};
@@ -54,7 +54,7 @@ const REFRESH_BYTES: usize = 1 << 20;
 
 /// The variable onebudgetspec's own server shortens a refresh's quiet time with,
 /// honoured here so that one host's setting means the same in both.
-// llmlint: ignore[contracts_have_one_source_or_a_drift_gate] onebudgetspec-ui 0.3.0 declares it in a private module, so there is no item to import; the late-result journey sets it and fails if the look it shortens still answers from what it held.
+// llmlint: ignore[contracts_have_one_source_or_a_drift_gate] onebudgetspec-ui 0.3.1 declares it in a private module, so there is no item to import; the late-result journey sets it and fails if the look it shortens still answers from what it held.
 const QUIET_ENV: &str = "ONEBUDGETSPEC_UI_QUIET_SECONDS";
 
 /// Where a node's budgets stand, in the contract's words.
@@ -705,8 +705,7 @@ impl Judge {
         let Some(commit) = &change.commit else {
             return self.question(unit, query);
         };
-        let mut followed = self.question(unit, query.clone().landed(commit.as_str()))?;
-        self.follow_removed(&mut followed)?;
+        let followed = self.question(unit, query.clone().landed(commit.as_str()))?;
         if followed.state != ChangeState::Unavailable
             || followed.past_fold_limit.is_some()
             || followed.listing_incomplete.is_some()
@@ -720,50 +719,6 @@ impl Judge {
         } else {
             before
         })
-    }
-
-    /// Read as normal what the landed change made worse and a later commit removed,
-    /// renamed or moved, with where, as onebudgetspec reads a single worse result.
-    /// 0.4.3 leaves a confirmed one open for good, though its own `history-budget`
-    /// names the commit that removed it.
-    fn follow_removed(&self, change: &mut HistoryChange) -> Result<(), ApiError> {
-        if change.totals.worse == 0 {
-            return Ok(());
-        }
-        let ask = tokio::runtime::Handle::current();
-        let unread = |error: onebudgetspec_ui::ApiError| {
-            ApiError::BudgetsUnavailable(error.message().into())
-        };
-        let mut query = ListQuery::new();
-        query.units = vec![change.unit.clone()];
-        query.limit = Some(NonZeroU32::MAX);
-        let base = ask.block_on(self.api.list(query)).map_err(unread)?;
-        let declared: HashSet<(&str, &str)> = base
-            .rows
-            .iter()
-            .map(|row| (row.file.as_str(), row.id.as_str()))
-            .collect();
-        for row in &mut change.rows {
-            if row.state != BudgetState::Worse
-                || declared.contains(&(row.file.as_str(), row.id.as_str()))
-            {
-                continue;
-            }
-            let mut query = BudgetQuery::new(change.unit.clone(), row.id.clone());
-            query.file = Some(row.file.clone());
-            let removed = ask
-                .block_on(self.api.budget(query))
-                .map_err(unread)?
-                .row
-                .removed;
-            if removed.is_some() {
-                row.removed = removed;
-                row.state = BudgetState::Normal;
-                change.totals.worse -= 1;
-                change.totals.normal += 1;
-            }
-        }
-        Ok(())
     }
 
     fn question(&self, unit: &Unit, change: ChangeQuery) -> Result<HistoryChange, ApiError> {

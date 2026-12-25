@@ -2021,9 +2021,9 @@ dependencies = [
 
 [[package]]
 name = "onebudgetspec-core"
-version = "0.4.3"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e0151a8797d0844123222cfa69f5dcfc719e34420afdcc807e950997a7e17cb"
+checksum = "afe33a649d9703fd2c992d17bbef776643715b84f9a0586cd451d3cbf26dccf1"
 dependencies = [
  "chrono",
  "ignore",
@@ -2057,9 +2057,9 @@ dependencies = [
 
 [[package]]
 name = "onebudgetspec-ui"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63c874d167c36f485c8a51f7bc7d7d6d6c86946b72ef7e5f1a237c33e997efba"
+checksum = "9277b2a5b919928a9a7b1475115ba3349410c2826cf4ac7367b5c4db741ac22f"
 dependencies = [
  "axum",
  "chrono",

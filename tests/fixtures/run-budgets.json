@@ -1700,7 +1700,7 @@
       "current": 53.12309683874444,
       "measured_at": "2026-08-06T21:11:35Z",
       "over_limit": false,
-      "position": -8.345246497490393,
+      "position": 8.345246497490393,
       "baseline": {
         "first": {
           "sha": "5792a398b1dc7368b59ceca08c673afb57e3e9eb",
@@ -1946,31 +1946,6 @@
         "kind": "result",
         "began_at": "2026-08-06T21:11:15Z",
         "from_zero": false
-      },
-      "regression": {
-        "state": "open",
-        "opened_at": "2026-08-06T21:00:00Z",
-        "gradual": false,
-        "normal": {
-          "mean": 100.08751737968849,
-          "noise": 2.3025236203505997,
-          "measurements": 25
-        },
-        "noise_ratio": 8.053355926100215,
-        "amount": 18.543042242936224,
-        "percent": 18.526828048488795,
-        "suspects": {
-          "commits": [
-            {
-              "sha": "3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0",
-              "summary": "commit 25",
-              "author": "Generated Author",
-              "committed_at": "2026-08-06T21:00:00Z",
-              "url": "https://example.test/acme/app/commit/3b18c4bf2d2ec400f4e5ee2bf9f9e2f3c2ecade0"
-            }
-          ],
-          "total": 1
-        }
       },
       "removed": {
         "at": "2026-08-07T03:00:00Z",

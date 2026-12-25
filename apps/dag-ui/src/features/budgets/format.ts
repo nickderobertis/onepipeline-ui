@@ -3,7 +3,7 @@ import type { BudgetRow, BudgetTotals } from "@onepipeline-ui/dag-model";
 /**
  * Figures in the words onebudgetspec-ui's own components write them.
  *
- * 0.3.0 keeps its formatters to itself, so these restate them, and
+ * 0.3.1 keeps its formatters to itself, so these restate them, and
  * `format.test.tsx` holds each to what its `ChangeBudgets` renders for the same
  * rows.
  */
