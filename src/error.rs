@@ -67,6 +67,7 @@ pub enum ApiError {
     /// A node's budgets could not be judged: onebudgetspec's own words for a
     /// setting, a cache or a history it cannot read.
     #[error("{0}")]
+    // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this sum is the served error envelope's one map from a refusal to its code and status, which every route answers through and a consumer matches on; `budgets_unavailable` is one of those codes, as the human items' and the plan outputs' are.
     BudgetsUnavailable(String),
     /// No human item this session may read carries that identifier.
     #[error("no human item {0}")]

@@ -717,10 +717,12 @@ pub mod routes {
         get(RUN_NODE_AGENTS),
         post(RUN_NODE_UNSEALED),
         get(PROJECT_AGENTS),
+        // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] this table is the served contract's one list of routes, in `docs/contract.md`'s order: `tests/contract.rs` holds the document, the README index and the router to it, so a budget route declared anywhere else would be one they cannot see.
         get(RUN_BUDGETS),
         get(RUN_NODE_BUDGETS),
         get(COMMIT_NODES),
         mounted(BUDGETS_ANY),
+        // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
         post(SUBSCRIPTIONS),
         delete(SUBSCRIPTION),
         get(HUMAN_ITEMS),

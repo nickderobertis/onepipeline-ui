@@ -2178,6 +2178,7 @@ test("Action items follows the CLI's writes on the stream it already holds, filt
     const batch = await measureBatch(browser, world, grown);
     // Nothing of Action items' world is served while the budget views are timed.
     const start = hostLoad();
+    // llmlint: ignore[expensive_tests_stay_behind_their_own_edge] the approved budget's command reads this figure from `telemetry/read-latency.json`, which this one test writes whole; and a target of its own would hash the same bundle, server and harness as this one, so a change to Action items would select both.
     const views = await measureBudgetViews(browser, freePort);
     const budgets = { views, host_load: { start, end: hostLoad() } };
     const git = (args: string[]) =>
