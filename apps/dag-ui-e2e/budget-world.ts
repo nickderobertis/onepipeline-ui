@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Writing } from "./budget-story";
@@ -45,9 +51,12 @@ export async function startBudgetWorld(
   {
     quietSeconds = 0,
     env = {},
+    endsAt,
   }: {
     readonly quietSeconds?: number;
     readonly env?: Readonly<Record<string, string>>;
+    /** The instant the newest commit was made, where it is not now. */
+    readonly endsAt?: string;
   } = {},
 ): Promise<BudgetWorld> {
   const server = await startFixtureServer(
@@ -65,6 +74,13 @@ export async function startBudgetWorld(
         }),
       ),
     );
+  for (const { repository } of endsAt === undefined
+    ? []
+    : (world.repositories ?? [])) {
+    const directory = join(published, repository.replace("/", "__"));
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "published-at"), String(endsAt));
+  }
   write(world);
   const log = join(published, "asked.log");
   return {
