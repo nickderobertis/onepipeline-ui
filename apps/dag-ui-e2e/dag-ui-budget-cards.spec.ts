@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { cardOf as card, cardLine as line } from "./budget-locators";
 import {
   HOSTED,
@@ -168,20 +168,67 @@ test("a host that cannot be reached is said on the card, with why", async ({
   await expect(line(page, "lands")).toContainText("3 worse");
 });
 
-test("budgets whose own code cannot be fetched leave the graph as it was", async ({
+/** Each place budgets are shown, by the script that draws it, and what stands beside it. */
+const UNFETCHED: readonly {
+  readonly code: string;
+  readonly path: string;
+  readonly place: (page: Page) => Locator;
+  readonly beside: (page: Page) => Locator;
+}[] = [
+  {
+    code: "BudgetCardLine",
+    path: `/?run=${RUN}&view=graph`,
+    place: (page) => card(page, "lands"),
+    beside: (page) => card(page, "lands").getByText(/^done$/iu),
+  },
+  {
+    code: "BudgetSettings",
+    path: `/?run=${RUN}&view=graph`,
+    place: (page) => page.getByRole("tabpanel", { name: "Graph" }),
+    beside: (page) =>
+      line(page, "lands")
+        .getByText(/3 worse/u)
+        .first(),
+  },
+  {
+    code: "OverallBudgets",
+    path: `/?run=${RUN}&view=overall`,
+    place: (page) => page.getByRole("region", { name: "Run metrics" }),
+    beside: (page) => page.getByText("1 of 1 done"),
+  },
+  {
+    code: "NodeBudgetsTab",
+    path: `/?run=${RUN}&node=lands&tab=budgets`,
+    place: (page) => page.getByRole("tabpanel", { name: /^Budgets/u }),
+    beside: (page) => page.getByRole("tab", { name: "Timeline" }),
+  },
+  {
+    code: "BudgetsPage",
+    path: "/budgets",
+    place: (page) => page.getByRole("main"),
+    beside: (page) => page.getByRole("button", { name: /^Budgets/u }),
+  },
+];
+
+test("a place whose own code cannot be fetched says so, and leaves the rest of the view as it was", async ({
   page,
 }) => {
   world = await startBudgetWorld("cards-no-code", {
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
-  // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen to one script and to nothing else of the page.
-  await page.route(/\/assets\/BudgetCardLine-/u, (route) =>
-    route.abort("connectionreset"),
-  );
-  await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
-  await expect(card(page, "lands")).toContainText("Budgets unavailable");
-  await expect(card(page, "lands")).toContainText("DONE", { ignoreCase: true });
+  for (const { code, path, place, beside } of UNFETCHED) {
+    const script = new RegExp(`/assets/${code}-`, "u");
+    // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen to one script and to nothing else of the page.
+    await page.route(script, (route) => route.abort("connectionreset"));
+    await page.goto(`${world.server.origin}${path}`);
+    await expect(
+      place(page).getByText("Budgets unavailable").first(),
+      code,
+    ).toBeVisible();
+    await expect(beside(page), code).toBeVisible();
+    await page.unroute(script);
+  }
 });
 
 test("a count beside a name is left out where its code cannot be fetched", async ({
