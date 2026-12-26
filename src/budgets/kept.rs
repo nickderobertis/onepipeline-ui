@@ -85,7 +85,7 @@ impl Judgement {
 
 /// What a kept value was judged from, held beside it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Basis {
+pub(super) struct Basis {
     layout: String,
     epoch: DateTime<Utc>,
     settings: String,
@@ -280,7 +280,10 @@ impl Kept {
         !lock(&self.asked).insert(Repository::of(unit))
     }
 
-    fn basis(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Basis> {
+    /// What `change` would be judged from now, `None` while `unit` was never looked
+    /// at. Each asking reads onebudgetspec's cache, which on some hosts is a program
+    /// started for every read, so a question asks once and passes this on.
+    pub fn basis(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Basis> {
         Some(Basis {
             layout: LAYOUT.to_owned(),
             epoch: self.epoch(unit)?,
@@ -290,58 +293,42 @@ impl Kept {
         })
     }
 
-    pub fn summary(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Judgement> {
-        let basis = self.basis(unit, change, settings)?;
+    pub fn summary(&self, change: &Change, basis: &Basis) -> Option<Judgement> {
         let entry: Entry<Judgement> = self.get(&key(Part::Summary, change))?;
-        (entry.basis == basis).then_some(entry.value)
+        (entry.basis == *basis).then_some(entry.value)
     }
 
-    pub fn document(&self, unit: &Unit, change: &Change, settings: &str) -> Option<Arc<Document>> {
-        let basis = self.basis(unit, change, settings)?;
+    pub fn document(&self, change: &Change, basis: &Basis) -> Option<Arc<Document>> {
         let key = key(Part::Document, change);
         if let Some((held, of, document)) = &*lock(&self.last) {
-            if *held == key && *of == basis {
+            if *held == key && of == basis {
                 return Some(Arc::clone(document));
             }
         }
         let entry: Entry<HistoryChange> = self.get(&key)?;
-        (entry.basis == basis).then(|| {
+        (entry.basis == *basis).then(|| {
             let document = Arc::new(Document::from(entry.value));
-            *lock(&self.last) = Some((key, basis, Arc::clone(&document)));
+            *lock(&self.last) = Some((key, basis.clone(), Arc::clone(&document)));
             document
         })
     }
 
     /// The largest rows of a kept judgement, which are read without the thousands
     /// after them.
-    pub fn opening_of(
-        &self,
-        unit: &Unit,
-        change: &Change,
-        settings: &str,
-    ) -> Option<Arc<Document>> {
-        let basis = self.basis(unit, change, settings)?;
+    pub fn opening_of(&self, change: &Change, basis: &Basis) -> Option<Arc<Document>> {
         let entry: Entry<HistoryChange> = self.get(&key(Part::OpeningRows, change))?;
-        (entry.basis == basis).then(|| Arc::new(Document::from(entry.value)))
+        (entry.basis == *basis).then(|| Arc::new(Document::from(entry.value)))
     }
 
-    /// Keep what `change` was judged to be while `unit`'s history was at `epoch`.
+    /// Keep what `change` of `unit` was judged to be from `basis`.
     pub fn keep(
         &self,
         unit: &Unit,
         change: &Change,
-        settings: &str,
-        epoch: DateTime<Utc>,
+        basis: Basis,
         judgement: &Judgement,
         document: &Document,
     ) {
-        let basis = Basis {
-            layout: LAYOUT.to_owned(),
-            epoch,
-            settings: settings.to_owned(),
-            head: change.head.clone(),
-            commit: change.commit.clone(),
-        };
         let mut whole = document.about.clone();
         whole.rows.clone_from(&document.rows);
         // The rows first: a summary held without them would name rows no page has.

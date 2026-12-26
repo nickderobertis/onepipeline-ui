@@ -707,7 +707,8 @@ impl Judge {
     /// What `change` did, without its rows.
     fn summary(&self, unit: &Unit, change: &Change) -> Result<Judgement, ApiError> {
         let settings = self.settings()?;
-        if let Some(judgement) = self.kept.summary(unit, change, &settings) {
+        let basis = self.kept.basis(unit, change, &settings);
+        if let Some(judgement) = basis.and_then(|basis| self.kept.summary(change, &basis)) {
             return Ok(judgement);
         }
         self.judged(unit, change, &settings)
@@ -717,7 +718,8 @@ impl Judge {
     /// The whole judgement of `change`.
     fn document(&self, unit: &Unit, change: &Change) -> Result<Arc<Document>, ApiError> {
         let settings = self.settings()?;
-        if let Some(document) = self.kept.document(unit, change, &settings) {
+        let basis = self.kept.basis(unit, change, &settings);
+        if let Some(document) = basis.and_then(|basis| self.kept.document(change, &basis)) {
             return Ok(document);
         }
         self.judged(unit, change, &settings)
@@ -729,9 +731,17 @@ impl Judge {
     /// [opens]: NodeBudgetsQuery::opens
     fn opening(&self, unit: &Unit, change: &Change) -> Result<Arc<Document>, ApiError> {
         let settings = self.settings()?;
-        match self.kept.opening_of(unit, change, &settings) {
+        let basis = self.kept.basis(unit, change, &settings);
+        let kept = basis.and_then(|basis| {
+            self.kept
+                .opening_of(change, &basis)
+                .or_else(|| self.kept.document(change, &basis))
+        });
+        match kept {
             Some(document) => Ok(document),
-            None => self.document(unit, change),
+            None => self
+                .judged(unit, change, &settings)
+                .map(|(_, document)| document),
         }
     }
 
@@ -750,22 +760,23 @@ impl Judge {
     ) -> Result<(Judgement, Arc<Document>), ApiError> {
         let _judging = lock(&self.judging);
         // Another question may have judged it while this one waited.
-        if let (Some(judgement), Some(document)) = (
-            self.kept.summary(unit, change, settings),
-            self.kept.document(unit, change, settings),
-        ) {
-            return Ok((judgement, document));
+        let basis = self.kept.basis(unit, change, settings);
+        if let Some(basis) = &basis {
+            if let (Some(judgement), Some(document)) = (
+                self.kept.summary(change, basis),
+                self.kept.document(change, basis),
+            ) {
+                return Ok((judgement, document));
+            }
         }
-        let epoch = self.kept.epoch(unit);
         let judged = self.ask(unit, change)?;
         let judgement = Judgement::of(&judged);
         let document = Arc::new(Document::from(judged));
         if judgement.state == ChangeState::Measured {
             // The first question about a repository is what fetches it, so there
             // was no reading to be of until now.
-            if let Some(epoch) = epoch.or_else(|| self.kept.epoch(unit)) {
-                self.kept
-                    .keep(unit, change, settings, epoch, &judgement, &document);
+            if let Some(basis) = basis.or_else(|| self.kept.basis(unit, change, settings)) {
+                self.kept.keep(unit, change, basis, &judgement, &document);
             }
         }
         Ok((judgement, document))
