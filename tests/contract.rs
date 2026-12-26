@@ -22,12 +22,13 @@ use onepipeline::views::{RunPaths, RunSummary, RunView};
 use onepipeline_ui::api::RunApi;
 use onepipeline_ui::cli::{Cli, Command, ServeArgs, SessionId, EXIT_SOFTWARE};
 use onepipeline_ui::contract::{
-    routes, ArtifactId, ConversationId, DispatchId, DomainKeyText, Envelope, ErrorEnvelope,
-    EventFrame, EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId, PageLimit, PageOwner,
-    ProjectId, ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery, ShutdownRequest,
-    ShutdownScope, SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery, TimelineScope,
-    TranscriptQuery, API_VERSION, RUNS_PAGE_LIMIT, TELEMETRY_SCHEMA_VERSION, TIMELINE_EVENTS_PAGE,
-    TIMELINE_EVENTS_PAGE_MAX, TIMELINE_SCHEMA_VERSION,
+    routes, ArtifactId, CommitSha, ConversationId, DispatchId, DomainKeyText, Envelope,
+    ErrorEnvelope, EventFrame, EventsPageLimit, EventsQuery, Health, HealthStatus, NodeId,
+    PageLimit, PageOwner, ProjectId, ReferenceKind, Release, RunId, RunQuery, RunsPage, RunsQuery,
+    ShutdownRequest, ShutdownScope, SseEvent, StopRequest, TimelineEventsQuery, TimelineQuery,
+    TimelineScope, TranscriptQuery, API_VERSION, NODE_BUDGETS_PAGE_MAX, RUNS_PAGE_LIMIT,
+    TELEMETRY_SCHEMA_VERSION, TIMELINE_EVENTS_PAGE, TIMELINE_EVENTS_PAGE_MAX,
+    TIMELINE_SCHEMA_VERSION,
 };
 use onepipeline_ui::store::RunStore;
 use onepipeline_ui::ApiError;
@@ -77,6 +78,12 @@ const ROUTE_FIXTURES: [(&str, &str); routes::COUNT] = [
     (routes::RUN_NODE_AGENTS, "run-node-agents.json"),
     (routes::RUN_NODE_UNSEALED, "run-node-unsealed.json"),
     (routes::PROJECT_AGENTS, "project-agents.json"),
+    // Written from the real server by `tests/e2e/budgets.rs`, over a history of
+    // onebudgetspec's own; the last is its `/units`, unenveloped.
+    (routes::RUN_BUDGETS, "run-budgets.json"),
+    (routes::RUN_NODE_BUDGETS, "run-node-budgets.json"),
+    (routes::COMMIT_NODES, "commit-nodes.json"),
+    (routes::BUDGETS_ANY, "budgets-units.json"),
     // Neither subscription route is enveloped: the first answers the
     // subscription and its snapshot, and the second answers nothing — what it
     // pins is every frame the subscription it retires carried, as the real
@@ -163,8 +170,11 @@ fn the_route_table_documents_no_route_the_contract_does_not() {
         .lines()
         .filter_map(|line| {
             let (method, rest) = line.split_once(' ')?;
-            matches!(method, "GET" | "POST" | "DELETE")
-                .then(|| (method, rest.split_whitespace().next().unwrap_or_default()))
+            let path = rest.split_whitespace().next().unwrap_or_default();
+            // `*` also opens a list item, whose first word is never a path.
+            (matches!(method, "GET" | "POST" | "DELETE")
+                || (method == "*" && path.starts_with("/api")))
+            .then_some((method, path))
         })
         .collect();
     let table: Vec<(&str, &str)> = routes::TABLE
@@ -192,8 +202,11 @@ fn the_readme_indexes_every_route_and_names_the_served_schema() {
         .lines()
         .filter_map(|line| {
             let (method, rest) = line.split_once(' ')?;
-            matches!(method, "GET" | "POST" | "DELETE")
-                .then(|| (method, rest.split_whitespace().next().unwrap_or_default()))
+            let path = rest.split_whitespace().next().unwrap_or_default();
+            // `*` also opens a list item, whose first word is never a path.
+            (matches!(method, "GET" | "POST" | "DELETE")
+                || (method == "*" && path.starts_with("/api")))
+            .then_some((method, path))
         })
         .collect();
     let table: Vec<(&str, &str)> = routes::TABLE
@@ -226,6 +239,129 @@ fn every_route_has_a_fixture() {
             "{route} has no fixture at tests/fixtures/{fixture}"
         );
     }
+}
+
+/// What starts version control or a host's CLI, or names a host's API, as Rust,
+/// TypeScript or a script would spell it.
+const REACHES_A_HOST: [&str; 9] = [
+    "api.github.com",
+    "github.com/graphql",
+    "Command::new",
+    "child_process",
+    "node:cluster",
+    "Bun.spawn",
+    "git2::",
+    "octokit",
+    "onevcs::",
+];
+
+/// Every source file below `directory`, its tests left out.
+fn sources_below(directory: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(directory).expect("a source directory") {
+        let path = entry.expect("an entry").path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if path.is_dir() {
+            if name != "node_modules" && name != "dist" {
+                sources_below(&path, found);
+            }
+        } else if ["rs", "ts", "tsx", "mjs", "js"]
+            .iter()
+            .any(|kind| path.extension().is_some_and(|found| found == *kind))
+            && !name.contains(".test.")
+        {
+            found.push(path);
+        }
+    }
+}
+
+/// The shipped budget sources below `root` that reach a host themselves, and with what.
+fn budget_sources_reaching_a_host(root: &Path) -> (usize, Vec<String>) {
+    let mut sources = Vec::new();
+    for shipped in ["src", "apps/dag-ui/src", "packages"] {
+        sources_below(&root.join(shipped), &mut sources);
+    }
+    sources.retain(|path| {
+        path.strip_prefix(root)
+            .expect("below the root")
+            .to_string_lossy()
+            .to_lowercase()
+            .contains("budget")
+    });
+    let reaching = sources
+        .iter()
+        .flat_map(|path| {
+            let text = fs::read_to_string(path).expect("a source");
+            REACHES_A_HOST
+                .iter()
+                .filter(|call| text.contains(**call))
+                .map(|call| format!("{}: {call}", path.display()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    (sources.len(), reaching)
+}
+
+/// The repository source scan: budgets reach GitHub and version control only
+/// through the mounted `onebudgetspec-ui` API, so no source here added for them
+/// starts a program or names a host's API.
+#[test]
+fn the_repository_source_scan_finds_no_budget_source_that_reaches_a_host() {
+    let (scanned, reaching) = budget_sources_reaching_a_host(Path::new(env!("CARGO_MANIFEST_DIR")));
+    assert!(scanned >= 3, "the scan read {scanned} sources");
+    assert_eq!(reaching, Vec::<String>::new());
+
+    // The same scan over a tree where each side plants one.
+    let planted = tempfile::tempdir().expect("a tree");
+    for (file, text) in [
+        ("src/budgets/mod.rs", "std::process::Command::new(\"gh\")"),
+        (
+            "apps/dag-ui/src/features/budgets/api.ts",
+            "fetch(\"https://api.github.com/repos\")",
+        ),
+        ("packages/dag-model/src/budgets.ts", "export {};"),
+    ] {
+        let path = planted.path().join(file);
+        fs::create_dir_all(path.parent().expect("a directory")).expect("the directory");
+        fs::write(path, text).expect("a source");
+    }
+    let (scanned, reaching) = budget_sources_reaching_a_host(planted.path());
+    assert_eq!((scanned, reaching.len()), (3, 2), "{reaching:?}");
+}
+
+/// Budgets are read from their own routes once the first screen is drawn, so what
+/// a run answers with first, whichever view opens it, names none.
+#[test]
+fn a_runs_first_answer_carries_no_budget_field() {
+    fn named(value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::Object(members) => {
+                for (key, member) in members {
+                    if key.contains("budget") {
+                        found.push(key.clone());
+                    }
+                    named(member, found);
+                }
+            }
+            Value::Array(values) => values.iter().for_each(|value| named(value, found)),
+            _ => {}
+        }
+    }
+    let budget_fields = |fixture: &str| {
+        let document: Value = serde_json::from_str(&read_fixture(fixture)).expect("JSON");
+        let mut found = Vec::new();
+        named(&document, &mut found);
+        found
+    };
+    for first in [
+        "run.json",
+        "run-timeline.json",
+        "subscriptions.json",
+        "subscription-frames.json",
+    ] {
+        assert_eq!(budget_fields(first), Vec::<String>::new(), "{first}");
+    }
+    // The reading that finds none above finds them where they are served.
+    assert!(!budget_fields("run-budgets.json").is_empty());
 }
 
 /// The fields schema 15 adds to a run-list payload, each optional and each
@@ -1165,6 +1301,8 @@ fn every_enveloped_fixture_round_trips_byte_for_byte() {
             routes::SUBSCRIPTION,
             routes::RUN_TIMELINE_NODE_STREAM,
             routes::PROJECT_OUTPUTS,
+            // onebudgetspec's own document, which `tests/e2e/budgets.rs` pins.
+            routes::BUDGETS_ANY,
         ]
         .contains(&route)
             || route.starts_with(routes::HUMAN_ITEMS)
@@ -1228,7 +1366,7 @@ fn the_acting_sessions_key_round_trips_when_present_and_is_omitted_when_absent()
 #[test]
 fn the_schema_version_the_envelope_carries_is_the_one_the_contract_names() {
     // The contract names the version in prose; the constant is what is served.
-    assert_eq!(TELEMETRY_SCHEMA_VERSION, 33);
+    assert_eq!(TELEMETRY_SCHEMA_VERSION, 34);
     assert!(contract_text().contains(&format!("schema {TELEMETRY_SCHEMA_VERSION}")));
     // The timeline's own meaning moves on its own, so the document names it on its
     // own: a bump nobody wrote a paragraph for is a payload a client is told
@@ -1375,6 +1513,36 @@ fn the_contract_describes_the_queued_span_and_every_field_it_carries() {
             "docs/contract.md does not name `{field}`, which a served queued span carries"
         );
     }
+}
+
+/// What the budget routes take is declared twice, here and in the browser's model,
+/// which must ask about every commit the server would, and for no more at once.
+#[test]
+fn the_browser_asks_the_budget_routes_for_what_the_server_takes() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages/dag-model/src/budgets.ts");
+    let model = fs::read_to_string(path).expect("read the browser's budget model");
+    let declared = |name: &str| {
+        model
+            .split_once(&format!("export const {name} = "))
+            .and_then(|(_, rest)| rest.split_once(';'))
+            .map(|(value, _)| value)
+            .unwrap_or_else(|| panic!("the browser's model declares no {name}"))
+    };
+    assert_eq!(
+        declared("NODE_BUDGETS_PAGE_MAX"),
+        NODE_BUDGETS_PAGE_MAX.to_string()
+    );
+    let lengths: Vec<usize> = (0..=130)
+        .filter(|&digits| CommitSha::try_from("a".repeat(digits).as_str()).is_ok())
+        .collect();
+    let taken: Vec<String> = lengths
+        .iter()
+        .map(|digits| format!("[0-9a-f]{{{digits}}}"))
+        .collect();
+    assert_eq!(
+        declared("WHOLE_COMMIT"),
+        format!("/^(?:{})$/u", taken.join("|"))
+    );
 }
 
 /// The two versions move independently, and the browser client carries a copy of

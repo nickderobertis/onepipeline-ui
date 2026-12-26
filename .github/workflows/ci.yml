@@ -216,6 +216,15 @@ jobs:
       - name: Validate llmlint config
         if: github.event_name == 'pull_request' && !cancelled()
         run: just lint-llm-validate --diff-base origin/main
+      # What the capture below photographs, compiled while the judge is waited on:
+      # that wait leaves the runner idle for minutes, and on a cold Rust cache the
+      # two in turn took this job past its cap (run 51899100666). Nothing waits on
+      # this step by name: the capture runs the same target, so it finds the build
+      # made, waits on cargo's lock for one still going, or fails on its own words.
+      - name: Build what the visual docs photograph
+        if: github.event_name == 'pull_request' && !cancelled()
+        background: true
+        run: just nx run dag-ui:build-api-server
       - name: Lint changed files
         if: github.event_name == 'pull_request' && !cancelled()
         env:
@@ -361,8 +370,10 @@ jobs:
     # Pinned: ubuntu-latest moved to ubuntu-26.04, and this job's measured time cap
     # was taken on 24.04.
     runs-on: ubuntu-24.04
-    # 29.8 min upper estimate / 0.85, rounded up: docs/release-sweep-timing.md.
-    timeout-minutes: 36
+    # Temporary: the Rust toolchain move leaves this job's build cold, and a cold run
+    # overruns the measured cap of 36. Node test-linux-cap-restore makes the job
+    # cheaper and restores 36: docs/release-sweep-timing.md, 2026-12-26.
+    timeout-minutes: 60
     env:
       NX_BASE: *nx-base
       NX_HEAD: *nx-head
@@ -511,14 +522,17 @@ jobs:
           path: apps/dag-ui-e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7
-      # The release build the rehearsal compiled, which the `budgets` job's
-      # read-latency timings serve (`scripts/ci-job.sh read-latency`); absent when
+      # The release build the rehearsal compiled, and beside it the program that
+      # writes the budget views' corpus, which the `budgets` job's read-latency
+      # timings serve (`scripts/ci-job.sh read-latency`); absent when
       # this change compiled none, and then that job's selection runs none either.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: read-latency-release-server
-          path: target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/onepipeline-api
+          path: |
+            target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/onepipeline-api
+            target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/budget-corpus
           if-no-files-found: ignore
           retention-days: 1
 
@@ -834,7 +848,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           server=target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/onepipeline-api
-          if [ -f "$server" ]; then chmod +x "$server"; fi
+          if [ -f "$server" ]; then chmod +x "$server" "$(dirname "$server")/budget-corpus"; fi
           bash scripts/workspace-install.sh
           just ci-read-latency --tier "$(bash scripts/ci-tier.sh)"
       - uses: nickderobertis/onebudgetspec-github-action@v1

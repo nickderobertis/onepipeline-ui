@@ -134,6 +134,55 @@ const batchSchema = z
       refuse("the tab that sends nothing sends nothing");
   });
 
+/** Each view whose budgets `dag-ui-budgets-ready-seconds` is the slowest of. */
+export const BUDGET_VIEWS = ["graph", "overall", "node", "budgets"] as const;
+export type BudgetView = (typeof BUDGET_VIEWS)[number];
+
+/** One opening of a view, from navigation until its budgets were drawn. */
+const budgetReadingSchema = z.object({
+  seconds: z.number().finite().positive(),
+  /** The longest the server took to begin answering one of its budget reads. */
+  server_s: figure,
+  /** What its budget reads received, as sent over the wire. */
+  bytes: z.number().int().positive(),
+  /** From its last budget read arriving to the budgets drawn. */
+  draw_s: figure,
+  reads: z
+    .array(
+      z.object({
+        path: z.string(),
+        asked_s: figure,
+        server_s: figure,
+        done_s: figure,
+        bytes: count,
+      }),
+    )
+    .min(1),
+});
+export type BudgetReading = z.infer<typeof budgetReadingSchema>;
+
+const budgetViewSchema = z
+  .object({
+    readings: z.array(budgetReadingSchema).length(3),
+    median_s: z.number().finite().positive(),
+  })
+  .refine(
+    ({ readings, median_s }) =>
+      readings.map(({ seconds }) => seconds).sort((a, b) => a - b)[1] ===
+      median_s,
+    { message: "a view's figure is the median of its readings" },
+  );
+
+const budgetsSchema = z.object({
+  views: z.object({
+    graph: budgetViewSchema,
+    overall: budgetViewSchema,
+    node: budgetViewSchema,
+    budgets: budgetViewSchema,
+  }),
+  host_load: z.object({ start: hostLoad, end: hostLoad }),
+});
+
 /** What each page's filter selects: the page's whole point. */
 const selecting = (selected: (filter: Record<string, unknown>) => boolean) =>
   pageSchema.refine(({ filter }) => selected(filter), {
@@ -385,19 +434,26 @@ const largeRunSchema = z.object({
 export type LargeRun = z.infer<typeof largeRunSchema>;
 
 export const telemetrySchema = z.object({
-  schema_version: z.literal(2),
+  /** At 3 the views that show budgets are timed beside Action items. */
+  schema_version: z.literal(3),
   recorded_at: z.iso.datetime(),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
   dirty: z.boolean(),
   workload: z.object({
     runs: z.literal(workload.runs),
     write_spacing_s: z.literal(workload.write_spacing_s),
+    budget_nodes: z.literal(workload.budget_nodes),
+    budget_results_per_change: z.literal(workload.budget_results_per_change),
+    budget_repositories: z.literal(workload.budget_repositories),
+    budgets_per_repository: z.literal(workload.budgets_per_repository),
+    budget_commits: z.literal(workload.budget_commits),
   }),
   human_items: z.object({
     unfiltered: selecting((filter) => Object.keys(filter).length === 0),
     filtered: selecting((filter) => Object.keys(filter).length > 0),
   }),
   batch: batchSchema,
+  budgets: budgetsSchema,
 });
 export type Telemetry = z.infer<typeof telemetrySchema>;
 

@@ -64,6 +64,11 @@ pub enum ApiError {
     /// template root, registration or plan store it cannot read, in its words.
     #[error("{0}")]
     PlanOutputsUnavailable(String),
+    /// A node's budgets could not be judged: onebudgetspec's own words for a
+    /// setting, a cache or a history it cannot read.
+    #[error("{0}")]
+    // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this sum is the served error envelope's one map from a refusal to its code and status, which every route answers through and a consumer matches on; `budgets_unavailable` is one of those codes, as the human items' and the plan outputs' are.
+    BudgetsUnavailable(String),
     /// No human item this session may read carries that identifier.
     #[error("no human item {0}")]
     HumanItemNotFound(HumanItemId),
@@ -237,6 +242,8 @@ impl ApiError {
             Self::InvalidHumanItemId(_) => "invalid_human_item_id",
             Self::HumanItemsUnavailable(_) => "human_items_unavailable",
             Self::PlanOutputsUnavailable(_) => "plan_outputs_unavailable",
+            // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the variant's own directive above says why this sum holds it, and every variant's code is given here.
+            Self::BudgetsUnavailable(_) => "budgets_unavailable",
             Self::HumanItemNotFound(_) => "human_item_not_found",
             Self::HumanItemNotOwner(_) => "human_item_not_owner",
             Self::HumanItemConflict(_) => "human_item_conflict",
@@ -291,9 +298,10 @@ impl ApiError {
             | Self::UnknownFilterProfile(_)
             | Self::HumanItemNotFound(_) => StatusCode::NOT_FOUND,
             Self::HumanItemNotOwner(_) => StatusCode::FORBIDDEN,
-            Self::HumanItemsUnavailable(_) | Self::PlanOutputsUnavailable(_) => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::HumanItemsUnavailable(_)
+            | Self::PlanOutputsUnavailable(_)
+            // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the variant's own directive above says why this sum holds it, and every variant's status is given here.
+            | Self::BudgetsUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::ProjectionFailed(_)
             | Self::NotOwner { .. }
             | Self::NothingDriving(_)

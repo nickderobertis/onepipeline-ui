@@ -608,6 +608,14 @@ async function holdsWithoutARequest(
   wire: Wire,
   arrive: (turn: number) => void,
 ): Promise<void> {
+  // The sidebar's count of worse budgets is the last thing a page reads as it opens,
+  // at an idle moment of the page's own clock, which may be paused short of it.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100);
+      return wire.requests.some((sent) => sent.includes("/budgets/list"));
+    })
+    .toBe(true);
   const before = wire.requests.length;
   let turn = 0;
   for (const [label, seconds] of [

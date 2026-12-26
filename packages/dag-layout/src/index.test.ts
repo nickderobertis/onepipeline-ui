@@ -99,6 +99,23 @@ describe("layoutDag", () => {
     expect(at(grown, "a")).toEqual(at(plain, "a"));
   });
 
+  test("grows a card by what else it holds, beside any line it already carries", () => {
+    const column = (carries: Partial<DagNode>) =>
+      layoutDag({
+        nodes: [
+          { id: "a", label: "A", kind: "agent", state: "done", ...carries },
+          { id: "b", label: "B", kind: "agent", state: "done" },
+        ],
+        edges: [],
+      }).nodes;
+    const [plain, beneath] = column({});
+    const [grown, moved] = column({ extraHeight: 22 });
+    expect((grown?.height ?? 0) - (plain?.height ?? 0)).toBe(22);
+    expect((moved?.y ?? 0) - (beneath?.y ?? 0)).toBe(22);
+    expect(column({ extraHeight: 22, lines: 1 })[0]?.height).toBe(72 + 22 + 15);
+    expect(column({ extraHeight: 0 })[0]?.height).toBe(72);
+  });
+
   test("rejects cycles at the package boundary", () => {
     expect(() =>
       layoutDag({

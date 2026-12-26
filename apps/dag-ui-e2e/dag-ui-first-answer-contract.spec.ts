@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { LANDED, RUN, STORY } from "./budget-story";
+import { startBudgetWorld } from "./budget-world";
 import { runs } from "./fixture-facts";
 
 /**
@@ -23,6 +25,8 @@ declare global {
   interface Window {
     /** Set once a first screen is drawn from an answer, by the observer below. */
     __firstScreenDrawn?: boolean;
+    /** The frame a first screen was painted in, on `performance`'s clock. */
+    __firstScreenPainted?: number;
   }
 }
 
@@ -35,6 +39,8 @@ declare global {
 const DRAWN =
   '[role="group"][aria-label="DAG execution graph"], section[aria-label="Run metrics"], section[aria-label="Node timeline"]';
 // llmlint: ignore-end[e2e_uses_accessible_selectors]
+
+const SUBSCRIPTIONS = "/api/v2/subscriptions";
 
 type Json = Record<string | number, unknown>;
 type Path = readonly (string | number)[];
@@ -251,4 +257,73 @@ test("an answer missing or mistyping any field the first screen draws shows its 
       }
     }),
   );
+});
+
+test("a run whose nodes changed budgets answers first without them, and asks for them once its first screen is drawn", async ({
+  page,
+}) => {
+  const world = await startBudgetWorld("first-answer", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  await page.addInitScript((selector: string) => {
+    const drawn = new MutationObserver(() => {
+      // llmlint: ignore[e2e_uses_accessible_selectors] the frame a screen was painted in is seen only from inside the page, where no locator reaches; `DRAWN` names it by the roles and names `getByRole` would.
+      if (document.querySelector(selector) === null) return;
+      drawn.disconnect();
+      requestAnimationFrame((frame) => {
+        window.__firstScreenPainted = frame;
+      });
+    });
+    drawn.observe(document, { childList: true, subtree: true });
+  }, DRAWN);
+  try {
+    const { origin } = world.server;
+    for (const view of ["view=graph", "view=overall", "node=lands"]) {
+      const sent: string[] = [];
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (pathname.startsWith("/api/")) sent.push(pathname);
+      });
+      const first = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === SUBSCRIPTIONS,
+      );
+      const read = page.waitForRequest((request) =>
+        request.url().endsWith(`/runs/${RUN}/budgets`),
+      );
+      await page.goto(`${origin}/?run=${RUN}&${view}`);
+      const answer = await (await first).text();
+      expect(answer).toContain(RUN);
+      expect(answer.match(/"[^"]*budget[^"]*":/giu) ?? []).toEqual([]);
+      // They are read, and only after the answer the first screen is drawn from.
+      await read;
+      expect(sent.indexOf(SUBSCRIPTIONS)).toBeGreaterThanOrEqual(0);
+      expect(
+        sent.findIndex((path) => path.includes("budgets")),
+        `${view} asks for budgets after its first answer`,
+      ).toBeGreaterThan(sent.indexOf(SUBSCRIPTIONS));
+      // The browser's own record of when the first of them left, against the frame
+      // that painted the screen: a later frame, so the screen was up before it.
+      const times = () =>
+        page.evaluate(() => ({
+          painted: window.__firstScreenPainted,
+          read: performance
+            .getEntriesByType("resource")
+            .filter(
+              ({ name }) =>
+                new URL(name).pathname.startsWith("/api/v2/") &&
+                name.includes("/budgets"),
+            )
+            .map(({ startTime }) => startTime)[0],
+        }));
+      await expect.poll(async () => (await times()).read).toBeDefined();
+      const { painted, read: left } = await times();
+      expect(left, `${view} draws before it asks`).toBeGreaterThan(
+        painted ?? Number.POSITIVE_INFINITY,
+      );
+      page.removeAllListeners("request");
+    }
+  } finally {
+    await world.server.stop();
+  }
 });

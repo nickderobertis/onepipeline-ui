@@ -256,12 +256,38 @@ fn with_ui_the_first_script_carries_no_contract_schema_and_the_app_chunk_holds_t
         .find(|part| part.starts_with("./mount-") && part.ends_with(".js"))
         .map(|part| format!("/assets/{}", part.trim_start_matches("./")))
         .expect("the first script imports the app's chunk");
+    // A view loaded later shares the schemas, so the bundler may keep them in a
+    // chunk the app's own imports rather than in it.
     let chunk = http::get_raw(serving.address, &app);
     assert_eq!(chunk.status, 200, "{app}");
+    let chunk = String::from_utf8_lossy(&chunk.body).into_owned();
+    let holds_zod = |text: &str| text.contains(ZOD);
     assert!(
-        String::from_utf8_lossy(&chunk.body).contains(ZOD),
-        "{app}, the app's chunk, holds no zod, so the check above reads nothing"
+        holds_zod(&chunk)
+            || imported_by(&chunk).iter().any(|name| {
+                holds_zod(&String::from_utf8_lossy(
+                    &http::get_raw(serving.address, name).body,
+                ))
+            }),
+        "neither {app}, the app's chunk, nor a chunk it imports holds zod, so the check \
+         above reads nothing"
     );
+    assert_eq!(
+        imported_by(&first),
+        Vec::<String>::new(),
+        "{entry} imports scripts the check above did not read"
+    );
+}
+
+/// The scripts a built chunk's own `import` statements name, as addresses.
+fn imported_by(chunk: &str) -> Vec<String> {
+    chunk
+        .split("from\"./")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|name| name.ends_with(".js"))
+        .map(|name| format!("/assets/{name}"))
+        .collect()
 }
 
 /// The app is a single-page one: a path it owns is a route, not a file, and

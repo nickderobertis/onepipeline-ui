@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(33), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(34), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -413,6 +413,10 @@ fn every_route_over(
         // Outputs read the plan store, not the run; plan_outputs.rs drives
         // their SDK-owned response without the run projection's envelope.
         .filter(|route| route.path != routes::PROJECT_OUTPUTS)
+        // A node's budgets need a change to a repository on GitHub, and the
+        // commits' nodes need commits, neither of which this run recorded;
+        // budgets.rs drives both.
+        .filter(|route| ![routes::RUN_NODE_BUDGETS, routes::COMMIT_NODES].contains(&route.path))
         .map(|route| route.path)
         .map(|template| {
             let path = template
@@ -10604,6 +10608,7 @@ fn unanswered_report(prompt: &str) -> String {
                 Message {
                     role: onejudge::Role::System,
                     content: "You are reviewing a wire contract.".into(),
+                    judge_input: false,
                     events: Vec::new(),
                 },
                 Message::user("Land the wire contract."),
@@ -10790,8 +10795,8 @@ fn a_summary_relayed_before_any_turn_joins_the_first_turn_relayed() {
 /// and on no other.
 ///
 /// The report is read back through the artifact route first, so this journey
-/// cannot go on passing after the stored document has stopped being a schema-15
-/// report — the schema the linked onejudge 0.27 writes — carrying two judges'
+/// cannot go on passing after the stored document has stopped being a schema-17
+/// report — the schema the linked onejudge 0.31 writes — carrying two judges'
 /// decisions. The transcript is then read off the
 /// conversation route and off the detail beside it, which are one fold.
 #[test]
@@ -10810,7 +10815,7 @@ fn each_judge_of_a_stacked_panel_is_served_on_the_turn_it_judged() {
     assert_eq!(stored["truncated"], json!(false), "{stored}");
     let report: Value = serde_json::from_str(stored["content"].as_str().expect("the bytes"))
         .expect("the stored report parses");
-    assert_eq!(report["schema_version"], json!(16), "{report}");
+    assert_eq!(report["schema_version"], json!(17), "{report}");
     let judged = report["judge_decisions"]
         .as_array()
         .expect("the report's judge decisions");
@@ -11281,6 +11286,7 @@ fn report_of(messages: &[(&str, &str)]) -> String {
                         other => panic!("{other} is not a message role onejudge declares"),
                     },
                     content: (*content).to_owned(),
+                    judge_input: false,
                     events: Vec::new(),
                 })
                 .collect(),
@@ -12286,6 +12292,7 @@ fn a_reports_recorded_words_are_its_text_and_reasoning_and_never_its_tool_calls(
                 Message {
                     role: Role::Assistant,
                     content: "The gate passed.".into(),
+                    judge_input: false,
                     events: vec![
                         event("reasoning", 0, Some("The gate is the quickest proof.")),
                         call.clone(),
@@ -12297,6 +12304,7 @@ fn a_reports_recorded_words_are_its_text_and_reasoning_and_never_its_tool_calls(
                 Message {
                     role: Role::Assistant,
                     content: "The docs build.".into(),
+                    judge_input: false,
                     events: vec![call, observed],
                 },
             ],
@@ -12448,6 +12456,7 @@ fn a_members_words_are_served_in_the_order_its_history_recorded_them() {
                 Message {
                     role: Role::Assistant,
                     content: REPLY.into(),
+                    judge_input: false,
                     events: vec![
                         tool("tool_call", 2, None),
                         tool("tool_result", 3, Some("check passed")),
@@ -17284,6 +17293,7 @@ fn launch_copied_from_plan_task_renderings(
                 .expect("a source name"),
                 match_by: None,
                 target_task: None,
+                into: None,
                 recreate: false,
                 create: false,
                 dry_run: false,
@@ -20872,13 +20882,13 @@ fn inherited_engine_variables() -> Vec<String> {
 /// A run driven by the pinned CLI reads its remote plan through the linked
 /// store, which names a closed item's status after its
 /// closure: a follow-up an earlier run settled `done`, whose issue closed as
-/// completed while its card still read `Todo`, is at `Done` on the board once
-/// the adopted engine settles, with its issue still closed as completed — and
-/// the open task beside it is served and settled exactly as every other remote
-/// plan's is.
+/// completed while its card still read `Todo`, keeps its issue closed as completed
+/// once the adopted engine settles — and the open task beside it is served and
+/// settled exactly as every other remote plan's is. Where the follow-up's card
+/// stands is the engine's to say, so nothing here holds it.
 #[cfg(unix)]
 #[test]
-fn an_adopted_run_moves_the_card_of_its_plans_completed_task_to_done() {
+fn an_adopted_run_settles_and_keeps_its_plans_completed_task_closed() {
     let (workspace, root) = fixture_run::workspace();
     let dir = workspace.path().to_path_buf();
     // Start validates the dispatch graph even though this human-only plan never dispatches it.
@@ -20997,10 +21007,11 @@ fn an_adopted_run_moves_the_card_of_its_plans_completed_task_to_done() {
             issue["reason"].clone(),
         )
     };
-    // The completed follow-up's card follows its closure, and its issue keeps it.
+    // The completed follow-up's issue keeps its closure.
+    let (_, closed, reason) = held("shipped");
     assert_eq!(
-        held("shipped"),
-        (json!("Done"), json!("CLOSED"), json!("COMPLETED")),
+        (closed, reason),
+        (json!("CLOSED"), json!("COMPLETED")),
         "{state}"
     );
     // The open task is where its settlement put it.
@@ -22896,6 +22907,11 @@ fn no_route_starts_adopts_or_drives_a_run() {
             }
             routes::Method::Delete => {
                 http::delete(serving.address, &path);
+            }
+            // The mounted router's own list of what it answers for: reading it
+            // asks nothing outside this host.
+            routes::Method::Any => {
+                http::get(serving.address, &path.replace("...", "units"));
             }
         }
         undriven(&serving, &asked);

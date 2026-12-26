@@ -113,6 +113,7 @@ export const NODE_TAB_LABELS = {
   task: "Task",
   criteria: "Acceptance criteria",
   dependencies: "Dependencies",
+  budgets: "Budgets",
   remote: "Remote",
 };
 export type NodeTab = keyof typeof NODE_TAB_LABELS;

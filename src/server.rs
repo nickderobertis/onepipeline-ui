@@ -33,8 +33,9 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
 use crate::api::RunApi;
+use crate::budgets::{Budgets, NodeBudgetsQuery};
 use crate::contract::{
-    routes, ArtifactId, ConversationId, Envelope, EventId, EventsPageLimit, EventsQuery,
+    routes, ArtifactId, CommitSha, ConversationId, Envelope, EventId, EventsPageLimit, EventsQuery,
     HumanItemAnswerRequest, HumanItemAnswersRequest, HumanItemCompleteRequest,
     HumanItemDismissRequest, HumanItemId, HumanItemNoteRequest, HumanItemReopenRequest, NodeId,
     NodeStreamLine, PageCursor, PageLimit, PageOwner, ProjectId, RunId, RunQuery, RunSelection,
@@ -155,6 +156,8 @@ struct Serving {
     view: Option<Arc<View>>,
     /// Every subscription this process holds.
     hub: Hub,
+    /// What each node's change did to its repository's budgets.
+    budgets: Budgets,
 }
 
 /// The router serving one runs root, ending its streams when `stopping` is set,
@@ -172,6 +175,8 @@ struct Serving {
 // above: each `{...}` a route interpolates is an identifier newtype, every query and every
 // body is parsed before a run is opened, and no raw `String` reaches storage.
 fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<View>) -> Router {
+    let store = Arc::new(store);
+    let budgets = Budgets::over(Arc::clone(&store), Arc::clone(&stopping));
     Router::new()
         .route(routes::HEALTHZ, get(healthz))
         .route(routes::RUNS, get(runs))
@@ -199,6 +204,10 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
         .route(routes::RUN_NODE_AGENTS, get(node_agents))
         .route(routes::RUN_NODE_UNSEALED, post(unsealed))
         .route(routes::PROJECT_AGENTS, get(project_agents))
+        .route(routes::RUN_BUDGETS, get(run_budgets))
+        .route(routes::RUN_NODE_BUDGETS, get(node_budgets))
+        .route(routes::COMMIT_NODES, get(commit_nodes))
+        .nest_service(routes::BUDGETS, budgets.router())
         .route(routes::SUBSCRIPTIONS, post(subscribe))
         .route(routes::SUBSCRIPTION, delete(unsubscribe))
         .route(routes::HUMAN_ITEMS, get(human_items).post(raise_human_item))
@@ -211,9 +220,10 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
         .route(routes::HUMAN_ITEM_NOTE, post(note_human_item))
         .fallback(fallback)
         .with_state(Serving {
-            hub: Hub::new(store.clone(), Arc::clone(&stopping)),
-            store: Arc::new(store),
+            hub: Hub::new(RunStore::clone(&store), Arc::clone(&stopping)),
+            store,
             stopping,
+            budgets,
             view: view.map(Arc::new),
         })
         .layer(axum::middleware::from_fn(crate::encoding::negotiate))
@@ -1145,6 +1155,58 @@ async fn project_outputs(Path(project): Path<String>) -> Response {
         Err(error) => return error.into_response(),
     };
     answer_record(move || crate::plan_outputs::list(&project)).await
+}
+
+/// `GET /api/v2/runs/{run}/budgets`: what each node's change did, and the
+/// largest of what the run did.
+// llmlint: ignore[authorization_enforced_server_side] This is the same host-wide read surface as the run's other routes: `docs/contract.md` has no caller principal, and the server binds to loopback by default. The run is a validated id before any journal is opened.
+async fn run_budgets(State(serving): Store, Path(run): Path<String>) -> Response {
+    let run = match RunId::try_from(run.as_str()) {
+        Ok(run) => run,
+        Err(error) => return error.into_response(),
+    };
+    answer(move || serving.budgets.of_run(&run)).await
+}
+
+/// `GET /api/v2/runs/{run}/nodes/{node}/budgets`: one page of one node's.
+// llmlint: ignore[authorization_enforced_server_side] As `run_budgets`: a host-wide read with no caller principal, its path and its whole query validated before any journal is opened.
+async fn node_budgets(
+    State(serving): Store,
+    Path((run, node)): Path<(String, String)>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Response {
+    let asked = RunId::try_from(run.as_str()).and_then(|run| {
+        let node = NodeId::try_from(node.as_str())?;
+        Ok((run, node, NodeBudgetsQuery::parse(raw.as_deref())?))
+    });
+    let (run, node, query) = match asked {
+        Ok(asked) => asked,
+        Err(error) => return error.into_response(),
+    };
+    answer(move || serving.budgets.of_node(&run, &node, &query)).await
+}
+
+/// `GET /api/v2/commit-nodes`: which run's node landed each commit asked about.
+// llmlint: ignore[authorization_enforced_server_side] As `run_budgets`: a host-wide read with no caller principal, every commit a validated hash.
+async fn commit_nodes(
+    State(serving): Store,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Response {
+    let mut shas = Vec::new();
+    for (key, value) in url::form_urlencoded::parse(raw.unwrap_or_default().as_bytes()) {
+        if key != "sha" {
+            return ApiError::InvalidRequest(format!("unknown parameter {key}")).into_response();
+        }
+        match CommitSha::try_from(&*value) {
+            Ok(sha) => shas.push(sha),
+            Err(error) => return error.into_response(),
+        }
+    }
+    if !(1..=CommitSha::MOST).contains(&shas.len()) {
+        return ApiError::InvalidRequest(format!("ask about 1 to {} commits", CommitSha::MOST))
+            .into_response();
+    }
+    answer(move || serving.budgets.commit_nodes(&shas)).await
 }
 
 /// The item a human-item route is about, validated.

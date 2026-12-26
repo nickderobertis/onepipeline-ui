@@ -27,7 +27,7 @@
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
  *                      | --readability-corpus | --human-items-world NAME
- *                      | --plan-navigation-corpus
+ *                      | --plan-navigation-corpus | --budgets-corpus
  *                      | --run-state-corpus --live-driver-pid PID]
  *                                                  build the fixture and serve it,
  *                                                  the browser view beside it with --ui;
@@ -63,7 +63,10 @@
  *                                                  this host driven by PID; one
  *                                                  plan's runs across sessions,
  *                                                  and its registered outputs,
- *                                                  with --plan-navigation-corpus
+ *                                                  with --plan-navigation-corpus;
+ *                                                  an empty host whose budget
+ *                                                  results a journey publishes
+ *                                                  with --budgets-corpus
  *   serve-fixture.mjs --workspace DIR --settle-dashboard | --remove-run ID
  *                     | --remove-page-runs | --grow-worker-session N
  *                     | --record-activity NAME --activity-detail TEXT
@@ -79,6 +82,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   renameSync,
   rmSync,
@@ -224,6 +228,9 @@ function requestTraceFor(workspace) {
   return join(directory, `${basename(workspace)}.jsonl`);
 }
 
+/** Where `workspace`'s repositories publish their budget results. */
+const publishedDir = (workspace) => join(workspace, "published");
+
 /**
  * Report a failure and stop, under the same exit-code contract the crate serves:
  * `2` is a usage error — the caller asked for something this cannot mean — and
@@ -310,6 +317,11 @@ function serverBinary() {
  * host's — would need a second path a journey cannot choose to run. A clone where
  * the filesystem can share the blocks gets one rather than a copy.
  *
+ * Unless `binary` is such a copy already, kept by the fixture server every later one
+ * is pointed at: nothing writes to that file again and it lies in the same temporary
+ * directory, so it is linked. Each later server used to copy its hundreds of
+ * megabytes over, seconds of every journey that starts one.
+ *
  * Copied beside the name and renamed over it rather than written through it. A
  * persistent corpus's workspace already holds the copy its last start made, and
  * Linux refuses to open for writing a file anything is still executing
@@ -322,6 +334,12 @@ function privateBinary(binary, workspace) {
   const directory = join(workspace, "debug");
   mkdirSync(directory, { recursive: true });
   const staged = join(directory, basename(binary));
+  if (existsSync(join(dirname(dirname(binary)), SERVED_FROM_NAME))) {
+    // Never a rename over it: renaming one of a file's names to another does nothing.
+    rmSync(staged, { force: true });
+    linkSync(binary, staged);
+    return staged;
+  }
   const copying = `${staged}.${process.pid}.staging`;
   copyFileSync(binary, copying, constants.COPYFILE_FICLONE);
   renameSync(copying, staged);
@@ -493,6 +511,24 @@ async function serve(workspace, port, ui, corpus) {
   // have outputs names its own.
   delete fixtureEnvironment.ONEPIPELINE_TEMPLATE_ROOT;
   fixtureEnvironment.XDG_CONFIG_HOME = join(workspace, "config");
+  // Where budget results come from: a directory of this workspace, through the
+  // provider program the crate's own journeys use. Without it a page that shows a
+  // run's budgets would have onebudgetspec ask GitHub. It holds nothing until a
+  // budget journey publishes to it.
+  const published = publishedDir(workspace);
+  mkdirSync(published, { recursive: true });
+  const budgetsConfig = join(workspace, "config", "onebudgetspec");
+  mkdirSync(budgetsConfig, { recursive: true });
+  writeFileSync(
+    join(budgetsConfig, "config.yaml"),
+    JSON.stringify({
+      provider: [
+        process.execPath,
+        join(REPO_ROOT, "tests/support/budget-provider.mjs"),
+        published,
+      ],
+    }),
+  );
   // What a corpus's own world must not inherit from this caller: the action-
   // items world's plan-store sources and host configuration are its own.
   for (const name of corpus.removeEnvironment ?? [])
@@ -608,6 +644,7 @@ function parseArgs(argv) {
     "--stall",
     "--ui",
     "--shutdown-corpus",
+    "--budgets-corpus",
     "--unresolved-workspaces",
     "--preserved-corpus",
     "--project-centric-corpus",
@@ -1077,6 +1114,13 @@ if (args.stall) {
         corpus = {
           build: buildConversationFocusRuns,
           facts: conversationFocusFacts,
+        };
+      } else if (args["budgets-corpus"]) {
+        // Nothing yet: each budget journey writes its own runs and results, and
+        // goes on writing them while this serves (`budget-world.ts`).
+        corpus = {
+          build: (root) => mkdirSync(root),
+          facts: () => ({ published: publishedDir(workspace), runs: runsRoot }),
         };
       } else if (args["refusals-corpus"]) {
         corpus = { build: buildRefusalsRuns, facts: refusalsFacts };

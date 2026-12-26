@@ -350,6 +350,22 @@ const requestsSince = (wire: Wire, since: number) =>
     .filter(({ at }) => at >= since)
     .map(({ method, path }) => `${method} ${path}`);
 
+/**
+ * Budgets are read once the first screen is drawn, which is part of opening a page;
+ * from there on nothing asks for them again. Resolves once `run`'s page, `opened`
+ * then, has asked for all of them.
+ */
+async function budgetsAsked(wire: Wire, run: string, opened = 0) {
+  await expect
+    .poll(() => requestsSince(wire, opened))
+    .toEqual(
+      expect.arrayContaining([
+        `GET /api/v2/runs/${run}/budgets`,
+        "GET /api/v2/budgets/list",
+      ]),
+    );
+}
+
 let server: FixtureServer;
 let facts: Facts;
 
@@ -393,9 +409,11 @@ test("a finished run's pages send no request the page with nothing open does not
     for (const run of [facts.settledRun, facts.stoppedRun])
       for (const view of ["graph", "overall", "node"]) {
         const previous = streaming(wire);
+        const opening = Date.now();
         await page.goto(`${server.origin}${address(run, view, "publish")}`);
         await shown(page, view, "publish");
         await streamsAnew(wire, previous, view);
+        await budgetsAsked(wire, run, opening);
         const since = Date.now();
         await frameArrives(
           wire,
@@ -432,12 +450,14 @@ test("a record appended to the open live run reaches every view as a patch, with
   expect(fields).toContain("updated_at");
 
   for (const view of ["graph", "overall", "node"]) {
+    const opening = Date.now();
     await page.goto(`${server.origin}${address(run, view, node)}`);
     await shown(page, view, node);
     // The app takes over from the first screen and reads the run's status once, for
     // its control panel, after the view has opened; only what follows is under test.
     // llmlint: ignore[e2e_uses_accessible_selectors] the app replaces the first screen with no visible jump by design, so nothing a person can perceive says which of the two is drawn; this marker is the one difference, and only waiting for the app to have taken over is read from it.
     await expect(page.locator("[data-first-screen]")).toHaveCount(0);
+    await budgetsAsked(wire, run, opening);
     const since = Date.now();
     const marker = `live ${view} ${since}`;
     const seq = recordActivity(server, run, node, marker);
@@ -655,6 +675,7 @@ test("a dropped stream resumes from its last frame, and every change made meanwh
     wire.frames.filter(({ type }) => type === "snapshot" || type === "reset"),
   ).toEqual([]);
 
+  await budgetsAsked(wire, run);
   // Every view the page moves among leaves the one it left unsubscribed and
   // unread: its subscription is gone, and nothing reads its payload.
   for (const view of ["graph", "overall", "node"]) {

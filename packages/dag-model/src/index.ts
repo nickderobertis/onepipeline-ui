@@ -316,8 +316,10 @@ export const API_V2_FILTER_PROFILES = {
  * `status` and `toolCallId`.
  * `32` is the session that launched a run: a sidebar row carries `session` and
  * `parent`, and the conversation route serves `launching-session`.
+ * `34` is what a node's change did to its repository's budgets, on routes of its
+ * own (`./budgets.ts`); every field `33` served is served unchanged.
  */
-export const TELEMETRY_SCHEMA_VERSION = 33;
+export const TELEMETRY_SCHEMA_VERSION = 34;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -3360,5 +3362,6 @@ export const parseRunDetail = (value: unknown): RunDetail =>
 export const parseRunTimeline = (value: unknown): RunTimeline =>
   runTimelineSchema.parse(value);
 // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` — the runs, host, agents and subscription records are exported from this same barrel — and `docs/dag-ui.md` holds the app to declaring no schema or API path of its own; the plan names this package as one this change touches.
+export * from "./budgets.js";
 export * from "./human-items.js";
 export * from "./ruling.js";

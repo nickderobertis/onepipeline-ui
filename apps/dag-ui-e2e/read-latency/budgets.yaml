@@ -50,3 +50,20 @@ budgets:
     unit: seconds
     direction: max
     threshold: 3
+  - id: dag-ui-budgets-ready-seconds
+    description: >-
+      Time for budget readings to show on a run. Seconds from opening a view to its
+      budget content being ready, on a filled budget cache; the slowest of the
+      budget lines on every graph card, the run summary on Overall, a node's Budgets
+      tab and the Budgets page, each the median of three openings on a server just
+      started and a browser that has cached nothing. Detail reports each view with
+      server time, bytes received and time to draw. A run of 40 nodes that each made
+      a change, 3,000 budget results per change, against 20 repositories holding
+      10,000 budgets with 200 measured commits each; one browser tab on the same
+      machine. Design bound, the one dag-ui-run-first-view-seconds holds; telemetry
+      analysis only, approximately 2 seconds.
+    measure: reported
+    command: [node, read-latency-budget.mjs, --telemetry, apps/dag-ui-e2e/read-latency/telemetry/read-latency.json, --metric, budgets-ready]
+    unit: seconds
+    direction: max
+    threshold: 1

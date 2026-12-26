@@ -16,6 +16,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { DomainBadge } from "../../lib/sealed/Sealed";
 
 /**
@@ -46,6 +47,8 @@ export interface DagNodeData extends Record<string, unknown> {
    * releases it awaits — `awaits crate of engine +1`. Absent for every other node.
    */
   readonly awaits?: string;
+  /** The line saying what its change did to budgets; absent for a node with none to show. */
+  readonly budgets?: ReactNode;
   /** The confidentiality domain the node is sealed in, as the plan serves it. */
   readonly domain?: string;
 }
@@ -100,6 +103,7 @@ export function DagNodeCard({ data }: NodeProps<DagFlowNode>) {
           {data.awaits}
         </span>
       )}
+      {data.budgets}
       <Handle type="source" position={Position.Right} />
     </article>
   );

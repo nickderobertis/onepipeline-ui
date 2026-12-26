@@ -5,6 +5,11 @@ import {
   type ArtifactContent,
   apiErrorSchema,
   artifactContentSchema,
+  BUDGET_PATHS,
+  budgetCountsSchema,
+  budgetsRefreshedSchema,
+  type CommitNodes,
+  commitNodesSchema,
   type DagConversation,
   dagConversationSchema,
   type HostShutdownScope,
@@ -19,7 +24,10 @@ import {
   humanItemDetailSchema,
   humanItemListSchema,
   humanItemReceiptSchema,
+  type NodeBudgetsPage,
+  type NodeBudgetsQuery,
   type NodeStreamLine,
+  nodeBudgetsPageSchema,
   nodeStreamLineSchema,
   type ProjectAgents,
   type ProjectDetail,
@@ -31,12 +39,14 @@ import {
   projectOutputsSchema,
   type RenderedRoot,
   type RunAgents,
+  type RunBudgets,
   type RunDetail,
   type RunList,
   type RunStatus,
   type RunTimeline,
   renderedRootSchema,
   runAgentsSchema,
+  runBudgetsSchema,
   runDetailSchema,
   runListSchema,
   runStatusSchema,
@@ -778,6 +788,74 @@ export class TelemetryClient {
       runAgentsSchema.parse,
     );
   }
+
+  // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] this client is where the app's every read-API request is made, the runs', channels', agents' and human items' alike, over the one private `#request` that validates an answer.
+  /** What each node's change did to its repository's budgets; never in a run's detail. */
+  async getRunBudgets(runId: string): Promise<RunBudgets> {
+    requireOpaqueId(runId, "run ID");
+    return this.#request(
+      this.#url(BUDGET_PATHS.run(runId)),
+      runBudgetsSchema.parse,
+    );
+  }
+
+  /** One page of what one node's change did to its repository's budgets. */
+  async getNodeBudgets(
+    runId: string,
+    nodeId: string,
+    query: NodeBudgetsQuery = {},
+  ): Promise<NodeBudgetsPage> {
+    requireOpaqueId(runId, "run ID");
+    requireOpaqueId(nodeId, "node ID");
+    const url = this.#url(BUDGET_PATHS.node(runId, nodeId));
+    for (const state of query.state ?? [])
+      url.searchParams.append("state", state);
+    if (query.search) url.searchParams.set("search", query.search);
+    if (query.sort !== undefined) url.searchParams.set("sort", query.sort);
+    if (query.cursor !== undefined)
+      url.searchParams.set("cursor", query.cursor);
+    if (query.limit !== undefined)
+      url.searchParams.set("limit", String(query.limit));
+    return this.#request(url, nodeBudgetsPageSchema.parse);
+  }
+
+  /**
+   * Look for newer results of these repositories, and say which had any: the one
+   * budget request that may reach a host.
+   */
+  async refreshBudgets(units: readonly string[]): Promise<readonly string[]> {
+    const { changed } = await this.#request(
+      this.#url(BUDGET_PATHS.refresh),
+      budgetsRefreshedSchema.parse,
+      json("POST", { units }),
+    );
+    return changed;
+  }
+
+  /**
+   * How many budgets are worse and not yet fixed, over every repository the
+   * mounted API answers for. It is the Budgets page's own first question, so
+   * whichever asks first readies the other's answer.
+   */
+  async countOpenRegressions(since: string): Promise<number> {
+    const url = this.#url(BUDGET_PATHS.list);
+    for (const [key, value] of Object.entries({
+      state: "worse",
+      sort: "change",
+      since,
+      limit: "12",
+    }))
+      url.searchParams.set(key, value);
+    return (await this.#request(url, budgetCountsSchema.parse)).totals.worse;
+  }
+
+  /** Which runs' nodes landed these commits; one no run here landed is left out. */
+  async getCommitNodes(shas: readonly string[]): Promise<CommitNodes> {
+    const url = this.#url(BUDGET_PATHS.commitNodes);
+    for (const sha of shas) url.searchParams.append("sha", sha);
+    return this.#request(url, commitNodesSchema.parse);
+  }
+  // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 
   /** The union over a project's runs, under the same id {@link getProject} takes. */
   async getProjectAgents(projectId: string): Promise<ProjectAgents> {
