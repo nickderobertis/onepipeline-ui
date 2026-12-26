@@ -25,11 +25,11 @@ use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use onebudgetspec_core::config::{self, Sources};
 use onebudgetspec_core::history::{
-    self, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Filter, HistoryChange,
-    ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
+    self, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Cursor, Filter,
+    HistoryChange, ListQuery, QueryError, Sort, Totals, Unit, Window, PAGE_ROWS,
 };
 use onebudgetspec_core::model::SCHEMA_VERSION;
 use onebudgetspec_ui::{BudgetApi, Refreshed, UnitSource};
@@ -244,52 +244,20 @@ impl Budgets {
     /// The answer over every repository on a host that has none. onebudgetspec
     /// answers that question for the repository of the directory it runs in, which
     /// here is only where the server was started.
-    fn nothing_measured(&self, request: &Request) -> Option<Value> {
-        let path = request.uri().path();
-        let whole = path.ends_with("/list") || path.ends_with("/units");
+    fn nothing_measured(
+        &self,
+        request: &Request,
+    ) -> Option<Result<Value, onebudgetspec_ui::ApiError>> {
         let none = self
             .units
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .is_empty();
-        if request.method() != Method::GET || !whole || !none {
+        if !none || !matches!(*request.method(), Method::GET | Method::HEAD) {
             return None;
         }
-        let now = Utc::now();
-        let (mut since, mut until) = (None, now);
-        let mut once = HashSet::new();
-        // Whatever is no question the mounted route answers, one naming a repository
-        // included, is that route's to refuse in its own words.
-        for (key, value) in
-            url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
-        {
-            let repeats = matches!(&*key, "label" | "state");
-            if !repeats && !once.insert(key.clone()) {
-                return None;
-            }
-            match &*key {
-                "since" => since = Some(value.parse::<DateTime<Utc>>().ok()?),
-                "until" => until = value.parse().ok()?,
-                _ if path.ends_with("/units") => return None,
-                "path" | "label" | "search" => {}
-                "state" => drop(serde_json::from_value::<BudgetState>(json!(value)).ok()?),
-                "sort" if matches!(&*value, "change" | "name") => {}
-                "limit" => drop(value.parse::<NonZeroU32>().ok()?),
-                _ => return None,
-            }
-        }
-        let since = since.unwrap_or_else(|| Window::ending(until).since);
-        (since <= until).then(|| {
-            json!({
-                "schema_version": SCHEMA_VERSION,
-                "observed_at": now,
-                "window": Window::new(since, until),
-                "units": [],
-                "totals": Totals::default(),
-                "rows": [],
-                "notes": [],
-            })
-        })
+        let (_, route) = request.uri().path().rsplit_once('/')?;
+        nothing_in(route, request.uri().query().unwrap_or_default(), Utc::now())
     }
 
     fn unit(&self, repository: &str) -> Unit {
@@ -427,6 +395,97 @@ async fn settings_unread(State(budgets): State<Budgets>) -> Response {
         .into_response()
 }
 
+/// `route`'s own document over no repository at all, or what refuses its question
+/// once its repositories are read; `None` where the mounted route refuses it before
+/// that, in its own words, or is not one that answers for every repository.
+fn nothing_in(
+    route: &str,
+    query: &str,
+    now: DateTime<Utc>,
+) -> Option<Result<Value, onebudgetspec_ui::ApiError>> {
+    let takes: &[&str] = match route {
+        "units" => &["since", "until"],
+        "shifts" => &["unit", "since", "until"],
+        "list" => &[
+            "unit", "path", "label", "search", "state", "sort", "since", "until", "cursor", "limit",
+        ],
+        _ => return None,
+    };
+    let (mut since, mut until) = (None, None);
+    let mut beyond = None;
+    let mut once = HashSet::new();
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        let repeats = matches!(&*key, "unit" | "label" | "state");
+        if !takes.contains(&&*key) || !(repeats || once.insert(key.clone())) {
+            return None;
+        }
+        // A parameter given empty is one not given.
+        if value.is_empty() {
+            continue;
+        }
+        match &*key {
+            "unit" => return None,
+            "since" => since = Some(date(&value)?),
+            "until" => until = Some(date(&value)?),
+            "state" => drop(serde_json::from_value::<BudgetState>(json!(value)).ok()?),
+            "sort" => drop(Sort::ALL.into_iter().find(|sort| sort.name() == value)?),
+            "limit" => drop(value.parse::<NonZeroU32>().ok()?),
+            "cursor" => beyond = Some(value.parse::<Cursor>().ok()?.to_string()),
+            _ => {}
+        }
+    }
+    let refused = |why: String| Some(Err(QueryError::Invalid(why).into()));
+    let window = match (since, until) {
+        (Some(since), Some(until)) if since > until => return None,
+        (Some(since), None) if since > now => {
+            return refused(format!(
+                "the window would start at {} after it ends at {}; give a start no later than its end",
+                since.to_rfc3339(),
+                now.to_rfc3339()
+            ));
+        }
+        (Some(since), until) => Window::new(since, until.unwrap_or(now)),
+        (None, until) => Window::ending(until.unwrap_or(now)),
+    };
+    // A page of no rows starts at the first of them or nowhere.
+    if let Some(cursor) = beyond.filter(|cursor| cursor != "0") {
+        return refused(format!(
+            "{cursor:?} is not a cursor this question gave; start again without one"
+        ));
+    }
+    Some(Ok(if route == "shifts" {
+        json!({
+            "schema_version": SCHEMA_VERSION,
+            "window": window,
+            "units": [],
+            "shifts": [],
+        })
+    } else {
+        json!({
+            "schema_version": SCHEMA_VERSION,
+            "observed_at": now,
+            "window": window,
+            "units": [],
+            "totals": Totals::default(),
+            "rows": [],
+            "notes": [],
+        })
+    }))
+}
+
+/// A date as the mounted routes read one: a day, from its midnight, or a time.
+fn date(text: &str) -> Option<DateTime<Utc>> {
+    let day = || {
+        Some(
+            text.parse::<NaiveDate>()
+                .ok()?
+                .and_hms_opt(0, 0, 0)?
+                .and_utc(),
+        )
+    };
+    DateTime::parse_from_rfc3339(text).map_or_else(|_| day(), |time| Some(time.into()))
+}
+
 /// Around every mounted route: the repositories the runs changed are read again
 /// before it answers, and what a look found decides which judgements stand.
 async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) -> Response {
@@ -441,7 +500,10 @@ async fn looked(State(budgets): State<Budgets>, request: Request, next: Next) ->
         return next.run(request).await;
     };
     if let Some(nothing) = budgets.nothing_measured(&request) {
-        return axum::Json(nothing).into_response();
+        return match nothing {
+            Ok(document) => axum::Json(document).into_response(),
+            Err(refused) => refused.into_response(),
+        };
     }
     if let Some(opening) = Opening::of(&request) {
         return opened(budgets, judge, opening, request, next).await;

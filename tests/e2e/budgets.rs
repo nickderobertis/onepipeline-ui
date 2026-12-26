@@ -723,29 +723,80 @@ fn settings_that_cannot_be_read_are_said_wherever_budgets_would_be() {
 }
 
 /// A host whose runs changed no repository has no budgets: the directory the server
-/// was started in is not one it answers for, and names none here.
+/// was started in is not one it answers for, so no question reaches the provider,
+/// which would answer for that directory.
 #[test]
-fn a_host_whose_runs_changed_no_repository_lists_no_budgets() {
-    let server = serve(Host::new(), &[]);
-    for question in ["units", "list?state=worse&since=2026-09-01T00:00:00Z"] {
+fn a_host_whose_runs_changed_no_repository_asks_nothing_and_lists_no_budgets() {
+    use history::{HistoryList, HistoryShifts};
+
+    let host = Host::new();
+    let published = host.published.clone();
+    let server = serve(host, &[]);
+    let ask = |question: &str| {
         let answer = http::get(server.address, &format!("/api/v2/budgets/{question}"));
+        assert_eq!(asked(&published), 0, "{question} asked the provider");
+        answer
+    };
+    let answered = |question: &str| {
+        let answer = ask(question);
         assert_eq!(answer.status, 200, "{question}: {}", answer.body);
-        let list: onebudgetspec_core::history::HistoryList =
-            serde_json::from_str(&answer.body).expect("onebudgetspec's own list");
+        answer.body
+    };
+    for question in [
+        "units",
+        "units?since=2026-09-01",
+        "list",
+        "list?state=worse&state=fixed&since=2026-09-01T00:00:00Z",
+        "list?unit=&path=&label=a&label=b&search=&state=&sort=name&limit=5&cursor=0",
+    ] {
+        let list: HistoryList =
+            serde_json::from_str(&answered(question)).expect("onebudgetspec's own list");
         assert!(list.units.is_empty() && list.rows.is_empty(), "{question}");
         assert_eq!(list.totals.budgets, 0, "{question}");
     }
-    for (question, status) in [
-        ("list?unit=acme/app", 404),
-        ("list?since=yesterday", 400),
-        ("list?state=dreadful", 400),
-        ("list?limit=0", 400),
-        ("list?sort=change&sort=name", 400),
-        ("units?state=worse", 400),
-    ] {
-        let refused = http::get(server.address, &format!("/api/v2/budgets/{question}"));
-        assert_eq!(refused.status, status, "{question}: {}", refused.body);
+    for question in ["shifts", "shifts?unit=&since=2026-09-01&until=2026-09-08"] {
+        let shifts: HistoryShifts =
+            serde_json::from_str(&answered(question)).expect("onebudgetspec's own shifts");
+        assert!(
+            shifts.units.is_empty() && shifts.shifts.is_empty(),
+            "{question}"
+        );
     }
+    let dated: HistoryShifts =
+        serde_json::from_str(&answered("shifts?since=2026-09-01&until=2026-09-08"))
+            .expect("onebudgetspec's own shifts");
+    assert_eq!(
+        json!(dated.window),
+        json!({ "since": "2026-09-01T00:00:00Z", "until": "2026-09-08T00:00:00Z" })
+    );
+
+    for (question, status, code) in [
+        ("list?unit=acme/app", 404, "unknown_unit"),
+        ("list?since=yesterday", 400, "bad_query"),
+        ("list?since=2026-09-08&until=2026-09-01", 400, "bad_query"),
+        ("list?since=2999-01-01", 404, "not_found"),
+        ("list?state=dreadful", 400, "bad_query"),
+        ("list?limit=0", 400, "bad_query"),
+        ("list?sort=change&sort=name", 400, "bad_query"),
+        ("list?cursor=next", 400, "bad_cursor"),
+        ("list?cursor=12", 400, "bad_cursor"),
+        ("units?state=worse", 400, "bad_query"),
+        ("units?state=", 400, "bad_query"),
+        ("shifts?unit=acme/app", 404, "unknown_unit"),
+        ("shifts?since=2999-01-01", 404, "not_found"),
+        ("shifts?state=worse", 400, "bad_query"),
+        ("tree", 400, "bad_query"),
+        ("tree?unit=acme/app", 404, "unknown_unit"),
+        ("budget?unit=acme/app&id=frames", 404, "unknown_unit"),
+        ("change?unit=acme/app&ref=work/lands", 404, "unknown_unit"),
+    ] {
+        let refused = ask(question);
+        assert_eq!(refused.status, status, "{question}: {}", refused.body);
+        assert_eq!(refused.json()["error"]["code"], code, "{question}");
+    }
+    let looked = http::post(server.address, "/api/v2/budgets/refresh", "{}");
+    assert_eq!(looked.status, 200, "{}", looked.body);
+    assert_eq!(asked(&published), 0, "a look asked the provider");
 }
 
 /// The Budgets page's first question reads every budget of every repository, so a
