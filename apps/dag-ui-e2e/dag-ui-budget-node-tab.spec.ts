@@ -620,6 +620,35 @@ test("a node is judged by its own result's settings until a variable says otherw
   expect(told.worse).toBeGreaterThan(saved.worse);
 });
 
+test("a node with no budgets has no tab for them, unless its address asks for it", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("tab-none", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED, { id: "thinking", settled: true }] }],
+  });
+  const { origin } = world.server;
+  const tab = page.getByRole("tab", { name: /^Budgets/u });
+  const read = page.waitForResponse((response) =>
+    response.url().endsWith(`/runs/${RUN}/budgets`),
+  );
+  await page.goto(`${origin}/?run=${RUN}&node=thinking`);
+  await (await read).finished();
+  await expect(page.getByRole("tab", { name: "Timeline" })).toBeVisible();
+  // The sidebar counts only once the run's budgets have been read.
+  await expect(
+    page.getByRole("button", { name: /^Budgets/u }).filter({ hasText: /\d/u }),
+  ).toBeVisible();
+  await expect(tab).toHaveCount(0);
+
+  await page.goto(`${origin}${tabOf("thinking")}`);
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(panel(page)).toHaveText("This node has no budgets to show.");
+
+  await page.goto(`${origin}/?run=${RUN}&node=lands`);
+  await expect(tab).toContainText("3");
+});
+
 test("a run whose budgets were refused says why on a node's tab, and shows them once they are not", async ({
   page,
 }) => {
