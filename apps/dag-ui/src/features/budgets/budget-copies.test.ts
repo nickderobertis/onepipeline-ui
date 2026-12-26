@@ -1,15 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_WINDOW_DAYS } from "@onebudgetspec/ui/data";
+import {
+  DEFAULT_WINDOW_DAYS,
+  LOOK_AGAIN_AFTER_MS as LIBRARY_LOOKS_AGAIN_AFTER_MS,
+} from "@onebudgetspec/ui/data";
 import { expect, it } from "vitest";
 import { CARD_LINE_HEIGHT } from "./budget-model";
 import { OPENING_DAYS } from "./budget-window";
+import { LOOK_AGAIN_AFTER_MS } from "./useBudgetLooks";
 import { PHONE } from "./useNarrow";
 
 /** What the budget places repeat of another module, held to what it says. */
 
 it("counts open regressions over the days the explorer opens on", () => {
   expect(OPENING_DAYS).toBe(DEFAULT_WINDOW_DAYS);
+});
+
+it("looks again on a return after as long as the Budgets page does", () => {
+  expect(LOOK_AGAIN_AFTER_MS).toBe(LIBRARY_LOOKS_AGAIN_AFTER_MS);
 });
 
 const css = readFileSync(join(import.meta.dirname, "../../styles.css"), "utf8");

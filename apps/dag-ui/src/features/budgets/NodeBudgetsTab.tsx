@@ -1,3 +1,4 @@
+import { formatAmount } from "@onebudgetspec/ui";
 import { AnalysisSettings, Hint } from "@onebudgetspec/ui/lists";
 import { Button, Input } from "@oneharness/ui";
 import type { NodeBudgets } from "@onepipeline-ui/dag-model";
@@ -7,7 +8,7 @@ import { changeRequestId } from "../../lib/change-request";
 import { BudgetAxis, BudgetChangeRow } from "./BudgetChangeRow";
 import { Counts, NodeBudgetsLine } from "./BudgetCounts";
 import { rowKey } from "./budget-model";
-import { amountText, countText } from "./format";
+import { countText } from "./format";
 import { LookAgain } from "./LookAgain";
 import { HostLink } from "./links";
 import type { BudgetLooks } from "./useBudgetLooks";
@@ -128,7 +129,7 @@ export function NodeBudgetsTab({
                         <span className="budget-name">{id}</span>
                         <span>
                           No longer declared, while{" "}
-                          {amountText(regression.amount, measure_unit)} worse
+                          {formatAmount(regression.amount, measure_unit)} worse
                         </span>
                       </li>
                     ),

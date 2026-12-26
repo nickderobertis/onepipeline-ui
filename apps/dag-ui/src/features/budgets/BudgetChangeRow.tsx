@@ -1,10 +1,15 @@
+import {
+  formatChange,
+  formatSigma,
+  formatTime,
+  formatValue,
+} from "@onebudgetspec/ui";
 import { RangeStrip } from "@onebudgetspec/ui/charts";
 import { Hint } from "@onebudgetspec/ui/lists";
 import type { BudgetRow } from "@onepipeline-ui/dag-model";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Verdict, verdictOf } from "./budget-model";
-import { changeText, momentText, sigmaText, valueText } from "./format";
 import { BudgetLink, HostLink } from "./links";
 import { useNarrow } from "./useNarrow";
 
@@ -24,14 +29,16 @@ export function BudgetChangeRow({
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const verdict = verdictOf(row);
-  const change = changeText(row);
+  const change = row.change
+    ? formatChange(row.change, row.measure_unit)
+    : undefined;
   const summary = (
     <span className="budget-change">
       {change !== undefined && <span>{change}</span>}
       <span>
         <VerdictMark row={row} />
         {verdict.word}
-        {row.change ? ` · ${sigmaText(row.change.noise_ratio)}` : ""}
+        {row.change ? ` · ${formatSigma(row.change.noise_ratio)}` : ""}
         {/* A folded row is a button, which holds no other. */}
         {!narrow && <Why row={row} verdict={verdict} />}
       </span>
@@ -50,7 +57,7 @@ export function BudgetChangeRow({
         <Since row={row} verdict={verdict} />
         {narrow && <Why row={row} verdict={verdict} />}
         {row.measured_at && (
-          <time dateTime={row.measured_at}>{momentText(row.measured_at)}</time>
+          <time dateTime={row.measured_at}>{formatTime(row.measured_at)}</time>
         )}
         <OwnLink row={row} />
         {children}
@@ -117,12 +124,12 @@ function Figures({ row }: { readonly row: BudgetRow }) {
     <span className="budget-values">
       {baseline && (
         <>
-          <span>{valueText(baseline.mean, unit)}</span>
+          <span>{formatValue(baseline.mean, unit)}</span>
           <span aria-hidden="true"> → </span>
           <span className="sr-only"> to </span>
         </>
       )}
-      <strong>{valueText(current, unit)}</strong>
+      <strong>{formatValue(current, unit)}</strong>
     </span>
   );
 }
@@ -151,7 +158,7 @@ function Since({
     <>
       {limit && (
         <span>
-          Limit {valueText(limit.from, unit)} → {valueText(limit.to, unit)}
+          Limit {formatValue(limit.from, unit)} → {formatValue(limit.to, unit)}
         </span>
       )}
       {verdict.commit !== undefined && (
@@ -179,9 +186,9 @@ function Why({
     <>
       {unconfirmed && (
         <Hint label={`Why ${row.id} reads normal`}>
-          It read worse at first: {valueText(unconfirmed.value, unit)} at{" "}
-          {momentText(unconfirmed.measured_at)}. Later base results did not
-          confirm it: their level is {valueText(unconfirmed.later.mean, unit)}{" "}
+          It read worse at first: {formatValue(unconfirmed.value, unit)} at{" "}
+          {formatTime(unconfirmed.measured_at)}. Later base results did not
+          confirm it: their level is {formatValue(unconfirmed.later.mean, unit)}{" "}
           over {unconfirmed.later.measurements} measurements.
         </Hint>
       )}

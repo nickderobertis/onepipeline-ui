@@ -7,7 +7,7 @@ import { publicationsOf, repositoriesOf } from "./budget-model";
 import { loadRunPlaces } from "./places";
 
 /** How long after the last look a person's return looks again. */
-const LOOK_AGAIN_AFTER_MS = 10 * 60 * 1000;
+export const LOOK_AGAIN_AFTER_MS = 10 * 60 * 1000;
 
 /** What a page shows of a run's budgets, and the look for newer ones. */
 export interface BudgetLooks {
