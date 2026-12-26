@@ -224,7 +224,7 @@ jobs:
       - name: Build what the visual docs photograph
         if: github.event_name == 'pull_request' && !cancelled()
         background: true
-        run: bash scripts/nx.sh run dag-ui:build-api-server
+        run: just nx run dag-ui:build-api-server
       - name: Lint changed files
         if: github.event_name == 'pull_request' && !cancelled()
         env:
