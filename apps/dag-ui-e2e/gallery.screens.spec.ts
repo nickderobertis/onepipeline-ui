@@ -402,7 +402,9 @@ async function openBudgets(page: Page, path: string): Promise<void> {
               settled: true,
               checked: true,
             },
-            { id: "waits", repository: HOSTED, settled: false },
+            // Settled, its checks still running: a node still open would end the run's
+            // timeline at the server's own now, a different picture every day.
+            { id: "waits", repository: HOSTED, settled: true, checked: false },
             { id: "plans", settled: true },
           ],
         },
