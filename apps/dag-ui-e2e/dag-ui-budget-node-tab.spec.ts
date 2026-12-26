@@ -303,7 +303,13 @@ test("thousands of results open on the largest changes, and any one is found", a
       },
     ],
   });
-  await page.goto(`${world.server.origin}${tabOf("many")}`);
+  // The tab opens on a host that has read this repository before. Reading and judging
+  // it for the first time is the server's work, seconds of it on a busy machine, and
+  // no part of how the tab draws what is held.
+  const { origin } = world.server;
+  const judged = await fetch(`${origin}/api/v2/runs/${RUN}/budgets`);
+  expect(judged.ok, "the repository's first judgement").toBe(true);
+  await page.goto(`${origin}${tabOf("many")}`);
   const list = changed(page);
   await expect(list.getByRole("listitem")).toHaveCount(100);
   await expect(list.getByRole("listitem").first()).toContainText(
