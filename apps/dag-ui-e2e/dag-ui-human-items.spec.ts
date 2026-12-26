@@ -2245,6 +2245,10 @@ test("an open page follows what the CLI writes, reads nothing to do it, and hold
   const filters = page.getByRole("group", { name: "Filter action items" });
   // The opening: what the page asked for once it stood on its stream.
   await expect.poll(() => seen.standing()).toBe(true);
+  // The sidebar's count of worse budgets is the last of it.
+  await expect
+    .poll(() => seen.requests.map(({ path }) => path))
+    .toContain("/api/v2/budgets/list");
   const opening = seen.requests.length;
 
   // Unfiltered: raised, answered, completed and dismissed elsewhere, each seen

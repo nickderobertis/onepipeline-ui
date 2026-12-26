@@ -25,6 +25,8 @@ declare global {
   interface Window {
     /** Set once a first screen is drawn from an answer, by the observer below. */
     __firstScreenDrawn?: boolean;
+    /** The frame a first screen was painted in, on `performance`'s clock. */
+    __firstScreenPainted?: number;
   }
 }
 
@@ -264,6 +266,16 @@ test("a run whose nodes changed budgets answers first without them, and asks for
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await page.addInitScript((selector: string) => {
+    const drawn = new MutationObserver(() => {
+      if (document.querySelector(selector) === null) return;
+      drawn.disconnect();
+      requestAnimationFrame((frame) => {
+        window.__firstScreenPainted = frame;
+      });
+    });
+    drawn.observe(document, { childList: true, subtree: true });
+  }, DRAWN);
   try {
     const { origin } = world.server;
     for (const view of ["view=graph", "view=overall", "node=lands"]) {
@@ -289,6 +301,25 @@ test("a run whose nodes changed budgets answers first without them, and asks for
         sent.findIndex((path) => path.includes("budgets")),
         `${view} asks for budgets after its first answer`,
       ).toBeGreaterThan(sent.indexOf(SUBSCRIPTIONS));
+      // The browser's own record of when the first of them left, against the frame
+      // that painted the screen: a later frame, so the screen was up before it.
+      const times = () =>
+        page.evaluate(() => ({
+          painted: window.__firstScreenPainted,
+          read: performance
+            .getEntriesByType("resource")
+            .filter(
+              ({ name }) =>
+                new URL(name).pathname.startsWith("/api/v2/") &&
+                name.includes("/budgets"),
+            )
+            .map(({ startTime }) => startTime)[0],
+        }));
+      await expect.poll(async () => (await times()).read).toBeDefined();
+      const { painted, read: left } = await times();
+      expect(left, `${view} draws before it asks`).toBeGreaterThan(
+        painted ?? Number.POSITIVE_INFINITY,
+      );
       page.removeAllListeners("request");
     }
   } finally {
