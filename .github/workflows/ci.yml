@@ -216,6 +216,15 @@ jobs:
       - name: Validate llmlint config
         if: github.event_name == 'pull_request' && !cancelled()
         run: just lint-llm-validate --diff-base origin/main
+      # What the capture below photographs, compiled while the judge is waited on:
+      # that wait leaves the runner idle for minutes, and on a cold Rust cache the
+      # two in turn took this job past its cap (run 51899100666). Nothing waits on
+      # this step by name: the capture runs the same target, so it finds the build
+      # made, waits on cargo's lock for one still going, or fails on its own words.
+      - name: Build what the visual docs photograph
+        if: github.event_name == 'pull_request' && !cancelled()
+        background: true
+        run: bash scripts/nx.sh run dag-ui:build-api-server
       - name: Lint changed files
         if: github.event_name == 'pull_request' && !cancelled()
         env:
