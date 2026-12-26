@@ -57,55 +57,54 @@ interface Drawn {
 
 /** Read one drawing's geometry off the page, its better side first. */
 const drawn = (list: Locator, budget: string): Promise<Drawn> =>
-  drawing(row(list, budget))
-    // llmlint: ignore[e2e_uses_accessible_selectors] where each mark of the drawing stands against its number is the property under test, and only the shared package's `data-part` says which mark is which: the drawing is one image to a reader, its parts no roles of their own.
-    .evaluate((svg) => {
-      const part = (name: string) =>
-        svg.querySelector(`[data-part="${name}"]`) ?? undefined;
-      const need = (name: string) => {
-        const found = part(name);
-        if (found === undefined) throw new Error(`no ${name} is drawn`);
-        return found;
-      };
-      const stated = (element: Element, name: string) =>
-        Number(element.getAttribute(`data-${name}`));
-      const box = (element: Element) => element.getBoundingClientRect();
-      const middle = (element: Element) =>
-        (box(element).left + box(element).right) / 2;
-      const [value, baseline, expected, samples] = [
-        need("value"),
-        need("baseline"),
-        need("expected"),
-        part("samples"),
-      ];
-      const higherIsBetter = svg.getAttribute("data-direction") === "min";
-      const ends = (element: Element): [number, number] =>
-        higherIsBetter
-          ? [box(element).right, box(element).left]
-          : [box(element).left, box(element).right];
-      const [low, high] = ends(expected);
-      return {
-        value: stated(value, "value"),
-        mean: stated(baseline, "value"),
-        low: stated(expected, "low"),
-        high: stated(expected, "high"),
-        x: {
-          value: middle(value),
-          mean: middle(baseline),
-          low,
-          high,
-          ...(samples === undefined ? {} : { samples: ends(samples) }),
-        },
-        ...(samples === undefined
-          ? {}
-          : {
-              samples: {
-                low: stated(samples, "low"),
-                high: stated(samples, "high"),
-              },
-            }),
-      };
-    });
+  drawing(row(list, budget)).evaluate((svg) => {
+    const part = (name: string) =>
+      // llmlint: ignore[e2e_uses_accessible_selectors] where each mark of the drawing stands against its number is the property under test, and only the shared package's `data-part` says which mark is which: the drawing is one image to a reader, its parts no roles of their own.
+      svg.querySelector(`[data-part="${name}"]`) ?? undefined;
+    const need = (name: string) => {
+      const found = part(name);
+      if (found === undefined) throw new Error(`no ${name} is drawn`);
+      return found;
+    };
+    const stated = (element: Element, name: string) =>
+      Number(element.getAttribute(`data-${name}`));
+    const box = (element: Element) => element.getBoundingClientRect();
+    const middle = (element: Element) =>
+      (box(element).left + box(element).right) / 2;
+    const [value, baseline, expected, samples] = [
+      need("value"),
+      need("baseline"),
+      need("expected"),
+      part("samples"),
+    ];
+    const higherIsBetter = svg.getAttribute("data-direction") === "min";
+    const ends = (element: Element): [number, number] =>
+      higherIsBetter
+        ? [box(element).right, box(element).left]
+        : [box(element).left, box(element).right];
+    const [low, high] = ends(expected);
+    return {
+      value: stated(value, "value"),
+      mean: stated(baseline, "value"),
+      low: stated(expected, "low"),
+      high: stated(expected, "high"),
+      x: {
+        value: middle(value),
+        mean: middle(baseline),
+        low,
+        high,
+        ...(samples === undefined ? {} : { samples: ends(samples) }),
+      },
+      ...(samples === undefined
+        ? {}
+        : {
+            samples: {
+              low: stated(samples, "low"),
+              high: stated(samples, "high"),
+            },
+          }),
+    };
+  });
 
 /** Every part stands where one scale puts its number, within a pixel. */
 function expectOnOneScale(
