@@ -677,6 +677,13 @@ impl Serving {
         taken
     }
 
+    /// Ask the server to stop and go on at once, for what a client does while it
+    /// is stopping; [`Serving::stop_on`] then waits it out.
+    #[cfg(unix)]
+    pub fn begin_stop(&mut self, stop: Stop) {
+        ask_to_stop(&mut self.child, stop);
+    }
+
     /// Ask the server to stop the given way, and return the status it exited
     /// with — or fail the journey if it has not exited [`STOP_DEADLINE`] later.
     ///
