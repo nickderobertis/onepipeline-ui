@@ -243,7 +243,7 @@ function Rows({
   readonly label: string;
   readonly more?: () => void;
 }) {
-  const end = useSentinel(more, listed.rows.length);
+  const end = useSentinel(more, listed.page);
   return (
     <>
       {listed.rows.length > 0 && (

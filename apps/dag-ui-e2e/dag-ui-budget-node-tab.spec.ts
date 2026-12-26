@@ -311,6 +311,36 @@ test("thousands of results open on the largest changes, and any one is found", a
   );
   await expect(panel(page)).toContainText(`of ${TOTAL.toLocaleString("en")}`);
 
+  // A look that reads the list again while its next page is on the way takes that
+  // page's place, and leaves the list as long as it was: it still goes on.
+  const isRead = (url: string) =>
+    new URL(url).pathname.endsWith("/nodes/many/budgets");
+  const isNextPage = (url: URL) =>
+    isRead(url.href) && url.searchParams.has("cursor");
+  let arrive = () => {};
+  const arrives = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  // llmlint: ignore[e2e_not_mocked] the server's own answer is what arrives, only later: one page held on the network behind the look, an order no corpus can make two reads of one server take.
+  await page.route(isNextPage, async (route) => {
+    await arrives;
+    await route.continue();
+  });
+  const onItsWay = page.waitForRequest((request) =>
+    isNextPage(new URL(request.url())),
+  );
+  await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await onItsWay;
+  const readAgain = page.waitForResponse(
+    (response) =>
+      isRead(response.url()) && !isNextPage(new URL(response.url())),
+  );
+  await panel(page)
+    .getByRole("button", { name: "Look for newer budget results" })
+    .click();
+  await (await readAgain).finished();
+  arrive();
+
   // The rest arrives as the end is scrolled near, and then there is no more.
   for (const held of [100, 200, 300, 400, 500]) {
     await expect(list.getByRole("listitem")).toHaveCount(held);
