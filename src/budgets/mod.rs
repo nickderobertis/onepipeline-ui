@@ -205,6 +205,7 @@ impl Budgets {
     }
 
     /// onebudgetspec's own routes over these repositories, to mount as they are.
+    // llmlint: ignore[authorization_enforced_server_side] As the run's budget routes: `docs/contract.md` has no caller principal, and the server binds to loopback by default. These routes only read, a look included: it asks the host for newer results of the repositories already answered for, and is refused for any other.
     pub(crate) fn router(&self) -> Router {
         let routes = match &self.judge {
             Ok(judge) => judge.api.router(),
