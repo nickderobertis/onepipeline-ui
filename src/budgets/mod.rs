@@ -31,6 +31,7 @@ use onebudgetspec_core::history::{
     self, BudgetRow, BudgetState, ChangeQuery, ChangeRowsQuery, ChangeState, Filter, HistoryChange,
     ListQuery, Sort, Totals, Unit, Window, PAGE_ROWS,
 };
+use onebudgetspec_core::model::SCHEMA_VERSION;
 use onebudgetspec_ui::{BudgetApi, Refreshed, UnitSource};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -279,7 +280,7 @@ impl Budgets {
         let since = since.unwrap_or_else(|| Window::ending(until).since);
         (since <= until).then(|| {
             json!({
-                "schema_version": 1,
+                "schema_version": SCHEMA_VERSION,
                 "observed_at": now,
                 "window": Window::new(since, until),
                 "units": [],
