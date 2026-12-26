@@ -82,6 +82,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   renameSync,
   rmSync,
@@ -316,6 +317,11 @@ function serverBinary() {
  * host's — would need a second path a journey cannot choose to run. A clone where
  * the filesystem can share the blocks gets one rather than a copy.
  *
+ * Unless `binary` is such a copy already, kept by the fixture server every later one
+ * is pointed at: nothing writes to that file again and it lies in the same temporary
+ * directory, so it is linked. Each later server used to copy its hundreds of
+ * megabytes over, seconds of every journey that starts one.
+ *
  * Copied beside the name and renamed over it rather than written through it. A
  * persistent corpus's workspace already holds the copy its last start made, and
  * Linux refuses to open for writing a file anything is still executing
@@ -328,6 +334,12 @@ function privateBinary(binary, workspace) {
   const directory = join(workspace, "debug");
   mkdirSync(directory, { recursive: true });
   const staged = join(directory, basename(binary));
+  if (existsSync(join(dirname(dirname(binary)), SERVED_FROM_NAME))) {
+    // Never a rename over it: renaming one of a file's names to another does nothing.
+    rmSync(staged, { force: true });
+    linkSync(binary, staged);
+    return staged;
+  }
   const copying = `${staged}.${process.pid}.staging`;
   copyFileSync(binary, copying, constants.COPYFILE_FICLONE);
   renameSync(copying, staged);
