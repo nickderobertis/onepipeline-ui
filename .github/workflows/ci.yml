@@ -370,8 +370,10 @@ jobs:
     # Pinned: ubuntu-latest moved to ubuntu-26.04, and this job's measured time cap
     # was taken on 24.04.
     runs-on: ubuntu-24.04
-    # 29.8 min upper estimate / 0.85, rounded up: docs/release-sweep-timing.md.
-    timeout-minutes: 36
+    # Temporary: the Rust toolchain move leaves this job's build cold, and a cold run
+    # overruns the measured cap of 36. Node test-linux-cap-restore makes the job
+    # cheaper and restores 36: docs/release-sweep-timing.md, 2026-12-26.
+    timeout-minutes: 60
     env:
       NX_BASE: *nx-base
       NX_HEAD: *nx-head
