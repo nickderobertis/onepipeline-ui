@@ -252,7 +252,17 @@ pub fn delete(address: SocketAddr, path: &str) -> Response {
 /// everything up to end of stream — which is what a client without a
 /// `Content-Length` has to do anyway, and what makes this work for both framings.
 pub fn get(address: SocketAddr, path: &str) -> Response {
+    get_within(address, path, TIMEOUT)
+}
+
+/// [`get`], waiting up to `patience` for the answer rather than the usual ceiling —
+/// for one the server starts many processes to give.
+pub fn get_within(address: SocketAddr, path: &str, patience: Duration) -> Response {
     let mut reader = request(address, path, &[]);
+    reader
+        .get_ref()
+        .set_read_timeout(Some(patience))
+        .expect("read timeout");
     let (status, chunked) = head(&mut reader);
     let mut raw = Vec::new();
     reader.read_to_end(&mut raw).expect("read the body");

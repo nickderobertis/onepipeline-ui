@@ -32,6 +32,8 @@ const LANDS: usize = 25;
 /// that the minute can pass here on the server's own clock.
 const QUIET: (&str, &str) = ("ONEBUDGETSPEC_UI_QUIET_SECONDS", "1");
 const PAST_QUIET: Duration = Duration::from_millis(1_100);
+/// How long an answer read through a cache program may take.
+const PROGRAM_PATIENCE: Duration = Duration::from_secs(60);
 
 /// A repository of 40 commits whose change, landing as [`LANDS`], did one of
 /// everything a change can do.
@@ -420,13 +422,13 @@ fn a_result_published_late_is_found_by_the_next_look_and_only_by_a_look() {
         budgets["totals"]
     );
 
-    // A look within the quiet time sends nothing, and one that finds nothing
-    // leaves what was judged standing.
+    // A look that finds nothing leaves what was judged standing, and one right
+    // after it, within the quiet time, sends nothing.
+    std::thread::sleep(PAST_QUIET);
+    assert_eq!(refresh(&server)["changed"], json!([]));
     let before = asked(&published);
     refresh(&server);
     assert_eq!(asked(&published), before);
-    std::thread::sleep(PAST_QUIET);
-    assert_eq!(refresh(&server)["changed"], json!([]));
     assert_eq!(budgets_of(&server, RUN), budgets);
 }
 
@@ -952,16 +954,42 @@ fn the_budget_routes_serve_what_their_goldens_pin() {
         let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(name);
-        let written = serde_json::to_string_pretty(&served).expect("JSON") + "\n";
         if std::env::var_os("UPDATE_CONTRACT_FIXTURES").is_some() {
+            let written = serde_json::to_string_pretty(&served).expect("JSON") + "\n";
             std::fs::write(&golden, written).expect("write the golden");
             continue;
         }
         let held = std::fs::read_to_string(&golden).expect("the golden");
-        assert!(
-            written == held,
-            "{path} differs from {name}; rerun with UPDATE_CONTRACT_FIXTURES=1 if meant: {written}"
+        let held: Value = serde_json::from_str(&held).expect("the golden is JSON");
+        let differ = difference(&served, &held, "");
+        assert_eq!(
+            differ, None,
+            "{path} differs from {name}; rerun with UPDATE_CONTRACT_FIXTURES=1 if meant"
         );
+    }
+}
+
+/// Where `served` first differs from `held`, and by what.
+///
+/// The figures come of logarithms and cosines, whose last digit each platform's own
+/// mathematics library rounds its own way, so two fractions within a billionth of
+/// each other are one figure. Nothing else has any slack.
+fn difference(served: &Value, held: &Value, at: &str) -> Option<String> {
+    match (served, held) {
+        (Value::Object(ours), Value::Object(theirs)) if ours.keys().eq(theirs.keys()) => ours
+            .iter()
+            .find_map(|(key, value)| difference(value, &theirs[key], &format!("{at}.{key}"))),
+        (Value::Array(ours), Value::Array(theirs)) if ours.len() == theirs.len() => ours
+            .iter()
+            .zip(theirs)
+            .enumerate()
+            .find_map(|(n, (one, other))| difference(one, other, &format!("{at}[{n}]"))),
+        (Value::Number(one), Value::Number(other)) if one.is_f64() && other.is_f64() => {
+            let (one, other) = (one.as_f64()?, other.as_f64()?);
+            let slack = 1e-9 * one.abs().max(other.abs()).max(1.0);
+            ((one - other).abs() > slack).then(|| format!("{at}: {one} for {other}"))
+        }
+        _ => (served != held).then(|| format!("{at}: {served} for {held}")),
     }
 }
 
@@ -1317,13 +1345,28 @@ fn a_host_whose_cache_is_a_program_is_judged_by_what_that_program_keeps() {
     );
     let published = host.published.clone();
     let server = serve(host, &[QUIET]);
-    let fixed = || rows(&node_page(&server, "lands", "?limit=100"))["fixed-later"]["state"].clone();
+    // Every read of this cache is a process started for it, dozens for an answer, so a
+    // busy runner owes one later than it does any other. More rows than a tab opens on
+    // is one question, where an opening goes on to a second behind its answer.
+    let path = format!("/api/v2/runs/{RUN}/nodes/lands/budgets?limit=500");
+    let fixed = || {
+        let page = http::get_within(server.address, &path, PROGRAM_PATIENCE);
+        assert_eq!(page.status, 200, "{}", page.body);
+        rows(&page.json())["fixed-later"]["state"].clone()
+    };
     assert_eq!(fixed(), json!("worse"));
     assert!(cache.read_dir().is_ok_and(|kept| kept.count() > 0));
 
     spec.landed = None;
     crate::budget_corpus::publish(&published, &spec);
     std::thread::sleep(PAST_QUIET);
-    assert_eq!(refresh(&server)["changed"], json!(["acme/app"]));
+    let looked = http::post_within(
+        server.address,
+        "/api/v2/budgets/refresh",
+        "{}",
+        PROGRAM_PATIENCE,
+    );
+    assert_eq!(looked.status, 200, "{}", looked.body);
+    assert_eq!(looked.json()["changed"], json!(["acme/app"]));
     assert_eq!(fixed(), json!("fixed"));
 }
