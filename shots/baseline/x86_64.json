@@ -1567,7 +1567,7 @@
       "toggles": {
         "viewport": "1920x1080"
       },
-      "hash": "a8afb411fd4a4e50c82eab906af299f73022ac5f959c8f1ff38f657a866f2208"
+      "hash": "94afed177ead8beecc22bc31f1666aeabf8eb14e7f514736be8a761d43970acd"
     },
     {
       "name": "47-budget-overall",
@@ -1595,14 +1595,14 @@
       "toggles": {
         "viewport": "1440x900"
       },
-      "hash": "3fcdf2643fa592aa9da186335ad3daf30dd7e09a9bc3e648d7097adc4301997d"
+      "hash": "89568d823748b9aee620f36a12a6754e9e5bd046a26bf64f9f64a297ceed13df"
     },
     {
       "name": "48-budget-node-tab",
       "toggles": {
         "viewport": "1920x1080"
       },
-      "hash": "d41c3d1d534ab25e774a7bb1c38150757442c8a6fb80c2cf95808f1dde10bceb"
+      "hash": "7fb65120848acc4686fc12f0d96029f0ac4b6049e80201b7e55b077c3e58b727"
     },
     {
       "name": "48-budget-node-tab",
