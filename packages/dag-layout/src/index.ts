@@ -22,6 +22,8 @@ export interface DagNode {
    * none: a card of the standard height.
    */
   readonly lines?: number;
+  /** What else the card holds beneath its lines, in pixels; absent for nothing. */
+  readonly extraHeight?: number;
 }
 
 /**
@@ -102,7 +104,9 @@ const ROW_GAP = 32;
  */
 const LINE_HEIGHT = 15;
 const heightOf = (node: DagNode): number =>
-  NODE_HEIGHT + Math.max(0, Math.floor(node.lines ?? 0)) * LINE_HEIGHT;
+  NODE_HEIGHT +
+  Math.max(0, Math.floor(node.lines ?? 0)) * LINE_HEIGHT +
+  Math.max(0, node.extraHeight ?? 0);
 const NODE_STATES: ReadonlySet<string> = new Set(DAG_NODE_STATES);
 /**
  * What each status means to a renderer, in semantic tokens rather than colours.

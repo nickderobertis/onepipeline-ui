@@ -61,6 +61,7 @@ async fn a_copied_project_document_keeps_its_budget_fragment_at_the_destination(
         destination: onetaskgraph_plugin_api::SourceName::new("board").expect("a source name"),
         match_by: None,
         target_task: None,
+        into: None,
         recreate: false,
         create: false,
         dry_run: false,

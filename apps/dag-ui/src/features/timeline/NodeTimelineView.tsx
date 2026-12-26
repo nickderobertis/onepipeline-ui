@@ -33,6 +33,7 @@ import {
 import {
   Fragment,
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -116,6 +117,13 @@ import { useTimelineHistory } from "./useTimelineHistory";
  * behind it. The node's own task, criteria, dependencies, PR and gate result are tabs
  * beside the timeline rather than blocks pushing that record down the page.
  */
+/** What a node's view shows of its budgets, drawn by whoever read them. */
+export interface NodeTabBudgets {
+  /** Beside the tab's name; absent for a node with no budgets to show. */
+  readonly badge?: ReactNode;
+  readonly panel: ReactNode;
+}
+
 export function NodeTimelineView({
   client,
   runId,
@@ -132,6 +140,7 @@ export function NodeTimelineView({
   onBack,
   selectedTab,
   onSelectTab,
+  budgets,
 }: {
   readonly client: TelemetryClient;
   readonly runId: string;
@@ -152,6 +161,7 @@ export function NodeTimelineView({
   readonly onBack: () => void;
   readonly selectedTab: NodeTab;
   readonly onSelectTab: (tab: NodeTab) => void;
+  readonly budgets: NodeTabBudgets;
 }) {
   const projected = useMemo(
     () => nodeTimeline(timeline, node.id),
@@ -169,6 +179,21 @@ export function NodeTimelineView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onBack, onSelectItem, selectedItemId]);
+  const tabStrip = useRef<HTMLDivElement>(null);
+  // A phone shows part of the strip, and a link can name a tab past its edge. The
+  // strip alone is scrolled: `scrollIntoView` also moves where Tab goes on from,
+  // past the way back.
+  useEffect(() => {
+    const strip = tabStrip.current;
+    const tab = strip?.querySelector(`[data-tab="${selectedTab}"]`);
+    if (!strip || !tab) return;
+    const [around, held] = [
+      strip.getBoundingClientRect(),
+      tab.getBoundingClientRect(),
+    ];
+    strip.scrollLeft +=
+      held.left + held.width / 2 - (around.left + around.width / 2);
+  }, [selectedTab]);
   const prUrl =
     node.detail?.publication === undefined
       ? (node.result?.pr ?? undefined)
@@ -226,12 +251,22 @@ export function NodeTimelineView({
               </a>
             )}
           </div>
-          <TabsList aria-label="Node details" variant="line">
-            {Object.entries(NODE_TAB_LABELS).map(([value, label]) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-              </TabsTrigger>
-            ))}
+          <TabsList aria-label="Node details" ref={tabStrip} variant="line">
+            {Object.entries(NODE_TAB_LABELS)
+              // A node with no budgets to show says nothing of them, unless the
+              // address asked for the tab by name.
+              .filter(
+                ([value]) =>
+                  value !== "budgets" ||
+                  budgets.badge !== undefined ||
+                  selectedTab === "budgets",
+              )
+              .map(([value, label]) => (
+                <TabsTrigger data-tab={value} key={value} value={value}>
+                  {label}
+                  {value === "budgets" && budgets.badge}
+                </TabsTrigger>
+              ))}
           </TabsList>
         </section>
 
@@ -327,6 +362,9 @@ export function NodeTimelineView({
               <dd>{node.dependents.join(", ") || "None"}</dd>
             </div>
           </dl>
+        </TabsContent>
+        <TabsContent className="node-tab-panel" value="budgets">
+          {budgets.panel}
         </TabsContent>
         <TabsContent className="node-tab-panel" value="remote">
           {!runLoaded && <p className="loading-value">{LOADING_TEXT}</p>}

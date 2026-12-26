@@ -62,6 +62,7 @@ import {
   test,
 } from "@playwright/test";
 import { z } from "zod";
+import { measureBudgetViews } from "./budget-views";
 import { visibleOf } from "./journey-world";
 import largeWorkload from "./large-run-workload.json" with { type: "json" };
 import {
@@ -2175,19 +2176,30 @@ test("Action items follows the CLI's writes on the stream it already holds, filt
       filtered: await measureOn("filtered"),
     };
     const batch = await measureBatch(browser, world, grown);
+    // Nothing of Action items' world is served while the budget views are timed.
+    const start = hostLoad();
+    // llmlint: ignore[expensive_tests_stay_behind_their_own_edge] the approved budget's command reads this figure from `telemetry/read-latency.json`, which this one test writes whole; and a target of its own would hash the same bundle, server and harness as this one, so a change to Action items would select both.
+    const views = await measureBudgetViews(browser, freePort);
+    const budgets = { views, host_load: { start, end: hostLoad() } };
     const git = (args: string[]) =>
       execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
     const telemetry = telemetrySchema.parse({
-      schema_version: 2,
+      schema_version: 3,
       recorded_at: new Date().toISOString(),
       commit: git(["rev-parse", "HEAD"]),
       dirty: git(["status", "--porcelain"]) !== "",
       workload: {
         runs: workload.runs,
         write_spacing_s: workload.write_spacing_s,
+        budget_nodes: workload.budget_nodes,
+        budget_results_per_change: workload.budget_results_per_change,
+        budget_repositories: workload.budget_repositories,
+        budgets_per_repository: workload.budgets_per_repository,
+        budget_commits: workload.budget_commits,
       },
       human_items,
       batch,
+      budgets,
     });
     mkdirSync(join(import.meta.dirname, "telemetry"), { recursive: true });
     writeFileSync(TELEMETRY, `${JSON.stringify(telemetry, null, 2)}\n`);

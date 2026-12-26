@@ -12,6 +12,10 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+#[cfg(unix)]
+use std::io::{Read, Write};
+#[cfg(unix)]
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -2374,6 +2378,43 @@ fn a_stream_or_a_retirement_the_contract_cannot_read_is_refused() {
     let refused = http::delete(live.address(), "/api/v2/subscriptions/not-a-subscription");
     assert_eq!(refused.status, 400, "{}", refused.body);
     assert_eq!(refused.json()["error"]["code"], "invalid_subscription");
+}
+
+/// A browser that changed page as the server was stopped: its new stream's request
+/// is read after every open stream was ended. It is answered and ended too, rather
+/// than left open for the shutdown to wait on.
+#[cfg(unix)]
+#[test]
+fn a_stream_asked_for_while_the_server_stops_ends_and_holds_nothing_open() {
+    let mut live = Live::start(|root| growing_run(root, fixture_run::RUN_ID));
+    let late = live.subscribe(&json!({ "view": { "type": "sidebar" } }));
+    let mut asking = TcpStream::connect(live.address()).expect("connect");
+    asking
+        .set_read_timeout(Some(PATIENCE))
+        .expect("a read timeout");
+    write!(
+        asking,
+        "GET /api/v2/events?subscription={} HTTP/1.1\r\nHost: localhost\r\n",
+        late["subscription"].as_str().expect("an id")
+    )
+    .expect("send all of the request but its end");
+
+    // The end of a stream already open is the server having ended every one it had.
+    let mut open = Tab::open(&live, &json!({ "type": "sidebar" }));
+    live.serving.begin_stop(serving::Stop::Terminate);
+    while open.stream.next_frame().is_some() {}
+
+    asking
+        .write_all(b"\r\n")
+        .expect("send the end of the request");
+    // Waited out first: an open stream is sent a heartbeat for as long as it stays.
+    let status = live.serving.stop_on(serving::Stop::Terminate);
+    assert_eq!(status.code(), Some(0), "the late stream held the stop open");
+    let mut answer = String::new();
+    asking
+        .read_to_string(&mut answer)
+        .expect("the whole answer");
+    assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
 }
 
 #[test]

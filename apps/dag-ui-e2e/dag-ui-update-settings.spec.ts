@@ -608,6 +608,14 @@ async function holdsWithoutARequest(
   wire: Wire,
   arrive: (turn: number) => void,
 ): Promise<void> {
+  // The sidebar's count of worse budgets is the last thing a page reads as it opens,
+  // at an idle moment of the page's own clock, which may be paused short of it.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(100);
+      return wire.requests.some((sent) => sent.includes("/budgets/list"));
+    })
+    .toBe(true);
   const before = wire.requests.length;
   let turn = 0;
   for (const [label, seconds] of [
@@ -861,6 +869,10 @@ test("both off closes the stream; turning one on replays from the last applied e
   await choose(page, NAVIGATION, "Off");
   await choose(page, MAIN, "Off");
   await expect.poll(() => wire.open).toBe(0);
+  // The sidebar's count of worse budgets is the last thing a page reads as it opens.
+  await expect
+    .poll(() => wire.requests.some((sent) => sent.includes("/budgets/list")))
+    .toBe(true);
   const last = wire.frames.at(-1)?.id ?? wire.snapshots.at(-1) ?? "";
   const before = wire.requests.length;
   const framesBefore = wire.frames.length;
@@ -1022,15 +1034,19 @@ test("the Host page's rows take a shown value from the stream, with no new run-l
   );
   // The rows come from the run list, which can answer before the page opens
   // its stream: mark the wire only once that one stream is open, so the
-  // stream's own first request is never read as a new one.
+  // stream's own first request is never read as a new one. The sidebar's count of
+  // worse budgets is read once those rows are there, and is the opening's last.
   await expect
     .poll(() => ({
       streams: wire.requests.filter((request) =>
         request.startsWith(`GET ${API_V2_PATHS.events}?`),
       ).length,
       open: wire.open,
+      counts: wire.requests.filter((request) =>
+        request.includes("/budgets/list"),
+      ).length,
     }))
-    .toStrictEqual({ streams: 1, open: 1 });
+    .toStrictEqual({ streams: 1, open: 1, counts: 1 });
   const before = wire.requests.length;
 
   stopRun(served, other);

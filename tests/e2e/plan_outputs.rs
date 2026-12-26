@@ -191,18 +191,23 @@ fn invalidate(serving: &Serving, tab: &mut http::Stream, marker: &str) {
     }
 }
 
-/// **The route serves the engine's listing, and reads the store once a
-/// request.** Over a plan holding a design approved as it stands, a spike report
+/// How often the pinned engine lists the plan's documents to answer one listing
+/// whose outputs carry attestations: the outputs, their attestations as one batch,
+/// and the plan whose digest a review is bound to.
+#[cfg(target_os = "linux")]
+const READS_PER_LISTING: usize = 3;
+
+/// **The route serves the engine's listing, asked for once a request.** Over a plan holding a design approved as it stands, a spike report
 /// edited after its review and notes rendered from a name that is no output, the
 /// route answers the two outputs with each attestation's state — the very
 /// document `onepipeline plan outputs --json` prints over the same store — and
 /// its body is the golden the browser's schema is declared from. Each request
-/// lists the plan's documents exactly once; two requests list them twice; and
-/// neither the plan's run recording activity, which sends a tab `run.changed`
+/// asks for one listing, which reads the plan's documents [`READS_PER_LISTING`]
+/// times; a second request asks for one more; and neither the plan's run recording activity, which sends a tab `run.changed`
 /// frames, nor the project list reads them at all.
 #[cfg(target_os = "linux")]
 #[test]
-fn the_route_serves_the_engines_listing_and_reads_the_store_once_a_request() {
+fn the_route_serves_the_engines_listing_and_asks_for_it_once_a_request() {
     let (workspace, dir, host) = plan_workspace();
     let root = host.template_root.display().to_string();
     let config = workspace.path().join("config");
@@ -216,7 +221,11 @@ fn the_route_serves_the_engines_listing_and_reads_the_store_once_a_request() {
 
     let first = http::get(serving.address, &path);
     assert_eq!(first.status, 200, "{}", first.body);
-    assert_eq!(listings.take(), 1, "one request, one listing of the store");
+    assert_eq!(
+        listings.take(),
+        READS_PER_LISTING,
+        "one request, one listing asked of the engine"
+    );
     let served = first.json();
     let outputs = served["outputs"].as_array().expect("outputs");
     assert_eq!(
@@ -235,7 +244,11 @@ fn the_route_serves_the_engines_listing_and_reads_the_store_once_a_request() {
     let second = http::get(serving.address, &path);
     assert_eq!(second.status, 200, "{}", second.body);
     assert_eq!(second.json(), served, "a second read answers the same");
-    assert_eq!(listings.take(), 1, "two requests, two listings");
+    assert_eq!(
+        listings.take(),
+        READS_PER_LISTING,
+        "a second request, a second listing"
+    );
 
     let mut tab = sidebar_tab(&serving);
     for marker in ["first", "second", "third"] {

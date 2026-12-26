@@ -41,6 +41,9 @@ export function RunNavigation({
   hostCurrent = false,
   onActionItems,
   actionItemsCurrent = false,
+  onBudgets,
+  budgetsCurrent = false,
+  budgetsBadge,
   hiddenKinds,
   onKindsChange,
   updates,
@@ -70,6 +73,11 @@ export function RunNavigation({
   /** Open the action-items page, a view of its own beside the Host page. */
   readonly onActionItems?: () => void;
   readonly actionItemsCurrent?: boolean;
+  /** Open the Budgets page, a view of its own as the action items are. */
+  readonly onBudgets?: () => void;
+  readonly budgetsCurrent?: boolean;
+  /** Counts the budgets that are worse and not yet fixed over the repositories it covers. */
+  readonly budgetsBadge?: ReactNode;
   readonly hiddenKinds: readonly string[];
   readonly onKindsChange: (kinds: readonly string[]) => void;
   /** The navigation's own update setting, under the kinds. */
@@ -137,6 +145,16 @@ export function RunNavigation({
                 variant="ghost"
               >
                 Action items
+              </Button>
+            )}
+            {onBudgets && (
+              <Button
+                aria-current={budgetsCurrent ? "page" : undefined}
+                onClick={onBudgets}
+                variant="ghost"
+              >
+                Budgets
+                {budgetsBadge}
               </Button>
             )}
           </div>

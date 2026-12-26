@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { isBudgetsPath } from "./budgetsRoute";
 
 /**
  * The action-items page lives at its own path, `/human-items`, beside the app's
@@ -16,7 +17,7 @@ export function isHumanItemsPath(pathname: string): boolean {
 
 /** The path every run view is read at, from wherever the app is. */
 export function appRootPath(pathname: string): string {
-  return isHumanItemsPath(pathname) ? "/" : pathname;
+  return isHumanItemsPath(pathname) || isBudgetsPath(pathname) ? "/" : pathname;
 }
 
 function subscribe(onChange: () => void): () => void {

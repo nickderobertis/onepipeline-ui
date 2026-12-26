@@ -8,7 +8,9 @@ import {
 } from "@onepipeline-ui/dag-model";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
-import { CAPTURE_INSTANT_MS } from "./capture-clock";
+import { HOSTED, LANDED, RUN, STORY } from "./budget-story";
+import { startBudgetWorld } from "./budget-world";
+import { CAPTURE_INSTANT, CAPTURE_INSTANT_MS } from "./capture-clock";
 import { delayGraphMeasurements } from "./delayed-graph-measurements";
 import { fixture, runs } from "./fixture-facts";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
@@ -125,14 +127,26 @@ async function settleMotion(page: Page): Promise<void> {
       scroll-behavior: auto !important;
     }`,
   });
-  // Then the authoritative pass, over what the page says is still moving rather than
-  // over what a stylesheet can reach: `getAnimations` reports every running animation
-  // and transition however it was declared, including ones a rule keyed on a selector
-  // would miss. An endless one is rewound to its first frame and held there; anything
-  // with an end is sent to it. Asserted empty afterwards, because a capture that
-  // photographed something still in motion is the one failure this tier cannot see.
-  const moving = await page.evaluate(() => {
-    for (const animation of document.getAnimations()) {
+  await pinAnimations(page);
+}
+
+/**
+ * The authoritative pass, over what the page says is still moving rather than over
+ * what a stylesheet can reach: `getAnimations` reports every running animation and
+ * transition however it was declared, including ones a rule keyed on a selector would
+ * miss. An endless one is rewound to its first frame and held there; anything with an
+ * end is sent to it. Asserted empty afterwards, because a capture that photographed
+ * something still in motion is the one failure this tier cannot see. Answers how many
+ * it found running, so a caller can tell a page it stopped from one already at rest.
+ */
+async function pinAnimations(page: Page): Promise<number> {
+  const { found, moving } = await page.evaluate(() => {
+    const running = () =>
+      document
+        .getAnimations()
+        .filter((animation) => animation.playState === "running");
+    const before = running();
+    for (const animation of before) {
       if (
         animation.effect?.getTiming().iterations === Number.POSITIVE_INFINITY
       ) {
@@ -142,11 +156,26 @@ async function settleMotion(page: Page): Promise<void> {
         animation.finish();
       }
     }
-    return document
-      .getAnimations()
-      .filter((animation) => animation.playState === "running").length;
+    return { found: before.length, moving: running().length };
   });
   expect(moving, "every animation is settled before the shot").toBe(0);
+  return found;
+}
+
+/**
+ * Bring the page to rest for the shot: motion cut, then one quiet wait.
+ *
+ * One wait and not one either side of the cut, because each costs every shot of the
+ * matrix over a second and only the last one decides the picture: the cut is a
+ * stylesheet, so it holds for whatever a later read draws. What it cannot hold is an
+ * animation a script starts while the page is waited on, so that is looked for once
+ * the page is quiet, and a page that had one is stopped and waited on again.
+ */
+async function settle(page: Page): Promise<void> {
+  await settleMotion(page);
+  do {
+    await settleReads(page);
+  } while ((await pinAnimations(page)) > 0);
 }
 
 /**
@@ -380,6 +409,46 @@ async function openCorpus(
   corpus = await startFixtureServer(`gallery-${flag}`, [`--${flag}`]);
   await visit(page, `${corpus.origin}${path}`);
   return corpus.origin;
+}
+
+/** The budgets story, its history ending at the capture's instant, opened at `path`. */
+async function openBudgets(page: Page, path: string): Promise<void> {
+  const { server } = await startBudgetWorld(
+    "gallery",
+    {
+      repositories: [STORY],
+      runs: [
+        {
+          run: RUN,
+          nodes: [
+            LANDED,
+            {
+              id: "ended",
+              repository: HOSTED,
+              heads: ["e".repeat(40)],
+              settled: true,
+              checked: true,
+            },
+            // Settled, its checks still running: a node still open would end the run's
+            // timeline at the server's own now, a different picture every day.
+            { id: "waits", repository: HOSTED, settled: true, checked: false },
+            { id: "plans", settled: true },
+          ],
+        },
+      ],
+    },
+    { endsAt: CAPTURE_INSTANT },
+  );
+  corpus = server;
+  // A window without an end closes at the server's own now, decades before the pinned
+  // clock its start is counted from, so each is given the pinned instant as its end.
+  // llmlint: ignore[e2e_not_mocked, tests_mirror_real_usage] the real server answers every request; only the instant it takes for now is given it, because a picture that is the same tomorrow has to pin a clock the server keeps to itself.
+  await page.route(/\/api\/v2\/budgets\/[a-z]+\?.*since=/u, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("until", CAPTURE_INSTANT);
+    return route.continue({ url: url.href });
+  });
+  await visit(page, `${server.origin}${path}`);
 }
 
 /** The refusals corpus's Overall, its own records read and listed. */
@@ -1257,6 +1326,55 @@ const SURFACES: readonly Surface[] = [
       await expect(list.getByText(/^Expires at /u)).toBeVisible();
     },
   },
+  {
+    name: "46-budget-cards",
+    title: "Graph view: what each node's change did to budgets",
+    open: async (page) => {
+      await delayGraphMeasurements(page);
+      await openBudgets(page, `/?run=${RUN}&view=graph`);
+      await expect(
+        page.getByRole("article", { name: /^lands: /u }),
+      ).toContainText("3 worse");
+    },
+  },
+  {
+    name: "47-budget-overall",
+    title: "Overall view: what the run did to budgets, the largest first",
+    open: async (page) => {
+      await openBudgets(page, `/?run=${RUN}&view=overall`);
+      await expect(
+        page
+          .getByRole("list", { name: "Budgets this run changed" })
+          .getByRole("listitem"),
+      ).toHaveCount(3);
+    },
+  },
+  {
+    name: "48-budget-node-tab",
+    title: "A node's Budgets tab: each value drawn against its baseline",
+    open: async (page) => {
+      await openBudgets(page, `/?run=${RUN}&node=lands&tab=budgets`);
+      await expect(
+        page
+          .getByRole("list", { name: "Budgets this node changed" })
+          .getByRole("listitem")
+          .first(),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: "49-budgets-page",
+    title: "Budgets page: the history of every repository the runs changed",
+    open: async (page) => {
+      await openBudgets(page, "/budgets");
+      await expect(
+        page
+          .getByRole("region", { name: /Open regressions/u })
+          .getByRole("listitem")
+          .first(),
+      ).toBeVisible();
+    },
+  },
 ];
 
 /**
@@ -1298,9 +1416,7 @@ for (const size of VIEWPORTS) {
         await surface.open(page);
         await parkPointer(page);
         await surface.point?.(page);
-        await settleReads(page);
-        await settleMotion(page);
-        await settleReads(page);
+        await settle(page);
         const image = fileName(surface, size);
         // The viewport, not the full page, and they are the same picture: the shell
         // is exactly one viewport tall and every region inside it scrolls on its own,

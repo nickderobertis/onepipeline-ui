@@ -48,6 +48,13 @@
       "{workspaceRoot}/build.rs",
       "cargoVersionFree"
     ],
+    "budgetCorpusWriter": [
+      "{workspaceRoot}/examples/budget-corpus.rs",
+      "{workspaceRoot}/tests/support/budget_corpus.rs",
+      "{workspaceRoot}/tests/support/budget_host.rs",
+      "{workspaceRoot}/tests/support/fixture_run.rs",
+      "{workspaceRoot}/tests/support/budget-provider.mjs"
+    ],
     "servedGoldens": [
       "{workspaceRoot}/tests/fixtures/*.json",
       {

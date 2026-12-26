@@ -2245,6 +2245,10 @@ test("an open page follows what the CLI writes, reads nothing to do it, and hold
   const filters = page.getByRole("group", { name: "Filter action items" });
   // The opening: what the page asked for once it stood on its stream.
   await expect.poll(() => seen.standing()).toBe(true);
+  // The sidebar's count of worse budgets is the last of it.
+  await expect
+    .poll(() => seen.requests.map(({ path }) => path))
+    .toContain("/api/v2/budgets/list");
   const opening = seen.requests.length;
 
   // Unfiltered: raised, answered, completed and dismissed elsewhere, each seen
@@ -3375,6 +3379,10 @@ test("a receipt or refusal that comes after the toast's duration finds its toast
 
   // A Complete the engine refuses after the duration: the card stays where
   // it was, with the engine's reason on it and in the toast, in view above it.
+  // The restored card is back in its own place first: the one low priority, last.
+  await expect
+    .poll(async () => (await titles(listRegion(page))).at(-1))
+    .toBe(certificate);
   const order = await titles(listRegion(page));
   const releaseRefused = await holdRequests(
     page,

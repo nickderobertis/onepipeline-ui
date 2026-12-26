@@ -739,6 +739,10 @@ being photographed.
 | `35-action-items-dismissed-reason` | a dismissed item under State: Dismissed, the reason saved with it on its card beside Reopen |
 | `36-action-items-expired` | items the engine expired under State: Expired, each in the expired treatment with its reason and the condition that held, beside Reopen |
 | `37-action-items-failing-check` | the open view: an item whose expiry check is failing, its failure on one line, and one that expires at a time |
+| `46-budget-cards` | the graph of a run whose nodes changed budgets, each card with its budget line or the words that stand for it |
+| `47-budget-overall` | the run's budgets tile among its metrics, and its three largest changes drawn against their baselines |
+| `48-budget-node-tab` | a node's Budgets tab: each budget it changed, its value drawn against its baseline and expected range |
+| `49-budgets-page` | the Budgets page: open regressions and the largest changes over every repository the runs changed |
 
 The tier asserts nothing beyond having reached each surface with its real reads landed:
 it is the operator's eyes, and `e2e/dag-ui-navigation.spec.ts` is what holds the

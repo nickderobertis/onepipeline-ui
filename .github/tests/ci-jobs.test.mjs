@@ -24,7 +24,8 @@ function load() {
   );
 }
 
-// Linux gets 36 minutes from docs/release-sweep-timing.md; the other caps stay 30.
+// Linux gets 60 minutes until its cold build is cheaper, then 36 again
+// (docs/release-sweep-timing.md, 2026-12-26); the other caps stay 30.
 const FOUR = {
   lint: "ubuntu-latest",
   "test-linux": "ubuntu-24.04",
@@ -62,7 +63,7 @@ export function jobProblems(workflows) {
     }
     if ("name" in job) problems.push(`job ${id} overrides its name`);
     if ("needs" in job) problems.push(`job ${id} has a needs edge`);
-    const cap = id === "test-linux" ? 36 : 30;
+    const cap = id === "test-linux" ? 60 : 30;
     if (job["timeout-minutes"] !== cap)
       problems.push(
         `job ${id} has timeout-minutes ${job["timeout-minutes"]}, not ${cap}`,

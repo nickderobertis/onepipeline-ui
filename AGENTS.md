@@ -134,11 +134,11 @@ reports the last release's version: the binary is stamped with the lock's source
 and its own digest, and a same-version build from anywhere else is replaced.
 
 **Pull-request CI is four jobs, each one recipe, and a report job after them.**
-`lint`, `test-linux`, `test-windows` and `test-macos`, and their caps (36 minutes
-for Linux, 30 for the others), are an interface other work builds against
-(`.github/tests/ci-jobs.test.mjs`); speed a job up by cutting its work, never by
-splitting one suite across more jobs. `docs/release-sweep-timing.md` records the
-measurements and margin behind Linux’s cap. No other workflow runs on a pull
+`lint`, `test-linux`, `test-windows` and `test-macos`, and their time
+caps, are an interface other work builds against (`.github/tests/ci-jobs.test.mjs`);
+speed a job up by cutting its work, never by splitting one suite across more jobs.
+`docs/release-sweep-timing.md` records the measurements and margin behind Linux’s
+cap. No other workflow runs on a pull
 request's `opened`, `synchronize` or `reopened` — `visual-docs.yml` runs on its
 `closed` only, to delete a preview (idle while `lint`'s `VISUAL_DOCS_PUBLISH`
 is off, which keeps that job inside its cap: no pull request gets a gallery

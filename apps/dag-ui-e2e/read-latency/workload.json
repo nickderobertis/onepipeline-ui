@@ -13,5 +13,10 @@
   "write_spacing_s": 3,
   "batch_questions": 50,
   "batch_with_choices": 25,
-  "batch_choices_each": 3
+  "batch_choices_each": 3,
+  "budget_nodes": 40,
+  "budget_results_per_change": 3000,
+  "budget_repositories": 20,
+  "budgets_per_repository": 10000,
+  "budget_commits": 200
 }

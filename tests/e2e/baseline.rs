@@ -290,6 +290,18 @@ fn the_comparison_asks_for_every_route_the_contract_defines() {
         // 404 and there is no field of its to hold; the node stream is new with
         // this change and is lines rather than one document, held by its golden. `live::` journeys hold its
         // rows to the complete timeline's, on both sides of the rest arriving.
+        //
+        // The budget routes are new with schema 34, so a base commit has no field
+        // of theirs to hold either; `budgets::` journeys pin what they serve.
+        if [
+            routes::RUN_BUDGETS,
+            routes::RUN_NODE_BUDGETS,
+            routes::COMMIT_NODES,
+        ]
+        .contains(&route.path)
+        {
+            continue;
+        }
         if route.path == routes::EVENTS
             || route.path == routes::RUN_TIMELINE_EVENTS
             || route.path == routes::RUN_TIMELINE_NODE_STREAM

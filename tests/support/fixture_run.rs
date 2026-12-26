@@ -1984,7 +1984,8 @@ pub fn append_relayed_on(dir: &Path, stream: &str, kind: &str, labels: Value, pa
     append_relayed_as(dir, stream, "agentgraph", kind, labels, payload);
 }
 
-fn append_relayed_as(
+/// One event `source` relayed on `stream`.
+pub fn append_relayed_as(
     dir: &Path,
     stream: &str,
     source: &str,

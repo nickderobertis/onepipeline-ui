@@ -35,8 +35,8 @@
 # `SHOTS_VERIFY`, when named, is a second destination for screencomp's reproducibility
 # gate: the same build is photographed a second time, by a container of its own, into
 # that directory. The two renders run side by side rather than one after the other,
-# because a capture's time is almost all waiting — every shot waits for a second of
-# quiet, three times over — and the two share nothing a render reads: each container
+# because a capture's time is almost all waiting — every shot waits for at least a
+# second of quiet — and the two share nothing a render reads: each container
 # has its own loopback, its own `/tmp` and so its own fixture workspace and ports, its
 # own Playwright output directory, and its own browser. What they share is the build,
 # which is made once, before either starts: a render may not build anything.

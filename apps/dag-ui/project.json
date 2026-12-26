@@ -33,8 +33,8 @@
       "outputs": ["{projectRoot}/dist"]
     },
     "build-api-server": {
-      "//": "Runs cargo directly, not through a just recipe: the visual-docs capture runs this target in a container with no just. The binary goes to target/dag-ui-api, which no other build names, and its units go to this clone's shared build directory, target (CARGO_BUILD_BUILD_DIR, set through env so no shell has to quote TOML). No RUSTFLAGS here: they would fingerprint the units this build shares with the test tiers under a second flag set, and _crate-lint already denies warnings over this binary target.",
-      "command": "cargo build --locked --quiet --bin onepipeline-api --target-dir target/dag-ui-api",
+      "//": "Runs cargo directly, not through a just recipe: the visual-docs capture runs this target in a container with no just. The binary goes to target/dag-ui-api, which no other build names, and its units go to this clone's shared build directory, target (CARGO_BUILD_BUILD_DIR, set through env so no shell has to quote TOML). No RUSTFLAGS here: they would fingerprint the units this build shares with the test tiers under a second flag set, and _crate-lint already denies warnings over this binary target. The second build is the program the budget journeys write their results with, apart so that its test-only features reach no server.",
+      "command": "cargo build --locked --quiet --bin onepipeline-api --target-dir target/dag-ui-api && cargo build --locked --quiet --example budget-corpus --target-dir target/dag-ui-api",
       "options": {
         "env": {
           "CARGO_BUILD_BUILD_DIR": "target"
@@ -52,7 +52,8 @@
       "//": "The tool-fold fixture is shared with the crate's own fold test (dispatch-list.test.ts reads it), so an edit to it re-runs both.",
       "inputs": [
         "default",
-        "{workspaceRoot}/tests/fixtures/turn-activity-tools.json"
+        "{workspaceRoot}/tests/fixtures/turn-activity-tools.json",
+        "{workspaceRoot}/tests/fixtures/run-node-budgets.json"
       ]
     },
     "typecheck": {

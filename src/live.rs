@@ -2055,7 +2055,13 @@ impl Hub {
             .subscriptions
             .get_mut(&subscription)
             .expect("held above");
-        held.link = Link::Connected(sender);
+        // Once this process is stopping the poller ends every stream it finds and
+        // goes, so one connecting after it would be held open by nobody's leave and
+        // hold the shutdown with it: this one ends with its replay. Read under the
+        // lock the poller ends them under, so each stream is seen by one of the two.
+        if !shared.stopping.load(Ordering::Relaxed) {
+            held.link = Link::Connected(sender);
+        }
         drop(state);
         drop(reading);
         drop(run);

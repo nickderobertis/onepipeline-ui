@@ -3,15 +3,15 @@
  * The one generic runner every budget in `budgets.yaml` and
  * `large-run/budgets.yaml` measures with.
  *
- * It reads the telemetry its metric's target recorded — Action items' from
- * `dag-ui-read-latency:test`, a large run's from `dag-ui-read-latency:test-large`
+ * It reads the telemetry its metric's target recorded — Action items' and
+ * the budget views' from `dag-ui-read-latency:test`, a large run's from `dag-ui-read-latency:test-large`
  * — reports one figure and the breakdown behind it through the onebudgetspec
  * reporter, and compares nothing: the threshold is the budgets file's. It runs
  * no scenario.
  *
  *   node apps/dag-ui-e2e/read-latency/read-latency-budget.mjs \
  *     --telemetry apps/dag-ui-e2e/read-latency/telemetry/read-latency.json \
- *     --metric human-items-requests|human-items-lag
+ *     --metric human-items-requests|human-items-lag|budgets-ready
  *   node apps/dag-ui-e2e/read-latency/read-latency-budget.mjs \
  *     --telemetry apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json \
  *     --metric first-view|rest-arrived|history-page|node-timeline-complete|status|refusal-detail
@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { report } from "@onebudgetspec/sdk";
 import {
+  BUDGET_VIEWS,
   largeTelemetrySchema,
   MEASURED_VIEWS,
   PAGES,
@@ -38,7 +39,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
 /** Each document a metric reads: where it is recorded, by what, and its shape. */
 const DOCUMENTS = {
-  "human-items": {
+  test: {
     recorded: "apps/dag-ui-e2e/read-latency/telemetry/read-latency.json",
     target: "dag-ui-read-latency:test",
     schema: telemetrySchema,
@@ -87,8 +88,12 @@ const provenance = (telemetry) => ({
   host_load: large(telemetry).host_load,
 });
 
-/** The metrics Action items' telemetry answers; every other reads a large run's. */
-const HUMAN_ITEM_METRICS = ["human-items-requests", "human-items-lag"];
+/** The metrics `dag-ui-read-latency:test`'s telemetry answers; every other reads a large run's. */
+const TEST_METRICS = [
+  "human-items-requests",
+  "human-items-lag",
+  "budgets-ready",
+];
 
 const MEASURES = {
   "first-view"(telemetry) {
@@ -177,6 +182,18 @@ const MEASURES = {
       },
     };
   },
+  "budgets-ready"({ budgets }) {
+    const each = Object.fromEntries(
+      BUDGET_VIEWS.map((view) => [view, budgets.views[view]]),
+    );
+    const slowest = BUDGET_VIEWS.reduce((worst, view) =>
+      each[view].median_s > each[worst].median_s ? view : worst,
+    );
+    return {
+      value: each[slowest].median_s,
+      detail: { slowest_view: slowest, ...each, host_load: budgets.host_load },
+    };
+  },
 };
 
 try {
@@ -188,9 +205,7 @@ try {
       `--metric is one of ${Object.keys(MEASURES).join(", ")}`,
     );
   const document =
-    DOCUMENTS[
-      HUMAN_ITEM_METRICS.includes(values.metric) ? "human-items" : "large-run"
-    ];
+    DOCUMENTS[TEST_METRICS.includes(values.metric) ? "test" : "large-run"];
   const telemetry = load(values.telemetry, document);
   const { value, detail } = MEASURES[values.metric](telemetry);
   report(

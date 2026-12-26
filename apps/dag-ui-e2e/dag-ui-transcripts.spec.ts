@@ -690,25 +690,29 @@ async function expectNothingPinnedOver(page: Page): Promise<void> {
     );
     return { edge, close: closeHit !== null && button.contains(closeHit) };
   }, button);
-  await button.dispose();
   expect(hits.edge, "the opened item's top edge is the item").toEqual([
     true,
     true,
     true,
   ]);
   expect(hits.close, "Close is what a tap at Close hits").toBe(true);
-  // And the conversation's pinned header leaves Close a place of its own.
-  const [header, control] = await Promise.all([
-    pinned.boundingBox(),
-    close.boundingBox(),
-  ]);
-  if (header === null || control === null)
-    throw new Error("the pinned header or Close is not laid out");
-  const apart =
-    control.x >= header.x + header.width ||
-    control.x + control.width <= header.x ||
-    control.y >= header.y + header.height ||
-    control.y + control.height <= header.y;
+  // And the conversation's pinned header leaves Close a place of its own. Both boxes
+  // are read in one frame: a resize to a phone eases Close to its larger size, moving
+  // the header below it, and two reads would set one frame's header against another's
+  // Close.
+  const apart = await pinned.evaluate((element, button) => {
+    const header = element.getBoundingClientRect();
+    const control = button.getBoundingClientRect();
+    if (header.height === 0 || control.height === 0)
+      throw new Error("the pinned header or Close is not laid out");
+    return (
+      control.left >= header.right ||
+      control.right <= header.left ||
+      control.top >= header.bottom ||
+      control.bottom <= header.top
+    );
+  }, button);
+  await button.dispose();
   expect(apart, "the pinned header lies under Close").toBe(true);
 }
 
