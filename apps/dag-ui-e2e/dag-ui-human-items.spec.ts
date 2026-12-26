@@ -3375,6 +3375,10 @@ test("a receipt or refusal that comes after the toast's duration finds its toast
 
   // A Complete the engine refuses after the duration: the card stays where
   // it was, with the engine's reason on it and in the toast, in view above it.
+  // The restored card is back in its own place first: the one low priority, last.
+  await expect
+    .poll(async () => (await titles(listRegion(page))).at(-1))
+    .toBe(certificate);
   const order = await titles(listRegion(page));
   const releaseRefused = await holdRequests(
     page,
