@@ -697,7 +697,10 @@ impl Serving {
     /// The same stop, keeping the workspace it served so another server can be
     /// started over the same runs — the journey for a driver that outlives the
     /// server that retained it.
-    #[cfg(unix)]
+    ///
+    /// Everywhere, unlike [`Serving::stop_on`]: a second server over the same
+    /// files is asked for on Windows too, where the first is ended rather than
+    /// asked and its status says nothing about it.
     pub fn stop_keeping_workspace(mut self, stop: Stop) -> (ExitStatus, TempDir) {
         ask_to_stop(&mut self.child, stop);
         let status = wait_within(&mut self.child, STOP_DEADLINE);
