@@ -268,6 +268,7 @@ test("a run whose nodes changed budgets answers first without them, and asks for
   });
   await page.addInitScript((selector: string) => {
     const drawn = new MutationObserver(() => {
+      // llmlint: ignore[e2e_uses_accessible_selectors] the frame a screen was painted in is seen only from inside the page, where no locator reaches; `DRAWN` names it by the roles and names `getByRole` would.
       if (document.querySelector(selector) === null) return;
       drawn.disconnect();
       requestAnimationFrame((frame) => {
