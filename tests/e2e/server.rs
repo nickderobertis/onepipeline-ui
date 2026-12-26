@@ -6427,30 +6427,31 @@ fn a_watched_stream_reports_only_that_run_and_notices_its_transcripts() {
     // A relayed turn is a transcript change, which is a separate fact from the
     // run's own state moving — and the one a detail view refetches on.
     let dir = serving.run_dir(fixture_run::RUN_ID);
-    let journal = dir.join("events.jsonl");
-    let existing = std::fs::read_to_string(&journal).expect("the journal");
-    std::fs::write(
-        &journal,
-        format!(
-            "{existing}{}\n",
-            json!({
-                "v": 1,
-                "ts": "2026-08-07T12:01:00.000Z",
-                "stream": "a-recording-host-4243",
-                "seq": 99,
-                "source": "agentgraph",
-                "kind": "agent-turn",
-                "labels": {
-                    "run_id": fixture_run::RUN_ID,
-                    "node": fixture_run::SHIP_NODE_ID,
-                    "session": fixture_run::LIVE_CONVERSATION_ID,
-                },
-                "payload": { "message": "and again" },
-                "artifacts": [],
-            })
-        ),
-    )
-    .expect("append a relayed turn");
+    // Appended in one write, as the engine appends: a journal emptied and written
+    // again is two movements to a poll that lands between the two.
+    let record = format!(
+        "{}\n",
+        json!({
+            "v": 1,
+            "ts": "2026-08-07T12:01:00.000Z",
+            "stream": "a-recording-host-4243",
+            "seq": 99,
+            "source": "agentgraph",
+            "kind": "agent-turn",
+            "labels": {
+                "run_id": fixture_run::RUN_ID,
+                "node": fixture_run::SHIP_NODE_ID,
+                "session": fixture_run::LIVE_CONVERSATION_ID,
+            },
+            "payload": { "message": "and again" },
+            "artifacts": [],
+        })
+    );
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(dir.join("events.jsonl"))
+        .and_then(|mut journal| std::io::Write::write_all(&mut journal, record.as_bytes()))
+        .expect("append a relayed turn");
 
     let mut seen: Vec<String> = Vec::new();
     for _ in 0..2 {
