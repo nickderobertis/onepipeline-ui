@@ -745,6 +745,7 @@ fn a_host_whose_runs_changed_no_repository_asks_nothing_and_lists_no_budgets() {
     for question in [
         "units",
         "units?since=2026-09-01",
+        "units?since=2026-09-01%2000:00:00Z",
         "list",
         "list?state=worse&state=fixed&since=2026-09-01T00:00:00Z",
         "list?unit=&path=&label=a&label=b&search=&state=&sort=name&limit=5&cursor=0",
@@ -770,29 +771,60 @@ fn a_host_whose_runs_changed_no_repository_asks_nothing_and_lists_no_budgets() {
         json!({ "since": "2026-09-01T00:00:00Z", "until": "2026-09-08T00:00:00Z" })
     );
 
-    for (question, status, code) in [
-        ("list?unit=acme/app", 404, "unknown_unit"),
-        ("list?since=yesterday", 400, "bad_query"),
-        ("list?since=2026-09-08&until=2026-09-01", 400, "bad_query"),
-        ("list?since=2999-01-01", 404, "not_found"),
-        ("list?state=dreadful", 400, "bad_query"),
-        ("list?limit=0", 400, "bad_query"),
-        ("list?sort=change&sort=name", 400, "bad_query"),
-        ("list?cursor=next", 400, "bad_cursor"),
-        ("list?cursor=12", 400, "bad_cursor"),
-        ("units?state=worse", 400, "bad_query"),
-        ("units?state=", 400, "bad_query"),
-        ("shifts?unit=acme/app", 404, "unknown_unit"),
-        ("shifts?since=2999-01-01", 404, "not_found"),
-        ("shifts?state=worse", 400, "bad_query"),
-        ("tree", 400, "bad_query"),
-        ("tree?unit=acme/app", 404, "unknown_unit"),
-        ("budget?unit=acme/app&id=frames", 404, "unknown_unit"),
-        ("change?unit=acme/app&ref=work/lands", 404, "unknown_unit"),
+    // What it takes and refuses is onebudgetspec-ui's to say: a host that measured a
+    // repository, whose every question reaches the library, is held to the same.
+    let host = Host::new();
+    let spec = story();
+    host.publish(&spec);
+    host.run(
+        RUN,
+        &[Node::new("lands", REPOSITORY, &head('a')).landed(spec.commit(LANDS))],
+    );
+    let measuring = serve(host, &[]);
+    let library =
+        |question: &str| http::get(measuring.address, &format!("/api/v2/budgets/{question}"));
+    for route in ["units", "list", "shifts"] {
+        let refused = library(&format!("{route}?none=such")).json();
+        let said = refused["error"]["message"].as_str().expect("a message");
+        let (_, takes) = said.split_once("it takes ").expect("what the route takes");
+        for parameter in takes.split(", ") {
+            answered(&format!("{route}?{parameter}="));
+        }
+    }
+    for question in [
+        "list?unit=acme/other",
+        "list?since=yesterday",
+        "list?since=2026-09-08&until=2026-09-01",
+        "list?since=2999-01-01",
+        "list?state=dreadful",
+        "list?limit=0",
+        "list?limit=many",
+        "list?sort=size",
+        "list?sort=change&sort=name",
+        "list?sort=&sort=",
+        "list?cursor=next",
+        "list?cursor=99999",
+        "list?none=such",
+        "units?state=worse",
+        "units?state=",
+        "units?since=2999-01-01",
+        "shifts?unit=acme/other",
+        "shifts?since=2999-01-01",
+        "shifts?state=worse",
+        "tree",
+        "tree?unit=acme/other",
+        "budget?unit=acme/other&id=frames",
+        "change?unit=acme/other&ref=work/lands",
     ] {
-        let refused = ask(question);
-        assert_eq!(refused.status, status, "{question}: {}", refused.body);
-        assert_eq!(refused.json()["error"]["code"], code, "{question}");
+        let (refused, held_to) = (ask(question), library(question));
+        assert!(held_to.status >= 400, "{question}: {}", held_to.body);
+        assert_eq!(
+            (refused.status, &refused.json()["error"]["code"]),
+            (held_to.status, &held_to.json()["error"]["code"]),
+            "{question}: {} against {}",
+            refused.body,
+            held_to.body
+        );
     }
     let looked = http::post(server.address, "/api/v2/budgets/refresh", "{}");
     assert_eq!(looked.status, 200, "{}", looked.body);
