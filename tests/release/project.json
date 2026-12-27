@@ -84,7 +84,7 @@
     },
     "test-staged": {
       "//": "The journeys over the rehearsal\u2019s staged files, three at once and the longest first: each reads that tree and writes only its own, and one target starts them in the slot the rehearsal frees. Those that upload the rehearsal\u2019s build as their own pack a tree from its wheel rather than compiling the release graph natively a second time.",
-      "command": "node --test --test-concurrency=3 tests/release/publish-registries.test.mjs tests/release/whole-release.test.mjs tests/release/registries.test.mjs tests/release/whole-release-resumed.test.mjs tests/release/publication.test.mjs tests/release/rehearsal-failures.test.mjs",
+      "command": "node --test --test-concurrency=4 tests/release/publish-registries.test.mjs tests/release/whole-release.test.mjs tests/release/registries.test.mjs tests/release/whole-release-resumed.test.mjs tests/release/publication.test.mjs tests/release/rehearsal-failures.test.mjs",
       "dependsOn": [
         {
           "projects": ["dag-ui"],
