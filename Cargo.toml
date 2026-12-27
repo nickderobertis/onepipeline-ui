@@ -150,7 +150,7 @@ onebudgetspec-core = "0.4.5"
 # mounts the router and asks the same API which run a session was a judge of. It
 # links no onevcs and no llmlint-test. Exact, and the version `@llmlint/ui` is at in
 # apps/dag-ui/package.json: the page reads this router's answers by its own schema.
-llmlint-ui = "=0.4.29"
+llmlint-ui = "=0.4.30"
 # Move it only with `oneagentgraph`: this crate reads the store whose pointer that
 # library writes, and a requirement string cannot say "the same release" — so
 # `tests/packaging.rs` reconciles the two edges the lockfile records instead.

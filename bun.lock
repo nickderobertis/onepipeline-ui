@@ -6,7 +6,7 @@
       "name": "onepipeline-ui-workspace",
       "devDependencies": {
         "@biomejs/biome": "2.5.5",
-        "@llmlint/cli": "0.4.29",
+        "@llmlint/cli": "0.4.30",
         "@llmlint/test": "0.2.6",
         "@nx/eslint": "23.1.3",
         "@nx/eslint-plugin": "23.1.3",
@@ -35,7 +35,7 @@
       "name": "@onepipeline-ui/dag-ui",
       "version": "0.0.0-workspace",
       "dependencies": {
-        "@llmlint/ui": "0.4.29",
+        "@llmlint/ui": "0.4.30",
         "@onebudgetspec/ui": "0.3.1",
         "@oneharness/ui": "0.19.0",
         "@onepipeline-ui/dag-layout": "workspace:*",
@@ -420,15 +420,15 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@llmlint/cli": ["@llmlint/cli@0.4.29", "", { "dependencies": { "oneharness-cli": ">=0.14.0" }, "optionalDependencies": { "@llmlint/cli-darwin-arm64": "0.4.29", "@llmlint/cli-linux-arm64": "0.4.29", "@llmlint/cli-linux-x64": "0.4.29", "@llmlint/cli-win32-x64": "0.4.29" }, "bin": { "llmlint": "bin/llmlint.js" } }, "sha512-Q7SyGL5djjSAHrxzuvabUlQmIsjWwWNhvhPTQl8ijBMdpS+jVXEeRc6hDOTFRlQLmAO8DgwN89JtxYghA8mDCg=="],
+    "@llmlint/cli": ["@llmlint/cli@0.4.30", "", { "dependencies": { "oneharness-cli": ">=0.14.0" }, "optionalDependencies": { "@llmlint/cli-darwin-arm64": "0.4.30", "@llmlint/cli-linux-arm64": "0.4.30", "@llmlint/cli-linux-x64": "0.4.30", "@llmlint/cli-win32-x64": "0.4.30" }, "bin": { "llmlint": "bin/llmlint.js" } }, "sha512-5MY+u39lOJV2eo57vZqqhmZRRdSYZZbhW1JJnFFaqZuuXO0OY6XMjqgjE00JWv4RFDYi3tcSNaXY0VtttT4BLQ=="],
 
-    "@llmlint/cli-darwin-arm64": ["@llmlint/cli-darwin-arm64@0.4.29", "", { "os": "darwin", "cpu": "arm64" }, "sha512-ICdjlMPMXBhHE2HjACMQijkTkg9vZb8m8/DP1m9sZNhwHLi98EErU7W8V6FTGIoo0h+iIeA3Z5HLLUj2PLJcOw=="],
+    "@llmlint/cli-darwin-arm64": ["@llmlint/cli-darwin-arm64@0.4.30", "", { "os": "darwin", "cpu": "arm64" }, "sha512-RGdj+vDtrs1toZSpfHK0LEF+ZUdDrrdxVoKu37sYf3+jPmFDnN7NfGwlg1al4zg2GaRi0mJ1tHCvjLd9laX7Bw=="],
 
-    "@llmlint/cli-linux-arm64": ["@llmlint/cli-linux-arm64@0.4.29", "", { "os": "linux", "cpu": "arm64" }, "sha512-VhsNew6gaB+iUgw1lR3d39HH1q4X4wZejJFH/e9x3BZOnFUoo6dwygpfrn/kAQZD9wF54qbnLsdUTBmOotoeYg=="],
+    "@llmlint/cli-linux-arm64": ["@llmlint/cli-linux-arm64@0.4.30", "", { "os": "linux", "cpu": "arm64" }, "sha512-2Rshham9qlls3/ifXHq7QDlTN4OlgM2MrH0Z2oYOWt7M8kWN4mBETfzMuHzWWnf6aPKJnZ2myfQ+W6s7JPlVYQ=="],
 
-    "@llmlint/cli-linux-x64": ["@llmlint/cli-linux-x64@0.4.29", "", { "os": "linux", "cpu": "x64" }, "sha512-O/Gln6hs75OXV+vBEADODyIYaLD15ixscjy91R2RBqwioFTmJjqK8Jny1PiAYvtup5zBrYE1agn5+Mga12JEyw=="],
+    "@llmlint/cli-linux-x64": ["@llmlint/cli-linux-x64@0.4.30", "", { "os": "linux", "cpu": "x64" }, "sha512-LaB4BkO0loIqH9r1b7xLcb86+YCJUCvqf269eq8tZoUlvxBypuTIoBAJ/2gHyfk0R/QZc7JmFFuI/lZta8HVzQ=="],
 
-    "@llmlint/cli-win32-x64": ["@llmlint/cli-win32-x64@0.4.29", "", { "os": "win32", "cpu": "x64" }, "sha512-7NkqXHOSES48Sc4/MDqv8IhiHN3kd61j6NQWWYxlfGtVM9LUL4qW4bSus0V/FQOeAgs7LyxdOxI8Sz2rE0+Rcw=="],
+    "@llmlint/cli-win32-x64": ["@llmlint/cli-win32-x64@0.4.30", "", { "os": "win32", "cpu": "x64" }, "sha512-z8rG7WxuJme5wARmZaR+im4o0aiHH6OCa/+f/nltpN6mXEnxWQ1y826UpG2kr9KLtKjaNkxjZI1sDp0jCEpFrw=="],
 
     "@llmlint/test": ["@llmlint/test@0.2.6", "", { "dependencies": { "@llmlint/cli": ">=0.4.27" }, "optionalDependencies": { "@llmlint/test-darwin-arm64": "0.2.6", "@llmlint/test-linux-arm64": "0.2.6", "@llmlint/test-linux-x64": "0.2.6", "@llmlint/test-win32-x64": "0.2.6" }, "bin": { "llmlint-test": "bin/llmlint-test.js" } }, "sha512-has+jkM9KepHFSOyk49OvoUW31P+BG+FjSIyz/hqOCZ0AwqZN2RPnbJ3LBc5JlZajihcOD2YsT7KdDNu/Ygp0w=="],
 
@@ -440,7 +440,7 @@
 
     "@llmlint/test-win32-x64": ["@llmlint/test-win32-x64@0.2.6", "", { "os": "win32", "cpu": "x64" }, "sha512-iUA24JKs93imdFq9nYY1tW5wT/UO209Kc93sWr1GXhRqsMfLoke0CeO4m81a/ygq8ALB41lhgVPWEBN/Wge/AA=="],
 
-    "@llmlint/ui": ["@llmlint/ui@0.4.29", "", { "dependencies": { "diff": "10.0.1", "highlight.js": "11.13.0", "lowlight": "3.3.0" }, "peerDependencies": { "@oneharness/ui": ">=0.19.0 <1", "react": ">=18.3.0 <20", "react-dom": ">=18.3.0 <20" }, "optionalPeers": ["@oneharness/ui"] }, "sha512-/M7TtTF7Tuuzbsl5FwnuBtiS62bDzVFw6kQHAD1jS03EdC5p2NXtB2i8TY8PhQWFLpNCpDmcjkc1/M1vraaCrg=="],
+    "@llmlint/ui": ["@llmlint/ui@0.4.30", "", { "dependencies": { "diff": "10.0.1", "highlight.js": "11.13.0", "lowlight": "3.3.0" }, "peerDependencies": { "@oneharness/ui": ">=0.19.0 <1", "react": ">=18.3.0 <20", "react-dom": ">=18.3.0 <20" }, "optionalPeers": ["@oneharness/ui"] }, "sha512-YecjoGPaDCsdo4za1PAsveSdsffLD1a/pEMDRFNFtKBa4wnDu6xVdHXf82sxlIM4d8T7LO21gwAAfA9eAoY8Nw=="],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@0.2.4", "", { "dependencies": { "@emnapi/core": "^1.1.0", "@emnapi/runtime": "^1.1.0", "@tybys/wasm-util": "^0.9.0" } }, "sha512-9zESzOO5aDByvhIAsOy9TbpZ0Ur2AJbUI7UT73kcUTS2mxAMHOBaa1st/jAymNoCtvrit99kkzT1FZuXVcgfIQ=="],
 

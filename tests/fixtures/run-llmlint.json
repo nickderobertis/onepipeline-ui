@@ -10,7 +10,7 @@
     "id": "20260807T120000Z-0a1b2c3d-00112233445566778899aabb",
     "timestamp": "2026-08-07T12:00:00Z",
     "command": "lint",
-    "llmlint_version": "0.4.29",
+    "llmlint_version": "0.4.30",
     "exit_code": 1,
     "repository": "github.com/acme/shop",
     "directory": "/srv/workspace/llmlint/acme/shop/golden",
