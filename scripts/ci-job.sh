@@ -165,8 +165,23 @@ if [ "$job" = "read-latency" ]; then
   fi
   bash scripts/nx.sh run onepipeline-ui:ensure-sibling --outputStyle=static || exit $?
   for task in $tasks; do
+    [ "$task" != "$READ_LATENCY:test-journeys" ] || continue
     bash scripts/nx.sh run "$task" --exclude-task-dependencies --skip-nx-cache --outputStyle=static || exit $?
   done
+  # Demo: nothing is timed from here, so the large-corpus journeys and the browser
+  # tier share the runner, on the debug server test-linux compiled.
+  chmod +x target/dag-ui-api/debug/onepipeline-api target/dag-ui-api/debug/examples/budget-corpus || exit $?
+  bash scripts/nx.sh run dag-ui:build --skip-nx-cache --outputStyle=static || exit $?
+  (
+    status=0
+    bash scripts/nx.sh run "$READ_LATENCY:test-journeys" --exclude-task-dependencies --skip-nx-cache --outputStyle=static &
+    journeys=$!
+    for target in test test-isolation budgets; do
+      bash scripts/nx.sh run "dag-ui-e2e:$target" --exclude-task-dependencies --skip-nx-cache --outputStyle=static || status=$?
+    done
+    wait "$journeys" || status=$?
+    exit "$status"
+  ) || exit $?
   exit 0
 fi
 
@@ -184,7 +199,7 @@ if [ "$job" = "test-linux" ]; then export WHEEL_BUILD_CPU_SHARES=2621; fi
 # The selection, as Nx's own task graph rather than a reading of its output.
 # No arrays: macOS runs this under bash 3.2, where an empty one is unbound.
 nx_run() {
-  if [ "$job" = "test-linux" ]; then set -- --exclude "$READ_LATENCY" "$@"; fi
+  if [ "$job" = "test-linux" ]; then set -- --exclude "$READ_LATENCY,dag-ui-e2e" "$@"; fi
   if [ "$tier" = "broader" ]; then
     bash scripts/nx.sh run-many -t "$targets" "$@"
   else
