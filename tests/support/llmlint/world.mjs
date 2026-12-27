@@ -14,7 +14,7 @@
  *   directory     everything but the runs is written under it
  *   runs          the runs root, whose runs are already written
  *   lints         [{id, run, node, repository, failing, passing, shared, batch,
- *                   recorded, rules}], those with one `together` started at one moment
+ *                   recorded, rules, member}], those with one `together` started at one moment
  *   suites        [{id, run, node, repository}]
  *   workers       [{run, node, role}]: a session that is not llmlint's
  *
@@ -22,7 +22,8 @@
  * from acme/shared-rules, of which the first fails; `batch` is how many rules one
  * session judges, and `recorded: false` turns llmlint's history off. Its rules are its
  * own file's, which is part of what llmlint knows a rule by, unless `rules` names the
- * file that lints of one repository share.
+ * file that lints of one repository share. `member` is the conversation of the graph's
+ * llmlint member that ran it, as its runner labels the sessions it starts.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -96,7 +97,7 @@ const base = {
 };
 
 /** What the engine tells a dispatch of `node`, or the run's own observer, beside `base`. */
-const dispatched = ({ run, node }) => ({
+const dispatched = ({ run, node, member }) => ({
   ONEHARNESS_HISTORY_POINTER_FILE: join(
     world.runs,
     run,
@@ -111,6 +112,7 @@ const dispatched = ({ run, node }) => ({
           "onepipeline.scope=node",
           "onepipeline.attempt=1",
         ]),
+    ...(member === undefined ? [] : [`session=${member}`]),
   ].join(","),
 });
 

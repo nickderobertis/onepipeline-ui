@@ -87,6 +87,47 @@ test("a failing rule in the panel leads to its history, and an evaluation there 
   ).toBeVisible();
 });
 
+test("a run made by no node, or in a run no longer here, names no node to open", async ({
+  page,
+}) => {
+  world = await startLlmlintWorld("nameless", {
+    lints: [{ id: "node", failing: 1, passing: 1 }],
+  });
+  const { runs } = world.work({
+    lints: [
+      { id: "observer", failing: 1, passing: 2, observer: true },
+      { id: "removed", failing: 1, passing: 3, removed: true },
+    ],
+  });
+  // The page reads who made a run apart from the run it draws, so both are waited for.
+  const read: string[] = [];
+  page.on("requestfinished", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/llmlint/run"))
+      read.push(decodeURIComponent(request.url()));
+  });
+  await openResult(page, world, judgeOf(world).historyId);
+  await resultOf(page).getByRole("link", { name: "Open run" }).click();
+  await expect(madeBy(page)).toBeVisible();
+  const run = rulesPage(page).getByRole("article", { name: "Run" });
+  for (const [id, said] of [
+    [runs.observer, "1 of 3 failed"],
+    [runs.removed, "1 of 4 failed"],
+  ] as const) {
+    if (id == null) throw new Error("a recorded run");
+    // Within the page as it is, which already knows the runs of this host.
+    await page.evaluate((to) => {
+      window.location.hash = to;
+    }, `#/runs/${id}`);
+    await expect(run).toContainText(said);
+    await expect
+      .poll(() => read.filter((url) => url.includes(id)).length)
+      .toBeGreaterThanOrEqual(2);
+    await expect(
+      rulesPage(page).getByRole("link", { name: /^Open node/u }),
+    ).toHaveCount(0);
+  }
+});
+
 test("the sidebar opens the page, its entries inside its padding, titled llmlint", async ({
   page,
 }) => {

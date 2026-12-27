@@ -37,6 +37,8 @@ const RECORDED_AT = "/srv/storefront";
 
 export const LINT_RUN = "storefront-run";
 export const LINT_NODE = "payment";
+/** The run of a lint whose run is no longer here. */
+const REMOVED_RUN = "removed-run";
 
 const servedSchema = z.object({
   published: z.string().min(1),
@@ -70,6 +72,10 @@ export interface Lint {
   readonly recorded?: boolean;
   /** Whether the run's own observer ran it, rather than the node's worker. */
   readonly observer?: boolean;
+  /** The conversation of the llmlint member that ran it, where one did. */
+  readonly member?: string;
+  /** Whether the run it was made in has since been removed from this host. */
+  readonly removed?: boolean;
 }
 
 export interface Work {
@@ -133,16 +139,18 @@ export async function startLlmlintWorld(
   const directory = mkdtempSync(join(tmpdir(), `dag-ui-e2e-llmlint-${name}-`));
   const record = (runs: string, more: Work): Recorded => {
     const by = { run: LINT_RUN, node: LINT_NODE };
-    return recordedSchema.parse(
+    mkdirSync(join(runs, REMOVED_RUN), { recursive: true });
+    const recorded = recordedSchema.parse(
       JSON.parse(
         execFileSync(process.execPath, [WORLD], {
           input: JSON.stringify({
             directory,
             runs,
-            lints: more.lints?.map(({ observer, ...lint }) => ({
+            lints: more.lints?.map(({ observer, removed, ...lint }) => ({
               repository: "acme/storefront",
               ...lint,
               ...(observer ? { run: LINT_RUN } : by),
+              ...(removed ? { run: REMOVED_RUN } : {}),
             })),
             suites: more.suites?.map((id) => ({
               id,
@@ -155,6 +163,8 @@ export async function startLlmlintWorld(
         }),
       ),
     );
+    rmSync(join(runs, REMOVED_RUN), { recursive: true });
+    return recorded;
   };
   // Asked for nothing first, for where a server is to read from.
   const { history, suite_history, llmlint, llmlint_test, ...links } = record(

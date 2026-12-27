@@ -414,15 +414,22 @@ test("an llmlint member's own conversation opens on the result of the session it
   page,
 }) => {
   const served = await startLlmlintWorld("member", {
-    lints: [{ id: "one", failing: 1, passing: 2 }],
+    lints: [
+      { id: "one", failing: 1, passing: 2 },
+      { id: "listed", failing: 2, passing: 2, member: "lint-listed" },
+    ],
   });
   world = served;
   served.relay("lint-named", judgesOf(served)[0]?.session);
+  // Its turns name no session, which is found by the member its own record names.
+  served.relay("lint-listed");
   served.relay("lint-unnamed");
   const open = (conversation: string) =>
     page.goto(`${nodeAddress(served)}&event=dispatch.${conversation}`);
   await open("lint-named");
   await expect(resultOf(page).getByText("1 of 3 failed")).toBeVisible();
+  await open("lint-listed");
+  await expect(resultOf(page).getByText("2 of 4 failed")).toBeVisible();
   await open("lint-unnamed");
   await expect(resultOf(page)).toContainText("Results not recorded");
 });
