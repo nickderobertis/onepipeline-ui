@@ -237,6 +237,17 @@ request and reports that nothing was dropped between a pair it was never asked
 about. The cross-platform legs skip that comparison on the terms they skip
 coverage — it is a property of the payload, not of the platform.
 
+**llmlint's four pins move together, and its journeys run the released tools.** The
+crate `llmlint-ui`, `@llmlint/ui`, `@llmlint/sdk` and `@llmlint/cli` are one llmlint
+release: the page checks the router's answers by its own copy of that release's schema.
+`@llmlint/test` and `onevcs-cli` are programs the router runs, never linked, because a
+second onevcs or an llmlint-test in the lock would bring another libgit2
+(`tests/e2e/llmlint.rs` holds the lock to that). The histories those journeys read are
+recorded by these tools (`tests/support/llmlint/world.mjs`), only the billed model
+program stood in for, and the servers the journeys start are told of a history of their own
+(`tests/support/llmlint_host.rs`, `serve-fixture.mjs`): without that it would serve, and
+start the plugins of, whoever runs the suite.
+
 **`oneagentgraph` is not pinned here: the SDK's requirement decides it and the
 lock follows.** Cargo unifies one version of it across this crate and
 `onepipeline`, and that library has shipped a breaking field in a *patch*
