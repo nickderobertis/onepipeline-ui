@@ -539,9 +539,21 @@ _crate-lint:
 # from the cache and runs nothing. `_crate-coverage` merges every tier's report and
 # holds the union to the floor. A tier replayed from the cache and one that just
 # ran are the same input to it, so its result does not depend on which were which.
+# The compiler forwarder every instrumented build runs through, compiled once.
+# `scripts/coverage-unit.sh` compiles it when it is missing, under a name rustc cuts
+# to the same object files in every copy, and all the tiers start together once the
+# server they wait on is built: two compiling at once lost each other's objects
+# ("undefined symbol: main", CI run 52129834980). So one compiles it and the rest
+# wait. Without `flock` nothing here is instrumented (scripts/coverage-unit.sh).
+_coverage-forwarder:
+    @mkdir -p target
+    @if [ -x target/llvm-cov-target/coverage-rustc ] || ! command -v flock >/dev/null 2>&1; then exit 0; fi; \
+      flock target/coverage-forwarder.lock bash scripts/coverage-unit.sh --cargo -- --version >/dev/null
+
 # One instrumented tier of the crate's suite, its LCOV report left for `coverage`.
 [positional-arguments]
 _tier-test-covered profile:
+    @just _coverage-forwarder
     @NEXTEST_PROFILE="$1" bash scripts/coverage-unit.sh "$1" -- nextest --locked \
       || { echo "the $1 tier failed — the failing tests are listed above" >&2; exit 1; }
 
