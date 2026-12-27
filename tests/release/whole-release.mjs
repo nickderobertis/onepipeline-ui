@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -14,9 +15,9 @@ import { after, before, describe, test } from "node:test";
 import { plan } from "../../scripts/release.mjs";
 import {
   carrierIn,
+  copyRehearsed,
   fileOf,
   linuxPlan,
-  packRehearsed,
   TAG,
   VERSION,
 } from "./rehearsal.mjs";
@@ -39,7 +40,8 @@ import {
 // The arm64 Linux, macOS and Windows files are staged as their jobs would stage
 // them, from this host's x86_64 Linux build renamed to their planned names and
 // npm metadata: this host can run their uploads, not their builds or their
-// verify.
+// verify. Their npm packages carry a stand-in for the binary, because nothing here
+// runs one and every upload, listing and fetch pays for its size.
 //
 // Each caller is a file of its own, so `onepipeline-ui-release:test-staged` runs
 // the two releases at once; `slug` names the trees this one stages, which the
@@ -74,7 +76,19 @@ export function wholeRelease({ slug, name, seeded, count }) {
     ];
 
     before(() => {
-      OUT = packRehearsed();
+      OUT = copyRehearsed();
+      const work = join(trees, "npm-package");
+      rmSync(work, { recursive: true, force: true });
+      mkdirSync(work, { recursive: true });
+      execFileSync("tar", ["-xzf", staged(fileOf("npm")), "-C", work]);
+      const [binary] = readdirSync(join(work, "package/bin"));
+      writeFileSync(
+        join(work, "package/bin", binary),
+        "#!/bin/sh\necho 'a stand-in for a binary this host cannot run' >&2\nexit 1\n",
+      );
+      const manifest = JSON.parse(
+        readFileSync(join(work, "package/package.json"), "utf8"),
+      );
       for (const job of foreign) {
         rmSync(outs[job], { recursive: true, force: true });
         for (const artifact of plans[job].artifacts) {
@@ -83,12 +97,6 @@ export function wholeRelease({ slug, name, seeded, count }) {
           if (artifact.kind === "wheel")
             writeFileSync(file, readFileSync(staged(fileOf("wheel"))));
           else if (artifact.kind === "npm") {
-            const work = join(outs[job], "npm-package");
-            mkdirSync(work, { recursive: true });
-            execFileSync("tar", ["-xzf", staged(fileOf("npm")), "-C", work]);
-            const manifest = JSON.parse(
-              readFileSync(join(work, "package/package.json"), "utf8"),
-            );
             const [os, cpu] = artifact.package
               .replace("onepipeline-api-cli-", "")
               .split("-");
@@ -102,7 +110,6 @@ export function wholeRelease({ slug, name, seeded, count }) {
               }),
             );
             execFileSync("tar", ["-czf", file, "-C", work, "package"]);
-            rmSync(work, { recursive: true });
           } else writeFileSync(file, `${artifact.file}\n`);
         }
       }

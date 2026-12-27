@@ -67,6 +67,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -117,6 +118,24 @@ const accepted = (registry, file) =>
 const downloaded = (registry, file) =>
   appendFileSync(join(state, "served.log"), `${registry} ${file}\n`);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+// The digests a registry records for a file, taken once per write of it: a real
+// one keeps them, and a release's reads ask for a 36 MB package's hundreds of times.
+const digests = new Map();
+function digestsOf(path) {
+  const { ino, size, mtimeNs, ctimeNs } = statSync(path, { bigint: true });
+  const written = `${ino} ${size} ${mtimeNs} ${ctimeNs}`;
+  const known = digests.get(path);
+  if (known?.written === written) return known;
+  const bytes = readFileSync(path);
+  const taken = {
+    written,
+    sha256: sha256(bytes),
+    integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+    shasum: createHash("sha1").update(bytes).digest("hex"),
+  };
+  digests.set(path, taken);
+  return taken;
+}
 // Every name a client hands over becomes a path under STATE_DIR, so each is
 // held to what a registry would accept before it is used as one.
 const FILE = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
@@ -208,7 +227,7 @@ async function pypi(request, response, path) {
         packagetype: "bdist_wheel",
         url: `http://${request.headers.host}/files/${filename}`,
         digests: {
-          sha256: sha256(readFileSync(join(state, "pypi", filename))),
+          sha256: digestsOf(join(state, "pypi", filename)).sha256,
         },
       })),
     });
@@ -218,7 +237,7 @@ async function pypi(request, response, path) {
     const links = wheels()
       .filter((f) => projectOf(f) === normalize(match[1]))
       .map((f) => {
-        const hash = sha256(readFileSync(join(state, "pypi", f)));
+        const hash = digestsOf(join(state, "pypi", f)).sha256;
         return `<a href="/files/${f}#sha256=${hash}">${f}</a>`;
       });
     if (!links.length) return reply(response, 404, "Not Found", "text/plain");
@@ -259,13 +278,15 @@ function packument(host, pkg) {
     const manifest = JSON.parse(
       readFileSync(join(state, "npm", pkg, `${version}.json`), "utf8"),
     );
-    const tarball = readFileSync(join(state, "npm", pkg, `${version}.tgz`));
+    const { integrity, shasum } = digestsOf(
+      join(state, "npm", pkg, `${version}.tgz`),
+    );
     versions[version] = {
       ...manifest,
       dist: {
         tarball: `http://${host}/npm/${pkg}/-/${pkg}-${version}.tgz`,
-        integrity: `sha512-${createHash("sha512").update(tarball).digest("base64")}`,
-        shasum: createHash("sha1").update(tarball).digest("hex"),
+        integrity,
+        shasum,
       },
     };
   }

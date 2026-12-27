@@ -4,12 +4,11 @@
 // `onepipeline-ui-release:test-staged` read them afterwards, several at once in a
 // target that depends on it, so none waits behind the rest.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { plan } from "../../scripts/release.mjs";
-import { platformSbom, ROOT, version } from "./support.mjs";
+import { ROOT, version } from "./support.mjs";
 
 export const VERSION = version();
 export const TAG = `v${VERSION}`;
@@ -43,30 +42,17 @@ export function requireRehearsal() {
   );
 }
 
-// The rehearsal's wheel, under the release's planned carrier name, packed into a
-// new tree of the caller's own: a journey uploads from that tree while others
-// read the rehearsal's. The caller removes it.
-export function packRehearsed() {
+// The carriers the rehearsal packed from its wheel, copied into a new tree of the
+// caller's own: a journey uploads from that tree while others read the
+// rehearsal's. Copied rather than packed again: release-package.py made them there
+// with the arguments it would get here, and compressing the binary into the archive
+// and the npm package a second time told a journey nothing. The caller removes it.
+export function copyRehearsed() {
   requireRehearsal();
   const out = mkdtempSync(join(ROOT, "target/publication-"));
-  const wheel = join(out, fileOf("wheel").file);
-  copyFileSync(staged(fileOf("wheel")), wheel);
-  execFileSync(
-    "python3",
-    [
-      "scripts/release-package.py",
-      "--target",
-      TARGET,
-      "--wheel",
-      wheel,
-      "--out",
-      out,
-      "--tag",
-      TAG,
-      "--sbom",
-      platformSbom(out, TARGET),
-    ],
-    { cwd: ROOT, stdio: "pipe" },
-  );
+  cpSync(OUT, out, {
+    recursive: true,
+    filter: (path) => !path.startsWith(join(OUT, "build-")),
+  });
   return out;
 }

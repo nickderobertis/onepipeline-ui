@@ -14,9 +14,9 @@ import { after, before, describe, test } from "node:test";
 import { cmdRuns, windowsHost } from "./doubles/windows-host.mjs";
 import {
   carrierIn,
+  copyRehearsed,
   fileOf,
   linuxPlan,
-  packRehearsed,
   TAG,
   TARGET,
   VERSION,
@@ -34,7 +34,7 @@ import {
 let OUT;
 const staged = (artifact) => carrierIn(OUT, artifact);
 before(() => {
-  OUT = packRehearsed();
+  OUT = copyRehearsed();
 });
 after(() => {
   if (OUT) rmSync(OUT, { recursive: true, force: true });
