@@ -604,12 +604,48 @@ fn real_task(job: &str) -> &'static str {
     }
 }
 
+/// The one unit test file of the browser view the run journey's copy keeps.
+const KEPT_VIEW_TEST: &str = "apps/dag-ui/src/lib/budgetsRoute.test.ts";
+
+/// A scratch workspace whose base has none of the frontend's tests but
+/// `KEPT_VIEW_TEST`, with `change` committed on top of it.
+///
+/// The run journey asks which tasks a job runs, and its frontend targets run for
+/// real. Over every spec that was the view's whole unit suite and three lints of
+/// every browser journey, half of the journey's 235 CPU-seconds, for tests that
+/// `dag-ui:test` and the `lint` job run themselves. Out of the base rather than in
+/// the change, so what the change selects is what it selects in this repository.
+fn workspace_with_one_frontend_test(change: &str) -> Workspace {
+    let mut workspace = Workspace::new();
+    let tests = workspace.git(&[
+        "ls-files",
+        "apps/*.test.ts",
+        "apps/*.test.tsx",
+        "apps/*.spec.ts",
+    ]);
+    let dropped: Vec<&str> = tests
+        .lines()
+        .filter(|path| *path != KEPT_VIEW_TEST)
+        .collect();
+    assert_eq!(
+        dropped.len() + 1,
+        tests.lines().count(),
+        "{KEPT_VIEW_TEST} is not one of the frontend's tests: {tests}"
+    );
+    workspace.git(&[&["rm", "--quiet", "--"], dropped.as_slice()].concat());
+    workspace.git(&["commit", "--quiet", "--no-verify", "-m", "the base"]);
+    workspace.base = workspace.git(&["rev-parse", "HEAD"]);
+    workspace.git(&["update-ref", "refs/remotes/origin/main", &workspace.base]);
+    workspace.change(change);
+    workspace
+}
+
 /// Every recipe runs what it selected, nothing of an unreached project, and
 /// exits non-zero when a selected target fails — here every crate target, whose
 /// toolchain refuses, while the TypeScript targets run for real.
 #[test]
 fn a_job_runs_what_it_selects_and_a_failing_target_fails_it() {
-    let workspace = workspace(Some(RUN_CHANGED));
+    let workspace = workspace_with_one_frontend_test(RUN_CHANGED);
     for job in ["lint", "test-windows", "test-macos", "test-linux"] {
         let run = recipe(&workspace, &format!("ci-{job}"), &[], true);
         assert!(
