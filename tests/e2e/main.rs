@@ -10,7 +10,8 @@
 //! asserts on its exit code, stdout, and stderr; `server` starts that binary on
 //! a real port over a directory the onepipeline SDK itself writes and reads the
 //! bytes it serves; `budgets` does so over onebudgetspec's own histories, asked
-//! for through its provider protocol; `linked_report` builds that binary with `cargo auditable`
+//! for through its provider protocol; `llmlint` does so over histories the released
+//! llmlint and llmlint-test recorded; `linked_report` builds that binary with `cargo auditable`
 //! and reads back the dependency record it embedded, and serves a run the
 //! linked engine drove; `packaging` assembles the real npm packages with
 //! `scripts/npm-build.mjs` and runs the real launcher under node, resolving the
@@ -60,6 +61,8 @@ mod judged_tier;
 mod launching_session;
 mod linked_report;
 mod live;
+#[cfg(unix)]
+mod llmlint;
 // llmlint: ignore-block[e2e_not_mocked] the real `docker run` is a manylinux
 // image compiling the whole release binary, minutes per target, which ci.yml's
 // `test-linux` runs for real (its `wheel-smoke` target) — then installs and
@@ -104,6 +107,8 @@ mod http;
 mod journal_schema;
 #[path = "../support/launching_sessions.rs"]
 mod launching_sessions;
+#[path = "../support/llmlint_host.rs"]
+mod llmlint_host;
 #[path = "../support/listings.rs"]
 mod listings;
 #[path = "../support/live_journal.rs"]

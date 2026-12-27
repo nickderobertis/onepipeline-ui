@@ -462,6 +462,10 @@ impl Serving {
             // where nothing is configured; a journey that wants a user layer
             // names one.
             .env("XDG_CONFIG_HOME", workspace.path().join("config"))
+            // Nor what llmlint and llmlint-test recorded on this host, nor any program
+            // that adds to it: this workspace's own, empty, and nothing to ask, unless
+            // a journey names one.
+            .envs(crate::llmlint_host::unasked(workspace.path()))
             // Nor the operator's oneharness history, which the server reads the
             // session that launched a run from: this workspace's own, empty
             // until a journey records a session there ([`HISTORY_DIR`]).

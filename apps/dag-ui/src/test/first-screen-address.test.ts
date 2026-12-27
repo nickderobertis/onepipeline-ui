@@ -85,6 +85,7 @@ describe("the first screen subscribes the view the app would", () => {
     ["?run=r&page=host", "/"],
     ["?run=r", "/human-items"],
     ["?run=r", "/budgets"],
+    ["?run=r", "/rules"],
     ["?run=r&node=build&tab=task", "/"],
   ];
   for (const [search, path] of notDrawn)

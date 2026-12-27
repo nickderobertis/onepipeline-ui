@@ -52,6 +52,11 @@ import { StoredArtifact, servableArtifact } from "../../lib/StoredArtifact";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import { useRead } from "../../lib/useRead";
+import {
+  type OpenedSession,
+  SessionResult,
+  useSessionLlmlint,
+} from "../llmlint";
 import { conversationItemId, workerTurnNumber } from "./dispatch-list";
 import { ItemHeading } from "./item-reading";
 import { ReleaseRecord } from "./release";
@@ -61,6 +66,7 @@ import {
   editAuthor,
   holdReasonLabel,
   holdReasonsOf,
+  LLMLINT_TRANSPORT,
   surfaceStatus,
   type TimelineRow,
 } from "./timeline-model";
@@ -163,10 +169,19 @@ export function TimelineItemDetail({
       ? servableArtifact(reference.value)
       : undefined;
 
+  const llmlint = useSessionLlmlint(
+    client,
+    runId,
+    sessionOpenedBy(row, reference, harness, node?.id),
+  );
+  // An llmlint session opens on its result, so nothing in its transcript is scrolled to.
+  const opensOnResult = llmlint.state !== "none" && row?.rowKind !== "event";
+
   return (
     <section aria-label="Timeline item detail" className="timeline-detail">
       <ScrollArea className="h-full">
         <div className="p-[22px] max-sm:p-3" ref={stickToLastLine}>
+          <SessionResult key={row?.id} reading={llmlint} />
           {row === undefined ? (
             <div className="detail-placeholder">
               <ListTree size={30} />
@@ -188,6 +203,7 @@ export function TimelineItemDetail({
               }
               {...(node === undefined ? {} : { node })}
               {...(onOpenItem === undefined ? {} : { onOpenItem })}
+              opensAtTop={opensOnResult}
               row={row}
               transcript={transcript}
             />
@@ -195,7 +211,7 @@ export function TimelineItemDetail({
             <HarnessConversation
               artifactId={harness}
               client={client}
-              focusFirstPrompt
+              focusFirstPrompt={!opensOnResult}
               runId={runId}
             />
           ) : (
@@ -549,6 +565,7 @@ function Session({
   fromJudgeRow,
   node,
   onOpenItem,
+  opensAtTop = false,
   row,
   transcript,
 }: {
@@ -560,6 +577,8 @@ function Session({
   readonly fromJudgeRow: boolean;
   readonly node?: NodeView;
   readonly onOpenItem?: (id: string) => void;
+  /** Whether what stands above it is what the reader opened: no item is marked. */
+  readonly opensAtTop?: boolean;
   /** The timeline item it was opened from; absent for a conversation opened whole. */
   readonly row?: TimelineRow;
   readonly transcript: Transcript;
@@ -600,7 +619,8 @@ function Session({
     },
     [containerRef],
   );
-  const focus = row === undefined ? undefined : focusOf(row, plotted);
+  const focus =
+    row === undefined || opensAtTop ? undefined : focusOf(row, plotted);
   // The frame a transcript lands in draws its first turn alone where nothing
   // further down is marked — every span opens at its first turn's prompt — and
   // the rest of the page's turns follow in a render the browser can interrupt.
@@ -1546,6 +1566,35 @@ function referenceOf(row: TimelineRow): TimelineReference | undefined {
   if (row.rowKind === "span") return row.span.reference;
   if (row.rowKind === "event") return row.event.reference;
   return undefined;
+}
+
+/** The session a row opens, as llmlint's record of it can be asked for. */
+function sessionOpenedBy(
+  row: TimelineRow | undefined,
+  reference: TimelineReference | undefined,
+  historyId: string | undefined,
+  node: string | undefined,
+): OpenedSession | undefined {
+  const of = node === undefined ? {} : { node };
+  if (historyId !== undefined) return { historyId, ...of };
+  if (
+    reference?.kind !== "conversation" ||
+    row === undefined ||
+    row.rowKind === "group" ||
+    row.transport !== LLMLINT_TRANSPORT
+  )
+    return undefined;
+  const records = row.rowKind === "event" ? [row.event] : row.span.events;
+  return {
+    conversation: reference.value,
+    sessions: records.flatMap(({ kind, fields }) =>
+      kind === "oneharness-session" &&
+      typeof fields?.history_session === "string"
+        ? [fields.history_session]
+        : [],
+    ),
+    ...of,
+  };
 }
 
 function stepOf(row?: TimelineRow): string | undefined {

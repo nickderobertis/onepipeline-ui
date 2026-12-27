@@ -44,6 +44,8 @@ export function RunNavigation({
   onBudgets,
   budgetsCurrent = false,
   budgetsBadge,
+  onRules,
+  rulesCurrent = false,
   hiddenKinds,
   onKindsChange,
   updates,
@@ -78,6 +80,9 @@ export function RunNavigation({
   readonly budgetsCurrent?: boolean;
   /** Counts the budgets that are worse and not yet fixed over the repositories it covers. */
   readonly budgetsBadge?: ReactNode;
+  /** Open the Rules page, a view of its own as the Budgets page is. */
+  readonly onRules?: () => void;
+  readonly rulesCurrent?: boolean;
   readonly hiddenKinds: readonly string[];
   readonly onKindsChange: (kinds: readonly string[]) => void;
   /** The navigation's own update setting, under the kinds. */
@@ -155,6 +160,15 @@ export function RunNavigation({
               >
                 Budgets
                 {budgetsBadge}
+              </Button>
+            )}
+            {onRules && (
+              <Button
+                aria-current={rulesCurrent ? "page" : undefined}
+                onClick={onRules}
+                variant="ghost"
+              >
+                Rules
               </Button>
             )}
           </div>

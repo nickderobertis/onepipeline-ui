@@ -180,10 +180,10 @@ Select a run, then:
   that says nothing about having more beside it.
 - select a node in the graph or keyboard-accessible node list to open its
   **timeline view** (below).
-- **Agents** is every agent the run launched, described in
-  [The agents a run launched](#the-agents-a-run-launched): each oneharness session
-  under any of its launches, whatever the repository's agent structure, opening to
-  its transcript.
+- every agent the run launched is a session on these timelines, whatever the
+  repository's agent structure, described in
+  [The agents a run launched](#the-agents-a-run-launched), and one that llmlint
+  started opens on [what llmlint decided](#what-llmlint-decided).
 
 **One reading, at three scopes.** The same plot, the same lane words and the same
 clock are used for the whole run, for one node, and for one conversation, and each
@@ -303,38 +303,50 @@ node, the observer graph, the drafting graph — so that every oneharness turn u
 it, however the repository wired it, appends one line to the run's own **pointer
 file** saying where its session went. **The transcripts stay in each oneharness's
 own store**: the engine names no store, a repository's own `history_dir` or the
-platform default is honoured untouched, and the pointer line says which. The
-**Agents** panel is that file read back through `GET /api/v2/runs/{run}/agents`,
-and it shows every agent the run launched without the repository having configured
-anything for it.
+platform default is honoured untouched, and the pointer line says which. That
+file is read back through `GET /api/v2/runs/{run}/agents` and its node route, and the
+timelines draw what it names without the repository having configured anything for it.
+How many sessions it names is the run detail's `agent_count`.
 
-- **The run's Agents tab** lists every session, **grouped by scope and attempt**:
-  the node dispatches by their attempt, then the observer, then the change request
-  author, in the engine's own scope order — a word the engine stamps that this build
-  has never seen heads a group of its own rather than being dropped. Each session
-  shows its name, the labels a reader wants — the node and the step the engine
-  stamped, and every label the repository stamped beside them, such as a `role`,
-  under the word it chose — the harness runs it recorded by their configured
-  harness ids, and when it started. The count beside the heading is the run
-  detail's own `agent_count`, so a reader can hold the listing to it: a run with no
-  pointer file is `0 agents` and `No agents launched.`, never an error, and a
-  pointer file the server could not read is the engine's refusal, shown as returned,
-  with no count beside it rather than a zero.
-- **A node's Agents tab** is `GET .../nodes/{node}/agents`: the sessions that
-  node's dispatches wrote, and none for a node that dispatched nothing.
-- **Open transcript** on a harness run opens it through the conversation view the
-  app already has for a `oneharness_session` artifact — `GET
-  /api/v2/runs/{run}/artifacts/{history_id}`, asked for under the run the entry
-  names and by the harness run's history id alone. The server resolves that
-  through the three fields the pointer line carries in the same spelling as a
-  relayed session record, in the store the line names; no path on the host reaches
-  the browser, and a session the store no longer holds says so in place of the
-  conversation.
+- **A node's sessions are rows of its dispatches**, in the turn they started in, and
+  the observer's, which belong to no node, are on Overall's run-level timeline.
+- **Opening one** shows its transcript through the conversation view the app has for a
+  `oneharness_session` artifact: `GET /api/v2/runs/{run}/artifacts/{history_id}`,
+  asked for by the harness run's history id alone. The server resolves that through the
+  three fields the pointer line carries, in the store the line names; no path on the
+  host is asked for by the browser, and a session the store no longer holds says so in
+  place of the conversation.
 
-`e2e/dag-ui-controls.spec.ts` drives the run's, a node's and a project's agents
+`apps/dag-ui-e2e/dag-ui-controls.spec.ts` opens an observer's and a node's sessions
 against the real API over runs whose pointer files the fixture wrote beside their
-journals, opening one session's transcript from the run and another from the
-project page, and holds both counts to the sessions those files name.
+journals.
+
+## What llmlint decided
+
+A session one of llmlint's judges had opens on the llmlint run it belongs to, above its
+transcript, from its node's timeline and from Overall's. From the top: how many failed,
+the diff judged and **Open run**; every outcome as a bar and counts; the failures with
+their reasons and lines, three of them until the rest are asked for; and the rule set,
+one closed line for each source. The rules this conversation judged are marked. It is
+`@llmlint/ui`'s own `RunView`, over `GET /api/v2/runs/{run}/llmlint`, which matches the
+session by its recorded name and by nothing else.
+
+A session is known to be llmlint's by the `role` label llmlint gives it. One that neither
+llmlint nor llmlint-test has a record of says "Results not recorded", and a history that
+cannot be read "Results unavailable", each with why in its tooltip. Any other session
+shows nothing of this. The result is read when the panel opens and never before: a run's
+first answer carries none of it.
+
+**The Rules page**, at `/rules` from the sidebar, is `@llmlint/ui`'s explorer over the
+mounted API: every rule, run, test case and suite run recorded on this host, each view at
+an address of its own in the page's hash. It offers no Storage view, because this API
+removes nothing, and no Test cases where the server finds no llmlint-test. A run that a
+node of a run here made names that node and opens it. It looks for new runs when it is
+opened, returned to or refreshed, never on a timer, so the header's update setting is not
+shown there.
+
+`apps/dag-ui-e2e/dag-ui-llmlint-session.spec.ts` and `dag-ui-rules-page.spec.ts` drive
+both over histories the released llmlint, llmlint-test and oneharness record.
 
 ## The graph timeline
 
@@ -743,6 +755,8 @@ being photographed.
 | `47-budget-overall` | the run's budgets tile among its metrics, and its three largest changes drawn against their baselines |
 | `48-budget-node-tab` | a node's Budgets tab: each budget it changed, its value drawn against its baseline and expected range |
 | `49-budgets-page` | the Budgets page: open regressions and the largest changes over every repository the runs changed |
+| `50-llmlint-session` | an llmlint session's panel: how the run it belongs to came out, its first failures and its rule set, above the transcript |
+| `51-llmlint-run` | the Rules page on one llmlint run: its failures, the diff they are in, and the node that made it |
 
 The tier asserts nothing beyond having reached each surface with its real reads landed:
 it is the operator's eyes, and `e2e/dag-ui-navigation.spec.ts` is what holds the

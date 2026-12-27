@@ -224,6 +224,11 @@ const budgetViews = (changed: object = {}) => ({
   host_load: { start: load, end: load },
 });
 
+const llmlintViews = (changed: object = {}) => ({
+  views: { session: budgetView(0.6), rules: budgetView(0.8), ...changed },
+  host_load: { start: load, end: load },
+});
+
 const WORKLOAD = {
   runs: workload.runs,
   write_spacing_s: workload.write_spacing_s,
@@ -232,10 +237,19 @@ const WORKLOAD = {
   budget_repositories: workload.budget_repositories,
   budgets_per_repository: workload.budgets_per_repository,
   budget_commits: workload.budget_commits,
+  llmlint_nodes: workload.llmlint_nodes,
+  llmlint_runs_per_node: workload.llmlint_runs_per_node,
+  llmlint_conversations: workload.llmlint_conversations,
+  llmlint_history_runs: workload.llmlint_history_runs,
+  llmlint_repositories: workload.llmlint_repositories,
+  llmlint_rules: workload.llmlint_rules,
+  llmlint_outcomes: workload.llmlint_outcomes,
+  llmlint_suite_runs: workload.llmlint_suite_runs,
+  llmlint_case_runs: workload.llmlint_case_runs,
 };
 
 const telemetry = (overrides: object = {}) => ({
-  schema_version: 3,
+  schema_version: 4,
   recorded_at: "2026-11-07T00:00:00.000Z",
   commit: "a".repeat(40),
   dirty: false,
@@ -246,6 +260,7 @@ const telemetry = (overrides: object = {}) => ({
   },
   batch: batch(),
   budgets: budgetViews(),
+  llmlint: llmlintViews(),
   ...overrides,
 });
 
@@ -729,6 +744,50 @@ test("refuses budget views timed over less than the budget states, or not at all
   }
 });
 
+test("reports the slower llmlint view, with what each took, and over the line fails", () => {
+  const [within] = check(recorded(telemetry()), [["llmlint-ready", 1]]);
+  expect([within?.actual, within?.verdict]).toStrictEqual([0.8, "within"]);
+  const view = z.object({
+    median_s: z.number(),
+    readings: z
+      .array(
+        z.object({
+          server_s: z.number(),
+          bytes: z.number(),
+          draw_s: z.number(),
+        }),
+      )
+      .length(3),
+  });
+  const detail = z
+    .object({ slowest_view: z.string(), session: view, rules: view })
+    .parse(JSON.parse(within?.detail ?? "{}"));
+  expect(detail.slowest_view).toBe("rules");
+  expect(detail.session.median_s).toBe(0.6);
+
+  const slow = telemetry({
+    llmlint: llmlintViews({ session: budgetView(1.4) }),
+  });
+  const [over] = check(recorded(slow), [["llmlint-ready", 1]]);
+  expect([over?.actual, over?.verdict]).toStrictEqual([1.4, "over"]);
+});
+
+test("refuses llmlint views timed over less than the budget states, or not at all", () => {
+  for (const unrealistic of [
+    telemetry({ workload: { ...WORKLOAD, llmlint_history_runs: 100 } }),
+    telemetry({ workload: { ...WORKLOAD, llmlint_suite_runs: 1 } }),
+    telemetry({ llmlint: undefined }),
+    telemetry({ llmlint: llmlintViews({ rules: undefined }) }),
+    telemetry({
+      llmlint: llmlintViews({ rules: { ...budgetView(3), median_s: 0.1 } }),
+    }),
+  ]) {
+    const run = measure("llmlint-ready", recorded(unrealistic));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("dag-ui-read-latency:test");
+  }
+});
+
 test("refuses a metric it does not measure, as a usage error", () => {
   const run = measure("human-items-speed", recorded(telemetry()));
   expect(run.status).toBe(2);
@@ -744,7 +803,12 @@ test("each budgets file names this runner's metrics and its own telemetry, with 
       "budgets.yaml",
       "read-latency-budget.mjs",
       "read-latency.json",
-      ["human-items-requests", "human-items-lag", "budgets-ready"],
+      [
+        "human-items-requests",
+        "human-items-lag",
+        "budgets-ready",
+        "llmlint-ready",
+      ],
     ],
     [
       "large-run/budgets.yaml",
@@ -812,6 +876,9 @@ test("the budgets file states the workload workload.json records", () => {
   const grouped = (figure: number) => figure.toLocaleString("en-US");
   expect(text).toContain(
     `A run of ${workload.budget_nodes} nodes that each made a change, ${grouped(workload.budget_results_per_change)} budget results per change, against ${workload.budget_repositories} repositories holding ${grouped(workload.budgets_per_repository)} budgets with ${workload.budget_commits} measured commits each`,
+  );
+  expect(text).toContain(
+    `A run of ${workload.llmlint_nodes} nodes with ${workload.llmlint_runs_per_node} llmlint runs each and ${workload.llmlint_conversations} judge conversations a run, on a host whose history holds ${grouped(workload.llmlint_history_runs)} runs within the last 90 days over ${workload.llmlint_repositories} repositories, ${workload.llmlint_rules} distinct rules and ${workload.llmlint_outcomes} outcomes a run; ${workload.llmlint_suite_runs} suite runs of ${grouped(workload.llmlint_case_runs)} case runs in llmlint-test's`,
   );
 });
 

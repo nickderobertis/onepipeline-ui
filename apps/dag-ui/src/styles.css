@@ -4685,6 +4685,49 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   min-height: 0;
   overflow: auto;
 }
+/* What llmlint decided stands on the panel as part of it, its parts ruled off rather
+ * than boxed. It stays under the width at which `RunView` sets the diff beside the
+ * failures, so it is laid out the same at every window's width. */
+.session-llmlint {
+  max-width: 880px;
+  margin-bottom: 14px;
+}
+.session-llmlint .llmlint-card {
+  margin: 0;
+  padding: 10px 0;
+  border-width: 0 0 1px;
+  border-color: var(--border);
+  border-radius: 0;
+  background: none;
+}
+.session-llmlint .llmlint-card:last-child {
+  border-bottom: 0;
+}
+.rules-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.rules-made-by {
+  margin: 0;
+  padding: 10px 16px 0;
+  font-size: 13px;
+}
+/* Beside the explorer's tabs, where its arriving moves nothing. */
+@media (min-width: 900px) {
+  .rules-made-by {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: 16px;
+    max-width: 45%;
+    padding: 18px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 /* The explorer lays a row out for a whole window; beside this app's sidebar its
  * suspected commit, then its drawing, move under the figures. */
 @container (max-width: 1300px) {

@@ -138,14 +138,18 @@ const batchSchema = z
 export const BUDGET_VIEWS = ["graph", "overall", "node", "budgets"] as const;
 export type BudgetView = (typeof BUDGET_VIEWS)[number];
 
-/** One opening of a view, from navigation until its budgets were drawn. */
-const budgetReadingSchema = z.object({
+/** Each view whose llmlint content `dag-ui-llmlint-ready-seconds` is the slower of. */
+export const LLMLINT_VIEWS = ["session", "rules"] as const;
+export type LlmlintView = (typeof LLMLINT_VIEWS)[number];
+
+/** One opening of a view, from navigation until the content timed was drawn. */
+const contentReadingSchema = z.object({
   seconds: z.number().finite().positive(),
-  /** The longest the server took to begin answering one of its budget reads. */
+  /** The longest the server took to begin answering one of that content's reads. */
   server_s: figure,
-  /** What its budget reads received, as sent over the wire. */
+  /** What those reads received, as sent over the wire. */
   bytes: z.number().int().positive(),
-  /** From its last budget read arriving to the budgets drawn. */
+  /** From the last of them arriving to the content drawn. */
   draw_s: figure,
   reads: z
     .array(
@@ -159,11 +163,12 @@ const budgetReadingSchema = z.object({
     )
     .min(1),
 });
-export type BudgetReading = z.infer<typeof budgetReadingSchema>;
+export type BudgetReading = z.infer<typeof contentReadingSchema>;
+export type LlmlintReading = BudgetReading;
 
-const budgetViewSchema = z
+const contentViewSchema = z
   .object({
-    readings: z.array(budgetReadingSchema).length(3),
+    readings: z.array(contentReadingSchema).length(3),
     median_s: z.number().finite().positive(),
   })
   .refine(
@@ -175,11 +180,16 @@ const budgetViewSchema = z
 
 const budgetsSchema = z.object({
   views: z.object({
-    graph: budgetViewSchema,
-    overall: budgetViewSchema,
-    node: budgetViewSchema,
-    budgets: budgetViewSchema,
+    graph: contentViewSchema,
+    overall: contentViewSchema,
+    node: contentViewSchema,
+    budgets: contentViewSchema,
   }),
+  host_load: z.object({ start: hostLoad, end: hostLoad }),
+});
+
+const llmlintSchema = z.object({
+  views: z.object({ session: contentViewSchema, rules: contentViewSchema }),
   host_load: z.object({ start: hostLoad, end: hostLoad }),
 });
 
@@ -434,8 +444,11 @@ const largeRunSchema = z.object({
 export type LargeRun = z.infer<typeof largeRunSchema>;
 
 export const telemetrySchema = z.object({
-  /** At 3 the views that show budgets are timed beside Action items. */
-  schema_version: z.literal(3),
+  /**
+   * At 3 the views that show budgets are timed beside Action items, and at 4 the
+   * views that show what llmlint decided.
+   */
+  schema_version: z.literal(4),
   recorded_at: z.iso.datetime(),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
   dirty: z.boolean(),
@@ -447,6 +460,15 @@ export const telemetrySchema = z.object({
     budget_repositories: z.literal(workload.budget_repositories),
     budgets_per_repository: z.literal(workload.budgets_per_repository),
     budget_commits: z.literal(workload.budget_commits),
+    llmlint_nodes: z.literal(workload.llmlint_nodes),
+    llmlint_runs_per_node: z.literal(workload.llmlint_runs_per_node),
+    llmlint_conversations: z.literal(workload.llmlint_conversations),
+    llmlint_history_runs: z.literal(workload.llmlint_history_runs),
+    llmlint_repositories: z.literal(workload.llmlint_repositories),
+    llmlint_rules: z.literal(workload.llmlint_rules),
+    llmlint_outcomes: z.literal(workload.llmlint_outcomes),
+    llmlint_suite_runs: z.literal(workload.llmlint_suite_runs),
+    llmlint_case_runs: z.literal(workload.llmlint_case_runs),
   }),
   human_items: z.object({
     unfiltered: selecting((filter) => Object.keys(filter).length === 0),
@@ -454,6 +476,7 @@ export const telemetrySchema = z.object({
   }),
   batch: batchSchema,
   budgets: budgetsSchema,
+  llmlint: llmlintSchema,
 });
 export type Telemetry = z.infer<typeof telemetrySchema>;
 

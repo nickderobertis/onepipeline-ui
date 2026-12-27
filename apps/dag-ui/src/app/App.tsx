@@ -48,6 +48,7 @@ import { HostPage } from "../features/host/HostPage";
 import { useHostListing } from "../features/host/useHostListing";
 import { HumanItemsPage } from "../features/human-items/HumanItemsPage";
 import { useHumanItemsSelection } from "../features/human-items/useHumanItems";
+import { RulesPage } from "../features/llmlint";
 import { RunNavigation } from "../features/navigation/RunNavigation";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
 import { ProjectPage } from "../features/projects/ProjectPage";
@@ -65,6 +66,7 @@ import { runPageKind } from "../first-screen/address";
 import { useBudgetsRoute } from "../lib/budgetsRoute";
 import { useHumanItemsRoute } from "../lib/humanItemsRoute";
 import { HISTORY_LOADING_TEXT, loaded } from "../lib/loading";
+import { useRulesRoute } from "../lib/rulesRoute";
 import { graphOf, nodeViews, openedNode, runState } from "../lib/run-model";
 import { DomainKeyLifetime } from "../lib/sealed/Sealed";
 import { navigationTree, sidebarGroups } from "../lib/sidebar-model";
@@ -115,7 +117,9 @@ export function App({
   const humanItems = useHumanItemsRoute();
   // So is the Budgets page: it reads every repository's history, and no run.
   const budgetsPage = useBudgetsRoute();
-  const ownPage = humanItems.active || budgetsPage.active;
+  // And the Rules page, which reads what llmlint recorded on this host.
+  const rulesPage = useRulesRoute();
+  const ownPage = humanItems.active || budgetsPage.active || rulesPage.active;
   // A launching session's conversation is a page of its own, as the Host page
   // is: nothing beneath it picks a run.
   const sessionPage =
@@ -313,11 +317,17 @@ export function App({
     ? "Action items"
     : budgetsPage.active
       ? "Budgets"
-      : selection.host
-        ? "Host"
-        : sessionPage
-          ? `Launching session ${launching?.label ?? ""}`.trim()
-          : (selectedRunId ?? "No DAG selected");
+      : rulesPage.active
+        ? "llmlint"
+        : selection.host
+          ? "Host"
+          : sessionPage
+            ? `Launching session ${launching?.label ?? ""}`.trim()
+            : (selectedRunId ?? "No DAG selected");
+  const runIds = useMemo(
+    () => (rows === undefined ? undefined : new Set(rows.map(({ id }) => id))),
+    [rows],
+  );
   /**
    * The one bar above every view: the title, the run's state and actions, its last
    * activity, the run's views where there are any, and the update setting.
@@ -359,16 +369,20 @@ export function App({
             {...(state === undefined ? {} : { state })}
           />
         )}
-        <span className="connection">
-          <Satellite size={15} />
-          {telemetry.lastUpdated === undefined ? (
-            "Waiting for first update"
-          ) : (
-            <>
-              Last updated <Timestamp at={telemetry.lastUpdated} relative />
-            </>
-          )}
-        </span>
+        {/* The Rules page reads nothing on a push: its own Refresh says when it
+            last looked. */}
+        {!rulesPage.active && (
+          <span className="connection">
+            <Satellite size={15} />
+            {telemetry.lastUpdated === undefined ? (
+              "Waiting for first update"
+            ) : (
+              <>
+                Last updated <Timestamp at={telemetry.lastUpdated} relative />
+              </>
+            )}
+          </span>
+        )}
         {!runless && lastActivity !== undefined && (
           <button
             className="last-activity connection"
@@ -384,28 +398,30 @@ export function App({
         )}
       </div>
       {views}
-      <div className="main-updates">
-        <UpdateSetting
-          caption="Updates"
-          name="Main area updates"
-          onChange={updates.setMain}
-          setting={updates.main}
-          waiting={telemetry.mainWaiting}
-        />
-        <Button
-          onClick={() => {
-            setHostRefresh((value) => value + 1);
-            telemetry.refresh();
-            // The status is read on request, never on a change: Refresh is one.
-            if (!runless) control.reread();
-          }}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
+      {!rulesPage.active && (
+        <div className="main-updates">
+          <UpdateSetting
+            caption="Updates"
+            name="Main area updates"
+            onChange={updates.setMain}
+            setting={updates.main}
+            waiting={telemetry.mainWaiting}
+          />
+          <Button
+            onClick={() => {
+              setHostRefresh((value) => value + 1);
+              telemetry.refresh();
+              // The status is read on request, never on a change: Refresh is one.
+              if (!runless) control.reread();
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw size={14} /> Refresh
+          </Button>
+        </div>
+      )}
     </section>
   );
   /** What the page says about its reads and the host's shutdown, under the bar. */
@@ -520,6 +536,11 @@ export function App({
               budgetsBadge={
                 worseBudgets ? <WorseBadge count={worseBudgets} /> : undefined
               }
+              onRules={() => {
+                rulesPage.open();
+                drawer.close();
+              }}
+              rulesCurrent={rulesPage.active}
               hiddenKinds={selection.hiddenKinds}
               onKindsChange={selection.selectKinds}
               drawerOpen={drawer.open}
@@ -572,6 +593,10 @@ export function App({
                     />
                   ) : budgetsPage.active ? (
                     <BudgetsPage client={client} onFound={onPageFound} />
+                  ) : rulesPage.active ? (
+                    <RulesPage
+                      {...(runIds === undefined ? {} : { runs: runIds })}
+                    />
                   ) : humanItems.active ? (
                     <HumanItemsPage
                       client={client}

@@ -33,6 +33,8 @@ GET /api/v2/runs/{run}/budgets        # what each node's change did to its repos
 GET /api/v2/runs/{run}/nodes/{node}/budgets  ?search&state&sort&cursor&limit — {node, url?, commit?, change: history-change}
 GET /api/v2/commit-nodes              ?sha=SHA&sha=SHA — {commits: [{sha, run, node}]}, for commits that runs under this runs root landed
 * /api/v2/budgets/...                 # the onebudgetspec-ui router, unenveloped
+GET /api/v2/runs/{run}/llmlint        ?session=HISTORY-SESSION — {session, state: "recorded"|"not-recorded"|"unavailable", reason?, conversation?, run?: history-run, test?: {suite, case}}
+* /api/v2/llmlint/...                 # the llmlint-ui router, unenveloped, removal off
 POST /api/v2/subscriptions            {view, replaces?, resume?} — a tab's subscription and its initial snapshot; 201
 DELETE /api/v2/subscriptions/{subscription}  # retire it: its reads and its stream end; 204, idempotent
 GET /api/human-items                  ?kind=task|question&blocking=bool&priority=urgent|high|medium|low&state=open|answered|completed|dismissed&session=ID&run=ID&plan=ID&host=bool — {items:[HumanItemView]}
@@ -120,6 +122,24 @@ One row per verb the `onepipeline` binary has once a plan is running, the SDK ca
 **`GET /api/v2/commit-nodes`** takes 1 to 200 `sha`, each a whole lowercase commit id, and answers `{commits: [{sha, run, node}]}` for those a run under this runs root landed, in the order asked. A commit no run here landed is left out, and a request that names none, too many or anything that is not a commit id is `422 invalid_request`.
 
 **`/api/v2/budgets/...`** is the `onebudgetspec-ui` router as it is, unenveloped and with its own error shape: `units`, `list`, `tree`, `budget`, `shifts`, `change` and `POST refresh`. Its units are the repositories the runs under this root changed plus the host's onebudgetspec configuration. Reading any budget route sends nothing to a host that the budget cache already answers; `POST /api/v2/budgets/refresh` is the one look for newer results, and nothing here looks on a timer.
+
+#### llmlint results
+
+**Schema 35 is what llmlint decided in a judge's session.** The documents (`history-run` and every other the mounted router answers with) and the words passed, failed, not relevant, skipped, ignored and errored are llmlint's own (`llmlint schema`), and a suite run, its cases and theirs are llmlint-test's, served by the released `llmlint-ui` crate. This API adds only which session belongs to which llmlint run. Every field 34 served is served unchanged, and under schema 35 as before a run's first answer carries nothing of llmlint: it is read from the two routes below and from no other.
+
+**Matching.** A session is matched by the oneharness session llmlint recorded for the judge call, and by nothing else: never by time, title or directory. llmlint is asked first, and llmlint-test, which alone knows the judges its own runs started, only where llmlint does not know the session. Only this machine's own runs (`discovered_by: "local"`) are matched, since another machine's session or label could name one of ours by chance.
+
+**`GET /api/v2/runs/{run}/llmlint`** takes one `session`, the `history_session` the agents routes list, and answers `{session, state, reason?, conversation?, run?, test?}`. `run` is llmlint's `history-run` whole, `conversation` the index of this session among its conversations, and `test` the suite run and case that made it, where a test did.
+
+| What is so | `state` |
+|---|---|
+| llmlint, or llmlint-test for a test's lint run, recorded the run | `recorded`, with `run` and `conversation` |
+| Neither tool's record names the session | `not-recorded`, with its `reason` |
+| The history cannot be read | `unavailable`, with its `reason` |
+
+A parameter that is unknown, repeated or missing, or a `session` that is not a bare name, is `422 invalid_request`, and a run this store does not hold is `404 run_not_found`.
+
+**`/api/v2/llmlint/...`** is the `llmlint-ui` router as it is, unenveloped and with its own error shape, over the history and the discovery plugins llmlint and llmlint-test themselves would use, from the server's environment or each tool's user-level config. It removes nothing: a request to remove is refused as that router refuses one. It runs `onevcs link` for links and `llmlint-test` for tests, each found on the server's `PATH` or by `LLMLINT_UI_ONEVCS` and `LLMLINT_UI_LLMLINT_TEST`, and answers without either; `/tests` and what is under it are routes there are not where no llmlint-test is found.
 
 #### Subscriptions: pushed changes for what a tab shows
 
