@@ -229,7 +229,7 @@ echo "ci-job: $job runs $count task(s): ${tasks:-none}"
 # start only once the tiers have drained and the job ends on their tail.
 # Oversubscribing lets them start with the tiers.
 if [ "$count" -gt 0 ]; then
-  nx_run --parallel=6 --outputStyle=static || exit $?
+  nx_run --parallel=6 --skipRemoteCache --outputStyle=static || exit $?
 fi
 if [ -n "$compile_after" ]; then
   bash scripts/nx.sh run "$COMPILE" --outputStyle=static || exit $?
