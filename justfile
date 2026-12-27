@@ -544,11 +544,13 @@ _crate-lint:
 # to the same object files in every copy, and all the tiers start together once the
 # server they wait on is built: two compiling at once lost each other's objects
 # ("undefined symbol: main", CI run 52129834980). So one compiles it and the rest
-# wait. Without `flock` nothing here is instrumented (scripts/coverage-unit.sh).
+# wait. `-o` keeps the lock out of what the compile starts: a compiler cache's server
+# outlives it, and would hold the lock for as long as it ran. Without `flock` nothing
+# here is instrumented (scripts/coverage-unit.sh).
 _coverage-forwarder:
     @mkdir -p target
     @if [ -x target/llvm-cov-target/coverage-rustc ] || ! command -v flock >/dev/null 2>&1; then exit 0; fi; \
-      flock target/coverage-forwarder.lock bash scripts/coverage-unit.sh --cargo -- --version >/dev/null
+      flock -o target/coverage-forwarder.lock bash scripts/coverage-unit.sh --cargo -- --version >/dev/null
 
 # One instrumented tier of the crate's suite, its LCOV report left for `coverage`.
 [positional-arguments]

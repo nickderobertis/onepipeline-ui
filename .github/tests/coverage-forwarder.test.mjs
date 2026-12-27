@@ -2,8 +2,9 @@
 // `scripts/coverage-unit.sh` compiles when it is missing. Several compiling it at
 // once overwrite each other's object files, so the recipe they all go through has
 // one of them compile it. Driven over a one-crate workspace with the real script,
-// recipe, cargo and rustc; the shim only records each compile and holds it open
-// long enough for a second to overlap it.
+// recipe, cargo and rustc; the shim only records each compile, holds it open long
+// enough for a second to overlap it, and leaves a process running after it, as cargo
+// does when it starts a compiler cache's server.
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import {
@@ -46,7 +47,8 @@ function workspace() {
     join(cwd, "shim/rustc"),
     `#!/usr/bin/env bash
 case " $* " in
-*" coverage_rustc "*) echo compiled >>"$FORWARDER_COMPILES"; sleep 0.5 ;;
+*" coverage_rustc "*) echo compiled >>"$FORWARDER_COMPILES"; sleep 0.5
+  sleep 120 >/dev/null 2>&1 & echo $! >>"$FORWARDER_SERVERS" ;;
 esac
 exec '${rustc}' "$@"
 `,
@@ -60,12 +62,16 @@ test("tiers that start together compile the coverage forwarder once, and each fi
 }, async () => {
   const cwd = workspace();
   const compiles = join(cwd, "compiles");
+  const servers = join(cwd, "servers");
   const env = {
     ...process.env,
     PATH: `${join(cwd, "shim")}${delimiter}${process.env.PATH}`,
     FORWARDER_COMPILES: compiles,
+    FORWARDER_SERVERS: servers,
   };
-  const start = () => run("just", ["_coverage-forwarder"], { cwd, env });
+  // Bounded well inside the server's life, so a start waiting on it is a failure.
+  const start = () =>
+    run("just", ["_coverage-forwarder"], { cwd, env, timeout: 60_000 });
   try {
     await Promise.all(Array.from({ length: STARTS }, start));
     assert.equal(readFileSync(compiles, "utf8"), "compiled\n");
@@ -74,11 +80,18 @@ test("tiers that start together compile the coverage forwarder once, and each fi
     // A compile that fails is the recipe's failure, and the next start retries it.
     rmSync(join(cwd, "target"), { recursive: true });
     const real = readFileSync(join(cwd, "shim/rustc"), "utf8");
-    writeFileSync(join(cwd, "shim/rustc"), real.replace("sleep 0.5", "exit 1"));
+    writeFileSync(
+      join(cwd, "shim/rustc"),
+      real.replace("sleep 0.5\n", "exit 1\n"),
+    );
     await assert.rejects(start(), /could not compile the workspace forwarder/);
     writeFileSync(join(cwd, "shim/rustc"), real);
     await start();
   } finally {
+    for (const pid of existsSync(servers)
+      ? readFileSync(servers, "utf8").trim().split("\n")
+      : [])
+      process.kill(Number(pid));
     rmSync(cwd, { recursive: true, force: true });
   }
 });
