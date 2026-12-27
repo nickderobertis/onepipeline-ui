@@ -37,7 +37,7 @@ env:
   # for `ci-cache.yml`'s cleanup: a restore that cannot match the old entries builds
   # cold, which drops the stale units carried across lock keys. The two files carry
   # one value; `.github/tests/rust-cache-generation.test.mjs` reconciles them.
-  RUST_CACHE_GENERATION: "1"
+  RUST_CACHE_GENERATION: "cold-measurement"
 
 jobs:
   # One lint job and one test job per platform. Each of the four runs its checks through one recipe of its own — `just
@@ -371,7 +371,7 @@ jobs:
     # Pinned: ubuntu-latest moved to ubuntu-26.04, and this job's measured time cap
     # was taken on 24.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    timeout-minutes: 60
     env:
       NX_BASE: *nx-base
       NX_HEAD: *nx-head
@@ -497,11 +497,21 @@ jobs:
       # else running here: the tasks that use them provision them when the gate runs them.
       - name: Bootstrap
         run: just bootstrap --exclude pool-maintenance,dag-ui-e2e
+      - name: Account every process
+        run: sudo apt-get install -y -q acct && sudo touch /var/log/acct.raw && sudo chmod 644 /var/log/acct.raw && sudo accton /var/log/acct.raw
       - name: Which tier of the gate this build owes
         id: tier
         run: echo "tier=$(bash scripts/ci-tier.sh)" >> "$GITHUB_OUTPUT"
       - name: Gate, install and wheel (affected projects; every project on the release PR)
         run: just ci-test-linux --tier "${{ steps.tier.outputs.tier }}"
+      - name: Stop accounting
+        if: always()
+        run: sudo accton off; sudo cp /var/log/acct.raw acct.raw; sudo chown "$USER" acct.raw; ls -la acct.raw
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acct
+          path: acct.raw
       # What each `budgets` target this job ran saved, which the `budgets` job's rows read.
       # Uploaded even after a failure, so the rest of the report keeps its figures, and
       # absent when this change reached no budget.
