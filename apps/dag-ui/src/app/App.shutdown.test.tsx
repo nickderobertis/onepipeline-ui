@@ -7,10 +7,19 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { defaultResponder, telemetryHarness } from "../test/telemetry-harness";
 import { App } from "./App";
 
+// The first page a worker draws and searches costs several of any later one (the
+// app's and jsdom's first run), which beside test-linux's compiles took the first
+// test past its five seconds. Drawn once here, no test's clock carries it.
+beforeAll(async () => {
+  window.history.replaceState(null, "", "/?page=host");
+  await setupShutdown();
+  openShutdown();
+  cleanup();
+});
 beforeEach(() => {
   window.history.replaceState(null, "", "/?page=host");
   // No clock advancement is needed: reads settle as promises and DOM events
