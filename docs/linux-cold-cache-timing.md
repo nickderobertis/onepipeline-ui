@@ -370,11 +370,76 @@ What changed:
   split between them with no task in both but the two builds each needs.
 - The check of the manylinux images' yum files, which reads no build, left the rehearsal
   for a target of its own, `onepipeline-ui-release:compare-images`.
-- `test-staged` ran three files at once and was as long as its longest,
-  `registries.test.mjs` at 592 s, with `publication.test.mjs` at 609 s of journeys beside
-  it. Those two are five files now, along the lines their journeys already shared nothing
-  across: `build-linux`'s phases, the publish job's, the two whole releases, and the rest
-  of `publication.test.mjs`. The same journeys run, three files at once. Over this tree's
-  own wheel on a shared host they took 272 s, for 683 s of journeys.
+- `test-staged` ran three files and was as long as its longest, `registries.test.mjs` at
+  592 s. The same journeys are six files now, four at once.
 
 `tests/e2e/ci_jobs.rs` holds the order and the split to the Nx graph.
+
+## A cold run back under 36 minutes (2026-12-27)
+
+Every run below is `test-linux` on GitHub Actions over the release pull request's
+whole selection, from a throwaway pull request that restored no Rust build and turned
+the remote Nx cache off. Times are the job's own, runner setup included.
+
+| Run | Tree | Runner CPU | Job | Nx |
+| --- | --- | --- | ---: | ---: |
+| [52120270346](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52120270346/job/161163275657) | base, 9bcda24f | not recorded | 51m33s | 49m02s, 0 of 101 replayed |
+| [52176097902](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52176097902/job/161342374050) | 635a71ce | Xeon 6975P-C | 36m02s | 33m52s, 0 of 58 replayed |
+| [52181238154](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52181238154/job/161361496731) | 635a71ce | EPYC 9V74 | 40m19s | |
+| [52187287491](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52187287491/job/161378526609) | fc84b294 | not recorded | **34m00s** | 32m15s, 0 of 61 replayed |
+
+The last ran under the 36-minute cap with every task green. The two in the middle had a
+CPU sampler and a 60-minute cap, and failed only the two tasks that refuse that cap. The
+base run ended with three tasks failed (`ensure-baseline`, whose checkout Playwright had
+made shallow, `github-workflows:test` and one browser journey of 571), so it is, if
+anything, short of a whole one.
+
+**The runner decides how much room is left.** The job is CPU-bound: about 7,660
+CPU-seconds on four cores. GitHub hands out several CPU types, and a cold job on the
+slower ones still runs past 36 minutes: the EPYC above, and a Xeon 8573C whose
+browser tier was done only at 46.7 minutes. Only less work helps there.
+
+Minutes into Nx, start to end, for the tasks that carried the difference:
+
+| Task | Base | 52187287491 |
+| --- | ---: | ---: |
+| `dag-ui:build-api-server` | 1.0–25.9 | 0.8–17.8 |
+| `dag-ui-read-latency:compile-release-server` | 1.0–25.2 | 1.0–17.0 |
+| `dag-ui-e2e:test` | 25.9–48.0 | 17.8–31.4 |
+| `onepipeline-ui-release:rehearse` | 25.2–29.7 | 17.0–17.9 |
+| `onepipeline-ui-release:test-staged` | 29.7–46.0 | 17.9–26.3 |
+| `onepipeline-ui:doc` and `:lint` | 27.7–38.9 | in `lint` |
+| `onepipeline-ui-e2e:test` | 24.9–33.7 | 23.6–30.1 |
+| `dag-ui-build-cache:test` | 34.8–39.6 | 27.2–28.9 |
+| `onepipeline-ui-ci-jobs:test` | 40.0–44.8 | 28.1–30.1 |
+
+What changed, beside the section above. Figures marked local compare one change on a
+shared host; they are not measurements of the job.
+
+- **The two compile chains share the cores.** The wheel compiles in a container, whose
+  CPU weight is set against the runner's one cgroup. At three times that weight the
+  server's compile got one core for 20 minutes, and on a warm cache a page's read took
+  10.3 s rather than 0.3. At an even weight both chains finish within a minute of each
+  other (`scripts/ci-job.sh`). The documented install runs at the tiers' priority, since
+  at a lower one it held the lock they wait on.
+- **The browser tier's lanes.** Only `dag-ui.spec.ts` changes what the shared server
+  serves, so it has a second server, and readers and own-server specs run beside it: 594 s
+  to 443 s of wall for the same 571 journeys (local). This replaces the lanes described in
+  the sections above.
+- **The release journeys** copy the rehearsal's packages instead of compressing them
+  again: 697 to 420 CPU-seconds (local). A failing `test-install` is handed the
+  rehearsal's wheel rather than a third container's.
+- **`onepipeline-ui-release:test`** overlaps the availability check's waits, which are most
+  of what it does.
+- **The cache suite** asks Nx once where it asked per probe or project, and its hash reader
+  stops at the first matching file: 490 to 432 CPU-seconds for the latter (local). It runs
+  at nice 5; at 10 a journey gave up on a sidecar the compiles had kept from starting.
+- **`ci-jobs`** runs one frontend test in its scratch copy rather than the whole suite.
+  Copies asked only for a selection drop the cache's runtime inputs, which cannot change
+  one, and Nx loads its plugins in its own process: 1.74 to 0.63 CPU-seconds a graph (local).
+- **`dag-ui:test`** shares one module graph per worker. Importing the app again for each
+  of 34 files was half its CPU.
+- **`onebudgetspec-core`** compiles unoptimized in dev builds; it was on the server's
+  chain twice at `opt-level = 3`.
+- **The crate's end-to-end tier** keeps one fixture writer per test process rather than
+  starting node per append: 235 to 162 CPU-seconds (local). It landed after 52187287491.
