@@ -6,9 +6,17 @@ import type { LlmlintReading } from "./useSessionLlmlint";
 /** What a reader moves the panel with, after which it is left where they put it. */
 const MOVES = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
+/** What scrolls `element`: the nearest box around it with more in it than it shows. */
+function scrollerOf(element: Element): Element | undefined {
+  for (let box = element.parentElement; box; box = box.parentElement)
+    if (box.scrollHeight > box.clientHeight && box.scrollTop > 0) return box;
+  return undefined;
+}
+
 /**
- * Puts the panel back at its top when a result arrives above a transcript that had
- * already been placed, unless the reader has moved since it opened.
+ * Keeps a panel where it belongs while a result arrives above a transcript that is
+ * already there: at its top, or, once the reader has moved, on what they are reading,
+ * which the browser does not hold by itself in this panel.
  */
 function useOpensOnResult(shown: boolean) {
   const top = useRef<HTMLElement>(null);
@@ -25,8 +33,22 @@ function useOpensOnResult(shown: boolean) {
     };
   }, []);
   useLayoutEffect(() => {
-    if (shown && !moved.current)
-      top.current?.scrollIntoView({ block: "start" });
+    const result = top.current;
+    if (!shown || result === null) return;
+    if (!moved.current) result.scrollIntoView({ block: "start" });
+    let height = 0;
+    const grown = new ResizeObserver(() => {
+      const before = height;
+      height = result.offsetHeight;
+      const scroller = scrollerOf(result);
+      // A part the reader opened themselves grows below where they pressed.
+      if (!moved.current || scroller === undefined) return;
+      const { bottom } = result.getBoundingClientRect();
+      if (bottom <= scroller.getBoundingClientRect().top + height - before)
+        scroller.scrollTop += height - before;
+    });
+    grown.observe(result);
+    return () => grown.disconnect();
   }, [shown]);
   return top;
 }

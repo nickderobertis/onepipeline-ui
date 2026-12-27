@@ -8,7 +8,6 @@
     "./ruling": "./src/ruling.ts"
   },
   "dependencies": {
-    "@llmlint/sdk": "0.4.29",
     "@onebudgetspec/sdk": "0.4.5",
     "zod": "4.1.12"
   }

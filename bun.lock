@@ -105,7 +105,6 @@
       "name": "@onepipeline-ui/dag-model",
       "version": "0.0.0-workspace",
       "dependencies": {
-        "@llmlint/sdk": "0.4.29",
         "@onebudgetspec/sdk": "0.4.5",
         "zod": "4.1.12",
       },
@@ -430,8 +429,6 @@
     "@llmlint/cli-linux-x64": ["@llmlint/cli-linux-x64@0.4.29", "", { "os": "linux", "cpu": "x64" }, "sha512-O/Gln6hs75OXV+vBEADODyIYaLD15ixscjy91R2RBqwioFTmJjqK8Jny1PiAYvtup5zBrYE1agn5+Mga12JEyw=="],
 
     "@llmlint/cli-win32-x64": ["@llmlint/cli-win32-x64@0.4.29", "", { "os": "win32", "cpu": "x64" }, "sha512-7NkqXHOSES48Sc4/MDqv8IhiHN3kd61j6NQWWYxlfGtVM9LUL4qW4bSus0V/FQOeAgs7LyxdOxI8Sz2rE0+Rcw=="],
-
-    "@llmlint/sdk": ["@llmlint/sdk@0.4.29", "", { "dependencies": { "ajv": "^8.20.0" }, "optionalDependencies": { "@llmlint/cli": "0.4.29" } }, "sha512-yyO3kD5EIqsxr6RAK6DwUafXlw7WS8slYVCL06goLwDgcgYwJ/IaXm17DXnCSi73sPT6+g3/NTkuhCiPEusKnA=="],
 
     "@llmlint/test": ["@llmlint/test@0.2.6", "", { "dependencies": { "@llmlint/cli": ">=0.4.27" }, "optionalDependencies": { "@llmlint/test-darwin-arm64": "0.2.6", "@llmlint/test-linux-arm64": "0.2.6", "@llmlint/test-linux-x64": "0.2.6", "@llmlint/test-win32-x64": "0.2.6" }, "bin": { "llmlint-test": "bin/llmlint-test.js" } }, "sha512-has+jkM9KepHFSOyk49OvoUW31P+BG+FjSIyz/hqOCZ0AwqZN2RPnbJ3LBc5JlZajihcOD2YsT7KdDNu/Ygp0w=="],
 
@@ -1068,8 +1065,6 @@
     "fast-json-stable-stringify": ["fast-json-stable-stringify@2.1.0", "", {}, "sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw=="],
 
     "fast-levenshtein": ["fast-levenshtein@2.0.6", "", {}, "sha512-DCXu6Ifhqcks7TZKY3Hxp3y6qphY5SJZmrWMDrKcERSOXWQdMhU9Ig/PYrzyw/ul9jOIyh0N4M0tbC5hodg8dw=="],
-
-    "fast-uri": ["fast-uri@3.1.9", "", {}, "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ=="],
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" } }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 
@@ -1717,8 +1712,6 @@
 
     "@eslint/eslintrc/ignore": ["ignore@5.3.2", "", {}, "sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g=="],
 
-    "@llmlint/sdk/ajv": ["ajv@8.21.0", "", { "dependencies": { "fast-deep-equal": "^3.1.5", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Eyl0v5TPG03C86vR1zCZ0FWzVkgnLBKhjRcw9UgatB4nKgQtjdyJkfz2ZZtELcr8Mi/8hYgaHs8dDN5vRkwgTA=="],
-
     "@nx/devkit/minimatch": ["minimatch@10.2.5", "", { "dependencies": { "brace-expansion": "^5.0.5" } }, "sha512-MULkVLfKGYDFYejP07QOurDLLQpcjk7Fw+7jXS2R2czRQzR56yHRveU5NDJEOviH+hETZKSkIk5c+T23GjFUMg=="],
 
     "@onebudgetspec/ui/@onebudgetspec/sdk": ["@onebudgetspec/sdk@0.4.5", "", { "optionalDependencies": { "@onebudgetspec/cli": "0.4.5" } }, "sha512-O/aVgL5sFs0uCqD0TwmFNxCKFBHAIHk2dZ6D9K4oChI66NucIsSl0Xgp2syUzqKU6F8RJeOymCHY7SSH6WNDBw=="],
@@ -1826,10 +1819,6 @@
     "vitest/picomatch": ["picomatch@4.0.5", "", {}, "sha512-RvwwcruNjI1ncT5xRakeyS9Lf8lcItv34KD+aif+VH9kduAyfYBipGh12274xtenIPZ119/R9BdTBa8gAwSh0A=="],
 
     "vitest/vite": ["vite@8.2.1", "", { "dependencies": { "lightningcss": "^1.33.0", "picomatch": "^4.0.5", "postcss": "^8.5.25", "rolldown": "~1.2.1", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.4.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@vitejs/devtools", "esbuild", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx"], "bin": "bin/vite.js" }, "sha512-EU/eS7BH3XROHh2YnBefjM6DBKA6ZeMZEYQbj7NLWg5wHYlhB8B/Mayd5XsgWq+NFYccDOTemRpdETWR6Ka/lw=="],
-
-    "@llmlint/sdk/ajv/fast-deep-equal": ["fast-deep-equal@3.1.5", "", {}, "sha512-FtbypQDYF6ec2oKHa0VSv9i/6OLyorn5YhL0q72e4VVu8Inec6UaCbRBhvEVluXXr6JO3Y/612ajh9VnS1N2wQ=="],
-
-    "@llmlint/sdk/ajv/json-schema-traverse": ["json-schema-traverse@1.0.0", "", {}, "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="],
 
     "@onebudgetspec/ui/@onebudgetspec/sdk/@onebudgetspec/cli": ["@onebudgetspec/cli@0.4.5", "", { "optionalDependencies": { "@onebudgetspec/cli-darwin-arm64": "0.4.5", "@onebudgetspec/cli-linux-arm64": "0.4.5", "@onebudgetspec/cli-linux-x64": "0.4.5", "@onebudgetspec/cli-win32-arm64": "0.4.5", "@onebudgetspec/cli-win32-x64": "0.4.5" }, "bin": { "onebudgetspec": "bin/onebudgetspec.js" } }, "sha512-Qpq+GfH7lJJZJOsOGsPeU+MIZoGtE/NVZpwt4ekN7Bh6QdriqGct/UvSkL0r8j4FRrFAuTRBhZhVlfHvvlzJgg=="],
 

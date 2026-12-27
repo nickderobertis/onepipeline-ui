@@ -8,21 +8,30 @@ import {
 import { RunView } from "@llmlint/ui/runs";
 import { LLMLINT_PATHS, type SessionLlmlint } from "@onepipeline-ui/dag-model";
 import { useMemo } from "react";
-import { AppLink } from "../../lib/AppLink";
+import { AppLink } from "../AppLink";
 import {
   type RunPlace,
   ruleHref,
   runConversationHref,
   runDiffHref,
   runHref,
-} from "../../lib/rulesRoute";
+} from "../rulesRoute";
+
+type Recorded = SessionLlmlint & { readonly state: "recorded" };
+type SessionRun = Recorded["run"];
 
 /** How many failures stand above the conversation before the rest is asked for. */
 const FIRST_FAILURES = 3;
 
-const source = createHttpSource({
-  baseUrl: new URL(LLMLINT_PATHS.mounted, window.location.origin).href,
-});
+/**
+ * A source of the one run already read, so that the library holds it to llmlint's own
+ * schema as it does every answer, and asks the server nothing more.
+ */
+const sourceOf = (run: SessionRun) =>
+  createHttpSource({
+    baseUrl: LLMLINT_PATHS.mounted,
+    fetch: async () => Response.json(run),
+  });
 
 /** Where everything a run's result names opens, on the Rules page. */
 const opensOnRulesPage =
@@ -68,11 +77,7 @@ function linkOf(place: RunPlace) {
 }
 
 /** The llmlint run a session was a judge of, the rules that session judged marked. */
-export function RunResult({
-  result,
-}: {
-  readonly result: SessionLlmlint & { readonly state: "recorded" };
-}) {
+export function RunResult({ result }: { readonly result: Recorded }) {
   const { run, conversation, test } = result;
   const settings = useMemo(() => {
     const place = test ?? { run: run.id };
@@ -82,6 +87,7 @@ export function RunResult({
       renderLink: linkOf(place),
     };
   }, [test, run.id]);
+  const source = useMemo(() => sourceOf(run), [run]);
   return (
     <LlmlintDataProvider
       autoRefresh={false}
@@ -96,7 +102,7 @@ export function RunResult({
           rules: run.conversations[conversation]?.rules ?? [],
           label: "Judged here",
         }}
-        run={run}
+        id={run.id}
       />
     </LlmlintDataProvider>
   );

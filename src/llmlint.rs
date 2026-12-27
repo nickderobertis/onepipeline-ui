@@ -28,29 +28,32 @@ const NO_DISCOVERY: &str = "history.discovery=[]";
 const NOT_RECORDED: &str = "Neither llmlint nor llmlint-test has a record of this session: \
      an older llmlint or llmlint-test judged it, or its history was off.";
 
-/// Whether a session's llmlint run is known, in the contract's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-enum ResultState {
-    Recorded,
-    NotRecorded,
-    Unavailable,
-}
-
 /// `GET /api/v2/runs/{run}/llmlint`.
 #[derive(Debug, Serialize)]
 struct SessionResult<'a> {
     session: &'a str,
-    state: ResultState,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<String>,
-    /// Which of the run's conversations the session is.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    conversation: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    run: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    test: Option<TestRunRef>,
+    #[serde(flatten)]
+    found: Found,
+}
+
+/// Whether a session's llmlint run is known, in the contract's words, and what is said
+/// of it then.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+enum Found {
+    Recorded {
+        /// Which of the run's conversations the session is.
+        conversation: u32,
+        run: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        test: Option<TestRunRef>,
+    },
+    NotRecorded {
+        reason: &'static str,
+    },
+    Unavailable {
+        reason: String,
+    },
 }
 
 /// llmlint's history on this host, or why its settings could not be read.
@@ -97,39 +100,34 @@ impl Llmlint {
     /// The llmlint run `session` was a judge of.
     pub(crate) async fn of_session(&self, session: &PathSegment) -> Envelope<Value> {
         let session = session.as_str();
-        let mut result = SessionResult {
-            session,
-            state: ResultState::Unavailable,
-            reason: None,
-            conversation: None,
-            run: None,
-            test: None,
-        };
-        let found = match &self.local {
+        let answer = match &self.local {
             Ok(api) => api
                 .session(session)
                 .await
                 .map_err(|error| error.to_string()),
             Err(reason) => Err(reason.clone()),
         };
-        match found {
-            Ok(found) => {
-                let ours = found
-                    .map(|found| (json!(found.run), found.conversation, found.test))
-                    .filter(|(run, ..)| run["discovered_by"] == LOCAL);
-                if let Some((run, conversation, test)) = ours {
-                    result.state = ResultState::Recorded;
-                    result.conversation = Some(conversation);
-                    result.run = Some(run);
-                    result.test = test;
+        let found = match answer {
+            Ok(Some(answer)) => {
+                let run = json!(answer.run);
+                if run["discovered_by"] == LOCAL {
+                    Found::Recorded {
+                        conversation: answer.conversation,
+                        run,
+                        test: answer.test,
+                    }
                 } else {
-                    result.state = ResultState::NotRecorded;
-                    result.reason = Some(NOT_RECORDED.to_owned());
+                    Found::NotRecorded {
+                        reason: NOT_RECORDED,
+                    }
                 }
             }
-            Err(reason) => result.reason = Some(reason),
-        }
-        RunStore::envelope(json!(result))
+            Ok(None) => Found::NotRecorded {
+                reason: NOT_RECORDED,
+            },
+            Err(reason) => Found::Unavailable { reason },
+        };
+        RunStore::envelope(json!(SessionResult { session, found }))
     }
 }
 

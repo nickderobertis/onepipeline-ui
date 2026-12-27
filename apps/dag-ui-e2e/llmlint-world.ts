@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
+import { appendRecords } from "./load/journal";
 
 /**
  * A host whose runs' workers linted what they changed.
@@ -80,6 +81,11 @@ export interface Work {
 export interface LlmlintWorld {
   readonly server: FixtureServer;
   readonly work: (more: Work) => Pick<Recorded, "runs" | "suites">;
+  /**
+   * Relay an llmlint member's conversation on the run, as its graph runner does: one
+   * turn, and the oneharness session it had where one is given.
+   */
+  readonly relay: (conversation: string, session?: string) => void;
   /** Put something that is no history where llmlint's is. */
   readonly breakHistory: () => void;
   /** Have the discovery plugins answer that their store cannot be reached. */
@@ -232,6 +238,61 @@ export async function startLlmlintWorld(
   return {
     server,
     work: (more) => record(runs, more),
+    relay: (conversation, session) => {
+      const journal = join(runs, LINT_RUN, "events.jsonl");
+      const labels = {
+        run_id: LINT_RUN,
+        node: LINT_NODE,
+        member: "llmlint",
+        role: "llmlint",
+        session: conversation,
+      };
+      const ts = new Date().toISOString();
+      const records = [
+        {
+          kind: "turn-started",
+          payload: {
+            turn: 1,
+            role: "assistant",
+            instruction: "Judge the change.",
+            started_at: ts,
+          },
+        },
+        ...(session === undefined
+          ? []
+          : [
+              {
+                kind: "oneharness-session",
+                payload: {
+                  role: "agent",
+                  turn: 1,
+                  identity: "claude-code",
+                  history_id: "01a00d0f-c094-7660-b26c-8a53baaf9c3b",
+                  history_dir: join(directory, "sessions"),
+                  history_project: "acme",
+                  history_session: session,
+                },
+              },
+            ]),
+        {
+          kind: "turn-message",
+          payload: { turn: 1, role: "assistant", text: "Judged." },
+        },
+      ];
+      appendRecords(
+        journal,
+        records.map((record, seq) => ({
+          v: 1,
+          ts,
+          stream: conversation,
+          seq,
+          source: "agentgraph",
+          labels,
+          artifacts: [],
+          ...record,
+        })),
+      );
+    },
     breakHistory: () => {
       rmSync(history, { recursive: true });
       writeFileSync(history, "no history");

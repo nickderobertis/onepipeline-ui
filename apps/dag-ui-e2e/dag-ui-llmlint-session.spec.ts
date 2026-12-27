@@ -243,17 +243,18 @@ test("ten failures show three and a link to the other seven, and every source st
 test("the conversation starts at the same place however many rules ran or failed", async ({
   page,
 }) => {
-  world = await startLlmlintWorld("same-place", {
+  const served = await startLlmlintWorld("same-place", {
     lints: [
       { id: "few", failing: 3, passing: 1, shared: 8, batch: 200 },
       { id: "many", failing: 9, passing: 34, shared: 70, batch: 200 },
     ],
   });
+  world = served;
   const starts = async (at: Page, historyId: string) => {
-    await openResult(at, world as LlmlintWorld, historyId);
+    await openResult(at, served, historyId);
     return (await boxOf(transcriptOf(at))).y;
   };
-  const [few, many] = judgesOf(world);
+  const [few, many] = judgesOf(served);
   if (few === undefined || many === undefined)
     throw new Error("a session of each lint");
   const first = await starts(page, few.historyId);
@@ -377,4 +378,133 @@ test("a worker's llmlint-test judges open on their own lint run, Open run leadin
   });
   await expect(runs.getByRole("row")).toHaveCount(2);
   await expect(runs).toContainText("2 of 4 failed");
+});
+
+test("a result's lines and conversations open where they are, for a lint and for a test's", async ({
+  page,
+}) => {
+  world = await startLlmlintWorld("inside", {
+    lints: [{ id: "real", failing: 2, passing: 2 }],
+    suites: ["rules"],
+  });
+  for (const { historyId } of judgesOf(world)) {
+    let result = await openResult(page, world, historyId);
+    const line = result.getByRole("link", { name: "src/payment.rs:4" });
+    await line.click();
+    await expect(page).toHaveURL(/\?file=src%2Fpayment\.rs&line=4$/u);
+    await expect(
+      rulesPage(page)
+        .getByRole("region", { name: "Diff" })
+        .getByText("step 1 of the payment"),
+    ).toBeInViewport();
+
+    result = await openResult(page, world, historyId);
+    await result.getByRole("link", { name: "Conversation" }).first().click();
+    await expect(page).toHaveURL(/\/0\?rule=/u);
+    // The judge's own words, on the page that explains the verdict by them.
+    await expect(
+      rulesPage(page)
+        .getByRole("article", { name: /^Turn / })
+        .getByText("Evaluate each rule against the target files"),
+    ).toBeVisible();
+  }
+});
+
+test("an llmlint member's own conversation opens on the result of the session it had, or says none is recorded", async ({
+  page,
+}) => {
+  const served = await startLlmlintWorld("member", {
+    lints: [{ id: "one", failing: 1, passing: 2 }],
+  });
+  world = served;
+  served.relay("lint-named", judgesOf(served)[0]?.session);
+  served.relay("lint-unnamed");
+  const open = (conversation: string) =>
+    page.goto(`${nodeAddress(served)}&event=dispatch.${conversation}`);
+  await open("lint-named");
+  await expect(resultOf(page).getByText("1 of 3 failed")).toBeVisible();
+  await open("lint-unnamed");
+  await expect(resultOf(page)).toContainText("Results not recorded");
+});
+
+/** Drop the connection of every request `matching`, as a network does. */
+async function lose(page: Page, matching: RegExp): Promise<void> {
+  // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen for one request alone.
+  await page.route(matching, (route) => route.abort("connectionreset"));
+}
+
+test("a result or its code that does not arrive says so over the transcript, and one read later is there", async ({
+  page,
+}) => {
+  world = await startLlmlintWorld("lost", {
+    lints: [{ id: "one", failing: 1, passing: 2 }],
+  });
+  const [judge] = judgesOf(world);
+  if (judge === undefined) throw new Error("a judge session");
+  for (const lost of [/\/llmlint\?session=/u, /\/assets\/RunResult-/u]) {
+    await lose(page, lost);
+    await page.goto(sessionAddress(world, judge.historyId));
+    await expect(resultOf(page)).toContainText("Results unavailable");
+    await expect(transcriptOf(page)).toBeVisible();
+    await page.unroute(lost);
+    await openResult(page, world, judge.historyId);
+  }
+});
+
+test("a session whose run's agents cannot be read shows its transcript, a member's saying its results are unavailable", async ({
+  page,
+}) => {
+  world = await startLlmlintWorld("agents-lost", {
+    lints: [{ id: "one", failing: 1, passing: 2 }],
+  });
+  world.relay("lint-unnamed");
+  const [judge] = judgesOf(world);
+  if (judge === undefined) throw new Error("a judge session");
+  await lose(page, /\/agents$/u);
+  await page.goto(sessionAddress(world, judge.historyId));
+  await expect(transcriptOf(page)).toBeVisible();
+  // Whose session it is cannot be known, so nothing is said of llmlint.
+  await expect(resultOf(page)).toHaveCount(0);
+  await page.goto(`${nodeAddress(world)}&event=dispatch.lint-unnamed`);
+  await expect(resultOf(page)).toContainText("Results unavailable");
+});
+
+test("a result arriving late opens the panel at its top, and leaves a reader who scrolled where they are", async ({
+  page,
+}) => {
+  const served = await startLlmlintWorld("late", {
+    lints: [{ ...TEN_FAILURES, batch: 20 }],
+  });
+  world = served;
+  const [judge] = judgesOf(served);
+  if (judge === undefined) throw new Error("a judge session");
+  let release = () => {};
+  const held = async () => {
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // llmlint: ignore[e2e_not_mocked] the server's own answer is what arrives, only later: one request held on the network until the transcript is up, an order no corpus can make happen.
+    await page.route(/\/llmlint\?session=/u, async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    await page.goto(sessionAddress(served, judge.historyId));
+    await expect(transcriptOf(page)).toBeVisible();
+  };
+  const run = resultOf(page).getByRole("article", { name: "Run" });
+
+  await held();
+  release();
+  await expect(run.getByRole("link", { name: "Open run" })).toBeInViewport();
+
+  await page.unroute(/\/llmlint\?session=/u);
+  await held();
+  const panel = await boxOf(detailPanel(page));
+  await page.mouse.move(panel.x + panel.width / 2, panel.y + 300);
+  await page.mouse.wheel(0, 5_000);
+  const last = transcriptOf(page).getByText("Cost");
+  await expect(last).toBeInViewport();
+  release();
+  await expect(run).toBeAttached();
+  await expect(last).toBeInViewport();
 });

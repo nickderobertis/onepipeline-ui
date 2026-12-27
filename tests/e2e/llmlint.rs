@@ -268,6 +268,43 @@ fn a_judge_llmlint_test_started_names_its_case_and_is_no_run_of_real_work() {
 }
 
 #[test]
+fn settings_that_cannot_be_read_are_said_by_the_session_route_and_every_mounted_one() {
+    let world = world(&json!({ "lints": [lint("one", 1)] }));
+    let server = world.serve(&[("LLMLINT_HISTORY_DISCOVERY", "not a list")]);
+    let mounted = http::get(server.address, "/api/v2/llmlint/overview");
+    assert_eq!(mounted.status, 500, "{}", mounted.body);
+    let error = &mounted.json()["error"];
+    assert_eq!(error["code"], "failed");
+    let said = error["message"].as_str().expect("why");
+    assert!(said.contains("LLMLINT_HISTORY_DISCOVERY"), "{said}");
+    // This machine's own runs need no plugin, so a session's result still stands.
+    let [session] = &sessions(&server, "llmlint")[..] else {
+        panic!("one judge session");
+    };
+    assert_eq!(result(&server, session)["state"], "recorded");
+}
+
+/// The page checks the router's answers by its own copy of llmlint's schema, and the
+/// journeys' histories are the program's, so the three are one release.
+#[test]
+fn the_crate_the_page_and_the_program_are_one_llmlint_release() {
+    let pinned = |manifest: &str, table: &str, name: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(manifest);
+        let manifest: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("a manifest"))
+                .expect("JSON");
+        manifest[table][name].as_str().expect("a pin").to_owned()
+    };
+    let [(crate_version, _)] = &locked("llmlint-ui")[..] else {
+        panic!("one llmlint-ui");
+    };
+    let page = pinned("apps/dag-ui/package.json", "dependencies", "@llmlint/ui");
+    assert_eq!(&page, crate_version);
+    let program = pinned("package.json", "devDependencies", "@llmlint/cli");
+    assert_eq!(&program, crate_version);
+}
+
+#[test]
 fn a_question_the_route_cannot_take_is_refused_in_the_error_contract() {
     let server = world(&json!({})).serve(&[]);
     for query in [

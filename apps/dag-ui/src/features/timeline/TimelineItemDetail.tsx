@@ -47,16 +47,16 @@ import {
 import { changeRequestId } from "../../lib/change-request";
 import { argvOf, commandLine } from "../../lib/command-line";
 import { HarnessConversation } from "../../lib/HarnessConversation";
+import { SessionResult } from "../../lib/llmlint/SessionResult";
+import {
+  type OpenedSession,
+  useSessionLlmlint,
+} from "../../lib/llmlint/useSessionLlmlint";
 import type { NodeView } from "../../lib/run-model";
 import { StoredArtifact, servableArtifact } from "../../lib/StoredArtifact";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import { useRead } from "../../lib/useRead";
-import {
-  type OpenedSession,
-  SessionResult,
-  useSessionLlmlint,
-} from "../llmlint";
 import { conversationItemId, workerTurnNumber } from "./dispatch-list";
 import { ItemHeading } from "./item-reading";
 import { ReleaseRecord } from "./release";

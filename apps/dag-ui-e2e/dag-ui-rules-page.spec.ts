@@ -466,3 +466,21 @@ for (const { name, width, height } of [DESKTOP, viewport("1024x768")])
     await expect(madeBy(page)).toBeVisible();
     expect((await boxOf(heading)).y).toBe(before.y);
   });
+
+test("a Rules page whose code does not arrive says so, and a reload brings it", async ({
+  page,
+}) => {
+  world = await startLlmlintWorld("lost-page", {
+    lints: [{ id: "one", failing: 1, passing: 1 }],
+  });
+  const code = /\/assets\/RulesPage-/u;
+  // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen for one request alone.
+  await page.route(code, (route) => route.abort("connectionreset"));
+  await page.goto(`${world.server.origin}/rules`);
+  await expect(page.getByRole("alert")).toContainText(
+    "The Rules page did not load. Reload to try again.",
+  );
+  await page.unroute(code);
+  await page.reload();
+  await expect(rulesPage(page).getByText("1 run, 2 rules")).toBeVisible();
+});

@@ -1,113 +1,32 @@
 // llmlint: ignore-file[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model`, as the runs, agents and budget records are, and `docs/dag-ui.md` holds the app to declaring no schema of its own.
-import type { HistoryRun } from "@llmlint/sdk/types";
 import { z } from "zod";
 
 /**
  * What llmlint decided in one session of a run (`docs/contract.md`, "llmlint
  * results").
  *
- * The run is llmlint's own document, so its type is the one its SDK generates from
- * its schema; the parser here checks the fields a page reads and hands the document
- * on under that type. `llmlint.test.ts` parses this repository's served golden.
+ * The run is llmlint's own document. This checks only what is read of it here, to say
+ * whose session it was and whether its links are made; what draws it is `@llmlint/ui`,
+ * which holds the whole document to llmlint's own schema first.
  */
-export type { HistoryRun };
-
-const text = z.string();
-const name = text.min(1);
+const name = z.string().min(1);
 const count = z.number().int().nonnegative();
 const time = z.iso.datetime({ offset: true });
-const line = z.number().int().positive().nullable();
 
-const outcome = z.enum([
-  "pass",
-  "fail",
-  "not_relevant",
-  "skipped",
-  "ignored",
-  "errored",
-]);
-const sourceShape = z.object({
-  id: text,
-  kind: name,
-  repository: name.nullable(),
-  path: name.nullable(),
-  ref: name.nullable(),
-  version: name.nullable(),
-  url: text.nullable(),
-});
-const runShape = z.object({
-  schema_version: z.literal(1),
+const runSchema = z.looseObject({
   id: name,
-  timestamp: time,
-  repository: name.nullable(),
-  counts: z.object({
-    pass: count,
-    fail: count,
-    not_relevant: count,
-    skipped: count,
-    ignored: count,
-    errored: count,
-  }),
-  diff: z
-    .object({
-      files: z.array(
-        z.object({
-          path: name,
-          added: count.nullable(),
-          removed: count.nullable(),
-        }),
-      ),
-    })
-    .nullable(),
-  harness_labels: z.record(text, text),
-  recorded: name,
   discovered_by: z.literal("local"),
+  conversations: z.array(z.looseObject({ rules: z.array(name) })),
   rule_set: z
-    .object({
+    .looseObject({
       rules: z.array(
-        z.object({
-          id: name,
-          name,
-          line,
-          url: text.nullable(),
-          source: sourceShape,
+        z.looseObject({
+          url: z.string().nullable(),
+          source: z.looseObject({ repository: z.string().nullable() }),
         }),
       ),
     })
     .nullable(),
-  outcomes: z.array(
-    z.object({
-      rule_id: name,
-      outcome,
-      rationale: text.nullable(),
-      violations: z.array(
-        z.object({
-          file: name.nullable(),
-          line,
-          end_line: line,
-          message: text.nullable(),
-        }),
-      ),
-      conversations: z.array(count),
-    }),
-  ),
-  errors: z.array(text),
-  conversations: z.array(z.object({ rules: z.array(name) })),
-});
-
-const runSchema = z.unknown().transform((value, context): HistoryRun => {
-  const checked = runShape.safeParse(value);
-  if (!checked.success) {
-    for (const issue of checked.error.issues)
-      context.addIssue({
-        code: "custom",
-        message: issue.message,
-        path: issue.path,
-      });
-    return z.NEVER;
-  }
-  // `runShape` held every field a page reads; the rest is llmlint's own schema's.
-  return value as HistoryRun;
 });
 
 const envelope = {

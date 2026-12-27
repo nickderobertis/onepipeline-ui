@@ -5,7 +5,7 @@ import {
 } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { useEffect, useState } from "react";
-import { useRead } from "../../lib/useRead";
+import { useRead } from "../useRead";
 
 /** What a panel knows of the session it opened. */
 export type OpenedSession =
