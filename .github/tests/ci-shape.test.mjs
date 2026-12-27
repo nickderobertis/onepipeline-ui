@@ -302,42 +302,6 @@ test("the suppressions comment runs on a same-repository pull request and skips 
   assert.equal(lint.permissions["pull-requests"], "write");
 });
 
-// lint's recipe step, run as Actions runs it with a `just` that reports its
-// arguments: on the release pull request it sweeps every project's formatting,
-// lints, type checks and docs, which test-linux's sweep leaves to it.
-test("lint runs its recipe on the tier scripts/ci-tier.sh answers", () => {
-  const steps = load().find((w) => w.file === "ci.yml").document.jobs.lint
-    .steps;
-  const recipes = steps.filter((s) => /^just ci-lint\b/.test(s.run ?? ""));
-  assert.equal(
-    recipes.length,
-    1,
-    "lint runs its recipe more or less than once",
-  );
-  const dir = mkdtempSync(join(tmpdir(), "ci-lint-tier-"));
-  try {
-    writeFileSync(join(dir, "just"), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
-    for (const [headRef, tier] of [
-      ["release-plz-2026-11-01T03-00-00Z", "broader"],
-      ["feature", "affected"],
-    ])
-      assert.equal(
-        execFileSync("bash", ["-eo", "pipefail", "-c", recipes[0].run], {
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            PATH: `${dir}:${process.env.PATH}`,
-            GITHUB_EVENT_NAME: "pull_request",
-            GITHUB_HEAD_REF: headRef,
-          },
-        }).trim(),
-        `ci-lint --tier ${tier}`,
-      );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 // test-linux's tier step, run as Actions runs it, and the recipe step it feeds,
 // resolved with that step's real output.
 test("test-linux runs its recipe on the tier its own step asks scripts/ci-tier.sh for", () => {

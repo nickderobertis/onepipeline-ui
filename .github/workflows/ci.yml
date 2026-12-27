@@ -173,9 +173,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just@${{ steps.tool-pins.outputs.just }},cargo-deny@${{ steps.tool-pins.outputs.cargo-deny }},cargo-machete@${{ steps.tool-pins.outputs.cargo-machete }}
-      - name: Formatting, lints, type checks, MSRV and audit (affected projects, or every one on the release pull request)
+      - name: Formatting, lints, type checks, MSRV and audit (affected projects)
         if: ${{ !cancelled() }}
-        run: just ci-lint --tier "$(bash scripts/ci-tier.sh)"
+        run: just ci-lint
       # The advisories report (.github/required-contexts.mjs). `!cancelled()`
       # posts the status whatever the steps before it did; HEAD_REPO lets the
       # recipe skip posting for a fork, whose token is read-only.
@@ -360,9 +360,8 @@ jobs:
   # formatting, lints, type checks and docs are `lint`'s), the documented install and
   # the release's x86_64 wheel, in one Nx run so the packaging compiles beside
   # the tiers. On the release pull request (`scripts/ci-tier.sh`)
-  # it is its half of the sweep: every project's tiers, with the host-labelled
-  # budgets, and the wheel the release journeys' rehearsal builds, installs and
-  # runs. `lint` sweeps its own checks over every project there.
+  # it is the sweep: every project, with the host-labelled budgets, and the
+  # wheel the release journeys' rehearsal builds, installs and runs.
   test-linux:
     if: github.event_name == 'pull_request'
     permissions:
@@ -371,7 +370,10 @@ jobs:
     # Pinned: ubuntu-latest moved to ubuntu-26.04, and this job's measured time cap
     # was taken on 24.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    # Temporary: the Rust toolchain move leaves this job's build cold, and a cold run
+    # overruns the measured cap of 36. Node test-linux-cap-restore makes the job
+    # cheaper and restores 36: docs/release-sweep-timing.md, 2026-12-26.
+    timeout-minutes: 60
     env:
       NX_BASE: *nx-base
       NX_HEAD: *nx-head

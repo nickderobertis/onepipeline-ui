@@ -299,11 +299,9 @@ fans one uniformly-named target across all of them.
 - **Releases batch, so the full sweep runs on the release pull request.**
   release-plz keeps one release PR open and every merge to `main` adds to it, so
   the commit that ships is that PR's head. On that pull request alone
-  `lint` and `test-linux` run the broader tier — `just check` over every project,
-  its formatting, lints, types and docs in `lint` and its test tiers and
-  host-labelled budgets in `test-linux`, neither repeating the other's compiles —
-  and on every other the affected one; `scripts/ci-tier.sh` tells the two apart.
-  It is the last whole-gate run a
+  `test-linux` runs the broader tier — `just check`'s tiers over every project,
+  with the host-labelled budgets — and on every other the affected one;
+  `scripts/ci-tier.sh` tells the two apart. It is the last whole-gate run a
   release gets: `release.yml` re-runs no tests. A Release made by hand naming a
   commit no sweep covered therefore gets only the artifact proofs below — every
   file installed and run before it publishes, and read back from its registry

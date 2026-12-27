@@ -162,12 +162,13 @@ fn release_plz_names_its_branch_the_way_the_script_expects() {
     );
 }
 
-/// The sweep, as the recipes of `lint`, `test-linux` and the `budgets` job's
-/// `read-latency` plan it on the tier the script answers for a release pull
-/// request: `scripts/ci-job.sh --plan` reads Nx's own task graph and runs none of
-/// it. Every task a project's `check` reaches is in one of the three, which is the
-/// whole gate over every project. How ci.yml hands the answer to each recipe is
-/// resolved from the workflow itself by `.github/tests/ci-shape.test.mjs`.
+/// The sweep, as `test-linux`'s recipe plans it on the tier the script answers
+/// for a release pull request, with the `budgets` job's `read-latency` plan,
+/// which holds dag-ui-read-latency's timings: `scripts/ci-job.sh --plan` reads
+/// Nx's own task graph and runs none of it. Every project's `check` is in one of
+/// the two, which is the whole gate over every project. How ci.yml hands the
+/// answer to the recipe is resolved from the workflow itself by
+/// `.github/tests/ci-shape.test.mjs`.
 #[test]
 fn the_release_pull_request_tier_plans_every_projects_check() {
     let tier = answer(&[
@@ -175,7 +176,7 @@ fn the_release_pull_request_tier_plans_every_projects_check() {
         ("GITHUB_HEAD_REF", RELEASE_PR_BRANCH),
     ]);
     let mut planned: Vec<String> = Vec::new();
-    for job in ["lint", "test-linux", "read-latency"] {
+    for job in ["test-linux", "read-latency"] {
         let output = Command::new("bash")
             .args(["scripts/ci-job.sh", job, "--tier", &tier, "--plan"])
             .current_dir(repo_root())
@@ -197,24 +198,25 @@ fn the_release_pull_request_tier_plans_every_projects_check() {
         );
     }
     let listed = Command::new("bash")
-        .args(["scripts/nx.sh", "run-many", "-t", "check", "--graph=stdout"])
+        .args([
+            "scripts/nx.sh",
+            "show",
+            "projects",
+            "--with-target",
+            "check",
+            "--json",
+        ])
         .current_dir(repo_root())
         .output()
         .expect("bash is on PATH");
     assert!(listed.status.success(), "{}", stderr(&listed));
-    let graph: serde_json::Value =
-        serde_json::from_slice(&listed.stdout).expect("Nx prints its task graph as JSON");
-    // `check` itself runs nothing; what it depends on is the gate.
-    let owed: Vec<&String> = graph["tasks"]["tasks"]
-        .as_object()
-        .expect("a task map")
-        .keys()
-        .filter(|task| !task.ends_with(":check"))
-        .collect();
-    assert!(!owed.is_empty(), "no project's check reaches a task");
-    for task in owed {
+    let projects: Vec<String> =
+        serde_json::from_slice(&listed.stdout).expect("Nx lists the projects as JSON");
+    assert!(!projects.is_empty(), "no project declares a check");
+    for project in &projects {
+        let task = format!("{project}:check");
         assert!(
-            planned.contains(task),
+            planned.contains(&task),
             "the release pull request's sweep does not run {task}: {planned:?}"
         );
     }

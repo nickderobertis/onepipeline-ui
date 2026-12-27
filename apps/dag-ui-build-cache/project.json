@@ -29,12 +29,6 @@
     },
     "test": {
       "command": "cargo nextest run --locked --test build-cache --status-level fail --final-status-level fail",
-      "dependsOn": [
-        {
-          "projects": ["dag-ui"],
-          "target": "build-api-server"
-        }
-      ],
       "cache": true,
       "inputs": [
         "apiServerSurface",
