@@ -278,6 +278,13 @@ export default defineConfig({
   globalTeardown: "./global-teardown.ts",
   outputDir: OUTPUT_DIR,
   /**
+   * On a pull request Playwright otherwise fetches the base commit with `--depth=1`
+   * to put the diff in its report. That marks the commit shallow in the checkout every
+   * other task of the job is reading, so `git merge-base` finds no common ancestor
+   * once the base has moved on, and the tiers that compare against it fail.
+   */
+  captureGitInfo: { diff: false },
+  /**
    * Budgeted for this host rather than inherited. Every wait here crosses the browser,
    * the dev server, the axum server and a disk read, and this host runs live agent dispatches
    * beside its own tests, which roughly doubles a journey. Playwright's 5 s / 30 s

@@ -60,6 +60,8 @@ export default defineConfig({
     },
   ],
   outputDir: join(import.meta.dirname, "../test-results/read-latency"),
+  // As in `../playwright.config.ts`: no fetch may cut the history short.
+  captureGitInfo: { diff: false },
   workers: JOURNEY_WORKERS,
   fullyParallel: false,
   timeout: 0,

@@ -19,4 +19,6 @@ export default defineConfig({
   // Not the tier's: Playwright empties a run's output directory as it starts, and
   // this run overlaps the tier's own runs (`playwright.config.ts`'s `OUTPUT_DIR`).
   outputDir: "./test-results/isolation",
+  // As in `playwright.config.ts`: no fetch may cut the history short.
+  captureGitInfo: { diff: false },
 });
