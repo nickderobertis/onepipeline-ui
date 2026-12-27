@@ -6,10 +6,10 @@ import { BudgetExplorer } from "@onebudgetspec/ui/explorer";
 import { BUDGET_PATHS } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { useMemo } from "react";
+import { AppLink } from "../../lib/AppLink";
 import { nodeBudgetsHref } from "../../lib/budgetsRoute";
 import { hourOf } from "./budget-window";
 import { createCommitNodes, useCommitNode } from "./commit-nodes";
-import { AppLink } from "./links";
 
 /**
  * The mounted API, every window of it starting on an hour. The explorer reads
