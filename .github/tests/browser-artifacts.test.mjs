@@ -42,6 +42,8 @@ async function browserResultsRoot() {
     offlineUi: 4,
     stalledApi: 5,
     stalledUi: 6,
+    changedApi: 7,
+    changedUi: 8,
     workspace: join(tmpdir(), "dag-ui-e2e-fixture-workflow-test"),
   });
   const { default: config } = await import(
