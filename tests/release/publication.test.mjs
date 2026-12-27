@@ -8,19 +8,21 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
+import { plan } from "../../scripts/release.mjs";
 import { cmdRuns, windowsHost } from "./doubles/windows-host.mjs";
-import {
-  carrierIn,
-  fileOf,
-  linuxPlan,
-  packRehearsed,
-  TAG,
-  TARGET,
-  VERSION,
-} from "./rehearsal.mjs";
+import { staged as rehearsed, requireRehearsal } from "./rehearsal.mjs";
 import {
   githubDouble,
   platformSbom,
@@ -29,12 +31,52 @@ import {
   registryDoubles,
   releaseEnv,
   scratch,
+  version,
 } from "./support.mjs";
 
+const VERSION = version();
+const TAG = `v${VERSION}`;
+const TARGET = "x86_64-unknown-linux-gnu";
+const linuxPlan = plan("linux");
+const fileOf = (kind) => linuxPlan.artifacts.find((a) => a.kind === kind);
 let OUT;
-const staged = (artifact) => carrierIn(OUT, artifact);
+const staged = (artifact) =>
+  join(
+    OUT,
+    {
+      archive: "assets",
+      checksum: "assets",
+      wheel: "wheels",
+      npm: "npm-artifacts",
+    }[artifact.kind],
+    artifact.file,
+  );
 before(() => {
-  OUT = packRehearsed();
+  requireRehearsal();
+  mkdirSync(join(ROOT, "target"), { recursive: true });
+  OUT = mkdtempSync(join(ROOT, "target/publication-"));
+  // The rehearsal's wheel, under the release's planned carrier name, packed
+  // into this file's own tree: the journeys here upload from that tree, and the
+  // rehearsal's is read by the other journeys over it at the same time.
+  const wheel = join(OUT, fileOf("wheel").file);
+  copyFileSync(rehearsed(fileOf("wheel")), wheel);
+  execFileSync(
+    "python3",
+    [
+      "scripts/release-package.py",
+      "--target",
+      TARGET,
+      "--wheel",
+      wheel,
+      "--out",
+      OUT,
+      "--tag",
+      TAG,
+      "--sbom",
+      platformSbom(OUT, TARGET),
+    ],
+    { cwd: ROOT, stdio: "pipe" },
+  );
 });
 after(() => {
   if (OUT) rmSync(OUT, { recursive: true, force: true });
@@ -96,6 +138,239 @@ describe("native publication regressions", () => {
   });
 });
 
+// A whole release's publication phases, in release.yml's order, against doubles
+// that start from nothing — and from what v0.40.0 left: its build-linux
+// published its wheel and npm package, then failed its verify; macOS
+// published its wheel too, and build-windows failed before publishing anything, so publish released nothing
+// platform-independent. A release that finds any of its own version already
+// served must treat it as published and finish the rest.
+//
+// The arm64 Linux, macOS and Windows files are staged as their jobs would stage
+// them, from this host's x86_64 Linux build renamed to their planned names and
+// npm metadata: this host can run their uploads, not their builds or their
+// verify.
+describe("a whole release against registry doubles", () => {
+  const publishOut = join(ROOT, "target/local-publication/whole-publish");
+  const outs = {
+    get linux() {
+      return OUT;
+    },
+    "linux-arm64": join(ROOT, "target/local-publication/linux-arm64"),
+    macos: join(ROOT, "target/local-publication/macos"),
+    windows: join(ROOT, "target/local-publication/windows"),
+  };
+  // The jobs whose files this host stages rather than builds.
+  const foreign = ["linux-arm64", "macos", "windows"];
+  const stagedOf = (job, artifact) =>
+    job === "linux"
+      ? staged(artifact)
+      : join(
+          outs[job],
+          {
+            archive: "assets",
+            checksum: "assets",
+            wheel: "wheels",
+            npm: "npm-artifacts",
+          }[artifact.kind],
+          artifact.file,
+        );
+  const plans = {
+    linux: linuxPlan,
+    "linux-arm64": plan("linux-arm64"),
+    macos: plan("macos"),
+    windows: plan("windows"),
+  };
+  const everything = () => [
+    ...Object.values(plans).flatMap((p) => p.artifacts),
+    ...plan("publish").artifacts,
+  ];
+
+  before(() => {
+    assert.ok(
+      existsSync(join(OUT, "assets")),
+      "the native fixture staged the Linux carriers",
+    );
+    for (const job of foreign) {
+      rmSync(outs[job], { recursive: true, force: true });
+      for (const artifact of plans[job].artifacts) {
+        const file = stagedOf(job, artifact);
+        mkdirSync(join(file, ".."), { recursive: true });
+        if (artifact.kind === "wheel")
+          writeFileSync(file, readFileSync(staged(fileOf("wheel"))));
+        else if (artifact.kind === "npm") {
+          const work = join(outs[job], "npm-package");
+          mkdirSync(work, { recursive: true });
+          execFileSync("tar", ["-xzf", staged(fileOf("npm")), "-C", work]);
+          const manifest = JSON.parse(
+            readFileSync(join(work, "package/package.json"), "utf8"),
+          );
+          const [os, cpu] = artifact.package
+            .replace("onepipeline-api-cli-", "")
+            .split("-");
+          writeFileSync(
+            join(work, "package/package.json"),
+            JSON.stringify({
+              ...manifest,
+              name: artifact.package,
+              os: [os],
+              cpu: [cpu],
+            }),
+          );
+          execFileSync("tar", ["-czf", file, "-C", work, "package"]);
+          rmSync(work, { recursive: true });
+        } else writeFileSync(file, `${artifact.file}\n`);
+      }
+    }
+  });
+  after(() => {
+    for (const job of foreign)
+      rmSync(outs[job], { recursive: true, force: true });
+    rmSync(publishOut, { recursive: true, force: true });
+  });
+
+  // release.yml's publication steps, each job's in its order.
+  function release(env) {
+    const steps = [];
+    const step = (job, args, extra = {}) => {
+      const out = job === "publish" ? publishOut : outs[job];
+      const run = recipe(
+        job,
+        [
+          ...args,
+          ...(["check", "settle"].includes(args[0]) ? [] : ["--out", out]),
+        ],
+        { ...env, ...extra },
+      );
+      steps.push({ job, args, ...run });
+      assert.equal(run.status, 0, `${job} ${args.join(" ")}: ${run.output}`);
+      return run;
+    };
+    for (const job of ["linux", ...foreign]) {
+      for (const registry of ["npm", "pypi", "github"])
+        step(job, ["upload", registry]);
+      // Only this host's own platform can be installed and run here.
+      if (job === "linux") step(job, ["verify"]);
+    }
+    const BUILD_RESULTS =
+      "build-linux=success build-linux-arm64=success build-macos=success build-windows=success";
+    step("publish", ["check"], { BUILD_RESULTS });
+    step("publish", ["build"]);
+    for (const registry of ["crate", "npm", "github"])
+      step("publish", ["upload", registry], { BUILD_RESULTS });
+    step("publish", ["verify"], { BUILD_RESULTS });
+    step("publish", ["settle"], {
+      BUILD_RESULTS,
+      STEP_RESULTS:
+        "check=success build=success upload-crate=success upload-npm=success upload-github=success verify=success",
+    });
+    return steps;
+  }
+
+  // Where each artifact is once a double holds it, and the bytes it holds.
+  function held(gh, registries, artifact) {
+    const path = {
+      github: () => join(gh.assets, artifact.file),
+      pypi: () => join(registries.state, "pypi", artifact.file),
+      npm: () =>
+        join(registries.state, "npm", artifact.package, `${VERSION}.tgz`),
+      crate: () => join(registries.state, "crates", artifact.file),
+    }[artifact.registry]();
+    return existsSync(path) ? readFileSync(path) : undefined;
+  }
+  const jobOf = (artifact) =>
+    Object.keys(plans).find((job) =>
+      plans[job].targets.includes(artifact.target),
+    );
+  const stagedBytes = (artifact) => {
+    const job = jobOf(artifact);
+    if (job) return readFileSync(stagedOf(job, artifact));
+    const dir = { crate: "crates", npm: "npm-artifacts", sbom: "assets" }[
+      artifact.kind
+    ];
+    return readFileSync(join(publishOut, dir, artifact.file));
+  };
+
+  // What v0.40.0's run left on each registry, by the bytes this release built.
+  const v040 = (a) =>
+    (a.kind === "wheel" &&
+      ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"].includes(
+        a.target,
+      )) ||
+    (a.kind === "npm" && a.target === "x86_64-unknown-linux-gnu");
+
+  for (const [name, seeded, count] of [
+    ["from nothing published", () => false, 0],
+    ["over v0.40.0's wheels and npm platform package", v040, 3],
+  ])
+    test(`${name}, it ends with every artifact it builds published`, async () => {
+      const dir = scratch("whole");
+      const gh = githubDouble(dir, TAG);
+      const registries = await registryDoubles(dir);
+      try {
+        const seed = everything().filter(seeded);
+        for (const artifact of seed) {
+          const bytes = readFileSync(stagedOf(jobOf(artifact), artifact));
+          if (artifact.registry === "pypi")
+            writeFileSync(join(registries.state, "pypi", artifact.file), bytes);
+          else {
+            const pkg = join(registries.state, "npm", artifact.package);
+            mkdirSync(pkg, { recursive: true });
+            writeFileSync(join(pkg, `${VERSION}.tgz`), bytes);
+            writeFileSync(
+              join(pkg, `${VERSION}.json`),
+              execFileSync("tar", [
+                "-xzOf",
+                join(pkg, `${VERSION}.tgz`),
+                "package/package.json",
+              ]),
+            );
+          }
+        }
+        assert.equal(seed.length, count);
+
+        const steps = release(releaseEnv({ gh, registries, home: dir }));
+
+        for (const artifact of everything()) {
+          const bytes = held(gh, registries, artifact);
+          assert.ok(bytes, `${artifact.file} was published`);
+          assert.ok(
+            bytes.equals(stagedBytes(artifact)),
+            `${artifact.file} is the file this release built`,
+          );
+        }
+        // What was already served was left alone, and everything else was
+        // published once.
+        const uploaded = [
+          ...registries.uploads().map((line) => line.split(" ")[1]),
+          ...gh.uploads().map((call) => call.at(-1).split("/").at(-1)),
+        ].sort();
+        const named = (a) =>
+          a.registry === "npm" ? `${a.package}-${VERSION}.tgz` : a.file;
+        assert.deepEqual(
+          uploaded,
+          everything()
+            .filter((a) => !seed.includes(a))
+            .map(named)
+            .sort(),
+        );
+        for (const artifact of seed)
+          assert.ok(
+            steps.some(
+              (s) =>
+                s.args[0] === "upload" &&
+                s.stdout.split("already served")[1]?.includes(artifact.file),
+            ),
+            `${artifact.file} was reported as already served`,
+          );
+        assert.ok(!gh.prerelease(), "the Release stands as a release");
+        assert.doesNotMatch(gh.body(), /did not publish/);
+      } finally {
+        await registries.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+});
+
 // v0.41.2's build-windows was re-run twice after its first attempt had
 // published every file and npm held its package unserved: the second attempt
 // could not publish over it, and the third, once npm served it, refused it as
@@ -105,6 +380,17 @@ describe("native publication regressions", () => {
 describe("a re-run of a platform job whose earlier attempt published part of it", () => {
   let EARLIER;
   const PACKAGE = fileOf("npm").package;
+  const stagedIn = (out, artifact) =>
+    join(
+      out,
+      {
+        archive: "assets",
+        checksum: "assets",
+        wheel: "wheels",
+        npm: "npm-artifacts",
+      }[artifact.kind],
+      artifact.file,
+    );
   const integrityOf = (path) =>
     `sha512-${createHash("sha512").update(readFileSync(path)).digest("base64")}`;
   const sha256Of = (path) =>
@@ -159,7 +445,7 @@ with zipfile.ZipFile(source) as old, zipfile.ZipFile(target, 'w', zipfile.ZIP_DE
     );
     for (const artifact of linuxPlan.artifacts)
       assert.notEqual(
-        sha256Of(carrierIn(EARLIER, artifact)),
+        sha256Of(stagedIn(EARLIER, artifact)),
         sha256Of(staged(artifact)),
         `the earlier attempt's ${artifact.kind} is another file`,
       );
@@ -206,19 +492,19 @@ with zipfile.ZipFile(source) as old, zipfile.ZipFile(target, 'w', zipfile.ZIP_DE
       const [npm, pypi, github] = said;
       assert.ok(
         npm.includes(
-          `npm already holds ${PACKAGE}@${VERSION} from an earlier attempt of ${TAG} (${integrityOf(carrierIn(EARLIER, fileOf("npm")))}, where this build's is ${integrityOf(staged(fileOf("npm")))})`,
+          `npm already holds ${PACKAGE}@${VERSION} from an earlier attempt of ${TAG} (${integrityOf(stagedIn(EARLIER, fileOf("npm")))}, where this build's is ${integrityOf(staged(fileOf("npm")))})`,
         ),
         npm,
       );
       assert.ok(
         pypi.includes(
-          `PyPI already holds ${fileOf("wheel").file} from an earlier attempt of ${TAG} (${sha256Of(carrierIn(EARLIER, fileOf("wheel")))}, where this build's is ${sha256Of(staged(fileOf("wheel")))})`,
+          `PyPI already holds ${fileOf("wheel").file} from an earlier attempt of ${TAG} (${sha256Of(stagedIn(EARLIER, fileOf("wheel")))}, where this build's is ${sha256Of(staged(fileOf("wheel")))})`,
         ),
         pypi,
       );
       assert.ok(
         github.includes(
-          `the Release already holds ${fileOf("archive").file} and ${fileOf("checksum").file} from an earlier attempt of ${TAG} (${sha256Of(carrierIn(EARLIER, fileOf("archive")))}, where this build's is ${sha256Of(staged(fileOf("archive")))}); kept`,
+          `the Release already holds ${fileOf("archive").file} and ${fileOf("checksum").file} from an earlier attempt of ${TAG} (${sha256Of(stagedIn(EARLIER, fileOf("archive")))}, where this build's is ${sha256Of(staged(fileOf("archive")))}); kept`,
         ),
         github,
       );
@@ -241,7 +527,7 @@ with zipfile.ZipFile(source) as old, zipfile.ZipFile(target, 'w', zipfile.ZIP_DE
       );
       assert.ok(
         release(s, fileOf("archive")).equals(
-          readFileSync(carrierIn(EARLIER, fileOf("archive"))),
+          readFileSync(stagedIn(EARLIER, fileOf("archive"))),
         ),
         "the Release still serves the earlier attempt's archive",
       );
