@@ -66,6 +66,10 @@ export function probeEdit(file, original) {
     : Buffer.concat([original, Buffer.from("\n")]);
 }
 
+// The probes also read as an Nx process of its own hashes them: a graph file and a plain
+// source.
+export const WHOLE = ["nx.json", "README.md"];
+
 // What each file-rule probe's edit does to the tasks reading it, read in one process.
 export function probeHashes(cwd, before) {
   mkdirSync(join(cwd, ".nx"), { recursive: true });
@@ -95,8 +99,10 @@ export function probeHashes(cwd, before) {
       Object.values(value).every((hash) => typeof hash === "string");
     if (
       !hashesOnly(read?.restored) ||
-      !read.moved ||
-      !Object.values(read.moved).every(hashesOnly)
+      !hashesOnly(read.rules) ||
+      ![read.moved, read.whole].every(
+        (files) => files && Object.values(files).every(hashesOnly),
+      )
     )
       throw new Error("nx-probe-hashes printed no moved and restored hashes");
     return read;

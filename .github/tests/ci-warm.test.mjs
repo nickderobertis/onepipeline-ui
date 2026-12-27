@@ -504,23 +504,19 @@ function jobTargets() {
   };
 }
 
-const projects = new Map();
+// Every project as Nx resolves it, from one read of the whole graph: a process for each
+// was most of this suite's CPU on a cold test-linux (docs/linux-cold-cache-timing.md).
+let nodes;
 function project(name) {
-  if (!projects.has(name))
-    projects.set(
-      name,
-      JSON.parse(
-        execFileSync(
-          "bash",
-          ["scripts/nx.sh", "show", "project", name, "--json"],
-          {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-          },
-        ),
-      ),
-    );
-  return projects.get(name);
+  nodes ??= JSON.parse(
+    execFileSync("bash", ["scripts/nx.sh", "graph", "--print"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 64 * 1024 * 1024,
+    }),
+  ).graph.nodes;
+  assert.ok(nodes[name], `Nx reads no project ${name}`);
+  return nodes[name].data;
 }
 
 function tasksOf(targets) {
