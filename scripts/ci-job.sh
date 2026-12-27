@@ -232,7 +232,7 @@ echo "ci-job: $job runs $count task(s): ${tasks:-none}"
 # job's longest tasks and have no dependency to wait on, so at four slots they
 # start only once the tiers have drained and the job ends on their tail.
 # Oversubscribing lets them start with the tiers.
-if [ "$job" = "test-linux" ]; then python3 -I scripts/cpu-sampler.py & fi
+if [ "$job" = "test-linux" ]; then grep -m1 "model name" /proc/cpuinfo; python3 -I scripts/cpu-sampler.py >"$RUNNER_TEMP/cpu.log" 2>&1 </dev/null & sampler=$!; trap 'kill $sampler; cat "$RUNNER_TEMP/cpu.log"' EXIT; fi
 if [ "$count" -gt 0 ]; then
   nx_run --parallel=6 --skipRemoteCache --outputStyle=static || exit $?
 fi
