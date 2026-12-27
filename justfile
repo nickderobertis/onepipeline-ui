@@ -199,13 +199,14 @@ check-cross: fmt-check lint test-quick
 # invocation. All four are scoped to the projects this branch's diff can reach,
 # failing closed as `check-affected` does; `--plan` prints the selection and runs
 # nothing, which is how a Linux host reads what the Windows and macOS jobs select.
+# `--tier broader`, `scripts/ci-tier.sh`'s answer on the release pull request, has
+# `ci-lint` and `ci-test-linux` sweep every project instead, the latter with the
+# host-labelled budgets.
 # The platform-independent checks: formatting, lints, type checks, MSRV, audit.
 [positional-arguments]
 ci-lint *args:
     @bash scripts/ci-job.sh lint "$@"
 
-# `--tier broader`, `scripts/ci-tier.sh`'s answer on the release pull request,
-# sweeps every project with the host-labelled budgets instead.
 # The Linux gate with its packaging alongside: `check`, install, the x86_64 wheel.
 [positional-arguments]
 ci-test-linux *args:

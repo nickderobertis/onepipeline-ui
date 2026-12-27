@@ -333,7 +333,7 @@ fn the_linux_job_runs_what_check_selects_less_what_lint_runs() {
     let leftover: Vec<&String> = owed
         .iter()
         .filter(|task| task.starts_with("dag-ui-read-latency:"))
-        .filter(|task| *task != "dag-ui-read-latency:compile-release-server")
+        .filter(|task| !RELEASE_SERVER_TASKS.contains(&task.as_str()))
         .collect();
     assert!(
         leftover.is_empty(),
@@ -356,6 +356,13 @@ const LARGE_RUN_TASKS: [&str; 5] = [
     "dag-ui-read-latency:test-large",
     "dag-ui-read-latency:test-journeys",
     "dag-ui-read-latency:budgets-large",
+];
+
+/// What the `budgets` job's timings read that test-linux compiles and hands over:
+/// the release server, and the corpus writer staged beside it.
+const RELEASE_SERVER_TASKS: [&str; 2] = [
+    "dag-ui-read-latency:compile-release-server",
+    "dag-ui-read-latency:stage-corpus-writer",
 ];
 
 /// The jobs ci.yml defines: the four a pull request's checks run in and the
@@ -388,10 +395,12 @@ fn the_large_run_timings_journeys_and_budgets_run_wherever_the_read_paths_change
         for task in LARGE_RUN_TASKS {
             assert!(!linux.contains(task), "{case}: test-linux runs {task} too");
         }
-        assert!(
-            linux.contains("dag-ui-read-latency:compile-release-server"),
-            "{case}: test-linux no longer compiles the release build the timings read: {linux:?}"
-        );
+        for task in RELEASE_SERVER_TASKS {
+            assert!(
+                linux.contains(task),
+                "{case}: test-linux no longer runs {task}, which the timings read: {linux:?}"
+            );
+        }
     };
     for change in changes {
         let workspace = workspace(Some(change));
@@ -635,31 +644,37 @@ fn a_job_runs_what_it_selects_and_a_failing_target_fails_it() {
 }
 
 /// The release pull request's tier is the sweep: every project, whatever the
-/// diff reached, with the host-labelled budgets `just budgets` runs. Its Linux
-/// wheel is the release rehearsal's, so `wheel-smoke` does not build it again.
+/// diff reached, with the host-labelled budgets `just budgets` runs. `lint` and
+/// `test-linux` run it between them, split as they split an affected tier, so
+/// every task any project's `check` reaches is in one of the two (or in the
+/// `budgets` job's read-latency sweep) and the crate is linted and documented
+/// once. Its Linux wheel is the release rehearsal's, so `wheel-smoke` does not
+/// build it again.
 #[test]
 fn the_broader_tier_sweeps_every_project_with_the_budgets() {
     let workspace = workspace(None);
-    let run = recipe(
-        &workspace,
-        "ci-test-linux",
-        &["--tier", "broader", "--plan"],
-        false,
-    );
-    assert!(
-        run.output.status.success(),
-        "the broader plan failed:\n{}",
-        run.log
-    );
-    let selected = run.selected("test-linux");
+    let sweep = |job: &str| {
+        let run = recipe(
+            &workspace,
+            &format!("ci-{job}"),
+            &["--tier", "broader", "--plan"],
+            false,
+        );
+        assert!(
+            run.output.status.success(),
+            "{job}'s broader plan failed:\n{}",
+            run.log
+        );
+        assert!(run.ran().is_empty(), "--plan ran tasks: {:?}", run.ran());
+        run.selected(job)
+    };
+    let selected = sweep("test-linux");
+    let lint = sweep("lint");
     for task in [
-        "dag-layout:check",
         "telemetry-client:test",
-        "pool-maintenance:check",
         "pool-maintenance:budgets-host",
         "github-workflows:budgets",
         "dag-ui-build-cache:test",
-        "onepipeline-ui:check",
         "onepipeline-ui:install-smoke",
         "onepipeline-ui-release:test",
         "onepipeline-ui-coverage:coverage",
@@ -673,7 +688,30 @@ fn the_broader_tier_sweeps_every_project_with_the_budgets() {
         !selected.contains("onepipeline-ui:wheel-smoke"),
         "the sweep builds the release rehearsal's wheel a second time: {selected:?}"
     );
-    assert!(run.ran().is_empty(), "--plan ran tasks: {:?}", run.ran());
+    let compiled_by_lint = [":format-check", ":lint", ":typecheck", ":doc"];
+    assert!(
+        !selected
+            .iter()
+            .any(|task| compiled_by_lint.iter().any(|kind| task.ends_with(kind))),
+        "test-linux's sweep repeats what lint's sweep of the same pull request runs: {selected:?}"
+    );
+    let elsewhere = sweep("read-latency");
+    let graph = task_graph(&workspace, &["run-many", "-t", "check"]);
+    let missed: Vec<&String> = graph["tasks"]["tasks"]
+        .as_object()
+        .expect("a task map")
+        .keys()
+        .filter(|task| !task.ends_with(":check"))
+        .filter(|task| {
+            ![&selected, &lint, &elsewhere]
+                .iter()
+                .any(|job| job.contains(*task))
+        })
+        .collect();
+    assert!(
+        missed.is_empty(),
+        "the release pull request's sweep runs none of {missed:?}, which `just check` runs"
+    );
 
     // The measurement seeds its private build tree by copying `target/debug`,
     // which every crate tier, lint and build of this sweep writes. Nx starts a
@@ -682,31 +720,104 @@ fn the_broader_tier_sweeps_every_project_with_the_budgets() {
     // the measurement reads it. Release #910's sweep failed when one was: its
     // copy met a codegen unit the concurrent build had just removed (job
     // 142653245423).
-    let graph = Command::new("bash")
-        .args([
-            "scripts/nx.sh",
-            "run",
-            "pool-maintenance:budgets-host",
-            "--graph=stdout",
-        ])
-        .current_dir(workspace.root())
-        .env("NX_DAEMON", "false")
-        .env("NO_COLOR", "1")
-        .output()
-        .expect("bash runs Nx");
-    assert!(
-        graph.status.success(),
-        "Nx could not plan the measurement:\n{}",
-        plain(&graph.stderr)
-    );
-    let graph: serde_json::Value =
-        serde_json::from_slice(&graph.stdout).expect("Nx prints its task graph as JSON");
+    let graph = task_graph(&workspace, &["run", "pool-maintenance:budgets-host"]);
     assert_eq!(
         graph["tasks"]["tasks"]["pool-maintenance:budgets-host"]["parallelism"],
         serde_json::Value::Bool(false),
         "Nx may run the pool-maintenance measurement beside a build writing the tree it seeds from: {}",
         graph["tasks"]["tasks"]["pool-maintenance:budgets-host"]
     );
+}
+
+/// The task graph Nx plans for one invocation of it in this workspace.
+fn task_graph(workspace: &Workspace, arguments: &[&str]) -> serde_json::Value {
+    let output = Command::new("bash")
+        .arg("scripts/nx.sh")
+        .args(arguments)
+        .arg("--graph=stdout")
+        .current_dir(workspace.root())
+        .env("NX_DAEMON", "false")
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("bash runs Nx");
+    assert!(
+        output.status.success(),
+        "Nx could not plan {arguments:?}:\n{}",
+        plain(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("Nx prints its task graph as JSON")
+}
+
+/// Every task `task` waits on in `graph`, directly or through another.
+fn waits_on(graph: &serde_json::Value, task: &str) -> BTreeSet<String> {
+    let mut reached = BTreeSet::new();
+    let mut next = vec![task.to_owned()];
+    while let Some(task) = next.pop() {
+        for edge in graph["tasks"]["dependencies"][&task]
+            .as_array()
+            .unwrap_or_else(|| panic!("no dependency list for {task}: {graph}"))
+        {
+            let edge = edge.as_str().expect("a task id").to_owned();
+            if reached.insert(edge.clone()) {
+                next.push(edge);
+            }
+        }
+    }
+    reached
+}
+
+/// The two suites that end a cold job wait only on what they read. Cargo locks
+/// the shared build directory for a whole build, so on a cold cache a browser
+/// tier whose server queued behind the instrumented suite's compile, and a
+/// release rehearsal whose wheel task went on to a debug build, each started 24
+/// minutes in and ran the job past its cap (docs/linux-cold-cache-timing.md).
+#[test]
+fn a_cold_jobs_longest_suites_wait_on_no_build_they_do_not_read() {
+    const SERVER: &str = "dag-ui:build-api-server";
+    let workspace = workspace(None);
+    // Every tier that compiles the crate's tests, read off the commands Nx would
+    // run, so a tier added later is held to the same order.
+    let linux = task_graph(
+        &workspace,
+        &["run-many", "-t", "test,test-baseline,test-cost"],
+    );
+    let compiling: Vec<&String> = linux["tasks"]["tasks"]
+        .as_object()
+        .expect("a task map")
+        .keys()
+        .filter(|task| {
+            let (project, target) = task.split_once(':').expect("a project:target");
+            linux["graph"]["nodes"][project]["data"]["targets"][target]["options"]["command"]
+                .as_str()
+                .is_some_and(|command| {
+                    command.contains("_tier-test") || command.contains("cargo nextest")
+                })
+        })
+        .collect();
+    assert!(
+        compiling.len() > 10,
+        "the crate's tiers were not read off the graph: {compiling:?}"
+    );
+    for tier in compiling {
+        assert!(
+            waits_on(&linux, tier).contains(SERVER),
+            "{tier} may take cargo's lock before the browser tier's server"
+        );
+    }
+    let rehearsal = task_graph(&workspace, &["run", "onepipeline-ui-release:rehearse"]);
+    assert!(
+        !waits_on(&rehearsal, "onepipeline-ui-release:rehearse").contains(SERVER),
+        "the release rehearsal waits on a debug build it does not read: {rehearsal}"
+    );
+    // What the rehearsal stopped waiting on is still staged for the timings.
+    let timings = task_graph(&workspace, &["run", "dag-ui-read-latency:test"]);
+    let staged = waits_on(&timings, "dag-ui-read-latency:stage-corpus-writer");
+    for built in ["dag-ui-read-latency:compile-release-server", SERVER] {
+        assert!(
+            staged.contains(built),
+            "the corpus writer is staged without {built}: {staged:?}"
+        );
+    }
 }
 
 /// One compile serves every task that reads the release's Linux wheel. Those tasks
@@ -720,20 +831,7 @@ fn the_tasks_sharing_the_release_wheel_start_after_its_one_compile() {
         "onepipeline-ui:wheel-smoke",
         "onepipeline-ui-release:rehearse",
     ] {
-        let graph = Command::new("bash")
-            .args(["scripts/nx.sh", "run", task, "--graph=stdout"])
-            .current_dir(workspace.root())
-            .env("NX_DAEMON", "false")
-            .env("NO_COLOR", "1")
-            .output()
-            .expect("bash runs Nx");
-        assert!(
-            graph.status.success(),
-            "Nx could not plan {task}:\n{}",
-            plain(&graph.stderr)
-        );
-        let graph: serde_json::Value =
-            serde_json::from_slice(&graph.stdout).expect("Nx prints its task graph as JSON");
+        let graph = task_graph(&workspace, &["run", task]);
         let compile = serde_json::json!("dag-ui-read-latency:compile-release-server");
         let edges = graph["tasks"]["dependencies"][task]
             .as_array()
@@ -853,7 +951,7 @@ fn a_job_or_tier_the_script_does_not_know_is_refused_with_its_usage() {
     let workspace = workspace(None);
     for arguments in [
         &["build"][..],
-        &["lint", "--tier", "broader"],
+        &["test-macos", "--tier", "broader"],
         &["test-linux", "--tier", "all"],
     ] {
         let output = Command::new("bash")

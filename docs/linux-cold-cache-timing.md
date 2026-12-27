@@ -328,3 +328,53 @@ The release chain is the job's other long one. In this run it is projected to en
 about when the cap did: `test-staged` ended at 09:34:12, and `onepipeline-ui-release:test`
 takes 123–148 s after it. This change leaves the chain as it is, so the next run on
 this branch measures both chains.
+
+## Builds queued on one another (run 52018761456, 2026-12-26)
+
+PR #985's run 52018761456 (job 160837901785) had no Rust cache to restore and passed
+in 45m52s under a cap raised for it, so for once a cold job left Nx's own record of
+every start and end (`nx-cache-entries-test-linux`'s `executions.json`). Minutes are
+into Nx, which ran for 43m28s:
+
+| Task | Start | End | What it did in that time |
+| --- | ---: | ---: | --- |
+| `onepipeline-ui:test` | 1.5 | 24.4 | 5.4 s of tests; the rest its instrumented compile |
+| `dag-ui:build-api-server` | 1.2 | 24.6 | ended 13 s after the compile above |
+| `dag-ui-read-latency:compile-release-server` | 1.3 | 24.6 | the release compile was 15.0 of these minutes |
+| `onepipeline-ui-release:rehearse` | 24.6 | 30.3 | waited for the task above |
+| `onepipeline-ui-release:test-staged`, then `:test` | 30.3 | 44.0 | followed the rehearsal |
+| `dag-ui-e2e:test` | 24.6 | 44.2 | waited for `build-api-server` |
+
+Cargo locks a build directory for a whole build, and the server and every tier that
+compiles the crate's tests share `target`. Both of the job's long chains stood behind
+that lock:
+
+1. The debug server, a build of a few minutes, queued behind the instrumented tiers'
+   compile, and the browser tier queued behind the server.
+2. `compile-release-server` built the release wheel and then, in the same target, the
+   debug `budget-corpus` example on the contended lock. The rehearsal reads the wheel
+   and not that program, and waited for both.
+3. On the release pull request `test-linux` also ran the formatting, lints, type checks
+   and docs over every project. `lint` runs the same 32 tasks there (release run job
+   153189465406 lists them), so the check-mode graph was compiled in both jobs.
+
+What changed:
+
+- Every Linux tier that compiles the crate's tests depends on `dag-ui:build-api-server`,
+  so the server takes the lock first and the tiers after it. `github-workflows-nx-cache:test`
+  has no such edge: it calls cargo in one of its last files only.
+- `compile-release-server` is the wheel alone. `dag-ui-read-latency:stage-corpus-writer`
+  copies the `budget-corpus` that `build-api-server` already compiled beside it, for the
+  `budgets` job.
+- `lint` takes `scripts/ci-tier.sh`'s answer as `test-linux` does, and the broader tier is
+  split between them with no task in both but the two builds each needs.
+- The check of the manylinux images' yum files, which reads no build, left the rehearsal
+  for a target of its own, `onepipeline-ui-release:compare-images`.
+- `test-staged` ran three files at once and was as long as its longest,
+  `registries.test.mjs` at 592 s, with `publication.test.mjs` at 609 s of journeys beside
+  it. Those two are five files now, along the lines their journeys already shared nothing
+  across: `build-linux`'s phases, the publish job's, the two whole releases, and the rest
+  of `publication.test.mjs`. The same journeys run, three files at once. Over this tree's
+  own wheel on a shared host they took 272 s, for 683 s of journeys.
+
+`tests/e2e/ci_jobs.rs` holds the order and the split to the Nx graph.

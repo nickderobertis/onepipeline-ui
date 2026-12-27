@@ -25,6 +25,10 @@
         {
           "projects": ["dag-ui"],
           "target": "build"
+        },
+        {
+          "projects": ["dag-ui"],
+          "target": "build-api-server"
         }
       ],
       "inputs": ["e2eJourneys", "coverageTierNoCiScripts"],

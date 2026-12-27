@@ -24,8 +24,8 @@ function load() {
   );
 }
 
-// Linux gets 60 minutes until its cold build is cheaper, then 36 again
-// (docs/release-sweep-timing.md, 2026-12-26); the other caps stay 30.
+// Linux's cap is 36 minutes, which its cold build fits too
+// (docs/linux-cold-cache-timing.md); the other caps are 30.
 const FOUR = {
   lint: "ubuntu-latest",
   "test-linux": "ubuntu-24.04",
@@ -63,7 +63,7 @@ export function jobProblems(workflows) {
     }
     if ("name" in job) problems.push(`job ${id} overrides its name`);
     if ("needs" in job) problems.push(`job ${id} has a needs edge`);
-    const cap = id === "test-linux" ? 60 : 30;
+    const cap = id === "test-linux" ? 36 : 30;
     if (job["timeout-minutes"] !== cap)
       problems.push(
         `job ${id} has timeout-minutes ${job["timeout-minutes"]}, not ${cap}`,
@@ -387,6 +387,12 @@ test("a missing, renamed, waiting or uncapped job is refused", () => {
         w["ci.yml"].jobs["test-macos"]["timeout-minutes"] = 45;
       },
       "job test-macos has timeout-minutes 45, not 30",
+    ],
+    [
+      (w) => {
+        w["ci.yml"].jobs["test-linux"]["timeout-minutes"] = 60;
+      },
+      "job test-linux has timeout-minutes 60, not 36",
     ],
     [
       (w) => {
@@ -768,4 +774,44 @@ test("the x86_64 capture remains retrievable when publication is disabled", () =
   );
   assert.equal(steps[capture].env.SHOTS_OUT, upload.with.path);
   assert.equal(steps[capture + 1], upload);
+});
+
+// Every job's cap in every workflow. A job that outgrows its cap is made cheaper,
+// never given more time, so a cap moves only by an edit here that says so.
+const CAPS = {
+  "ci-cache.yml": {
+    "warm-linux": 60,
+    "warm-windows": 60,
+    "warm-macos": 60,
+    advisories: 10,
+  },
+  "ci.yml": {
+    lint: 30,
+    "test-linux": 36,
+    "test-windows": 30,
+    "test-macos": 30,
+    budgets: 30,
+  },
+  "release-plz.yml": { "release-plz": 30 },
+  "release.yml": {
+    "build-linux": 30,
+    "build-linux-arm64": 30,
+    "build-macos": 30,
+    "build-windows": 30,
+    publish: 30,
+  },
+  // A call to a reusable workflow, which takes no cap of its own.
+  "visual-docs.yml": { "visual-docs": undefined },
+};
+
+test("every job of every workflow keeps its time cap, test-linux's at 36 minutes", () => {
+  const caps = Object.fromEntries(
+    Object.entries(load()).map(([file, { jobs }]) => [
+      file,
+      Object.fromEntries(
+        Object.entries(jobs).map(([id, job]) => [id, job["timeout-minutes"]]),
+      ),
+    ]),
+  );
+  assert.deepEqual(caps, CAPS);
 });

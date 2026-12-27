@@ -304,7 +304,7 @@ restore returns as soon as that step is decided. The release PR's first attempt
 therefore restores the exact build, as the two post-#746 release PRs above did,
 and those finished in 20.2 and 20.7 minutes of the 36-minute cap.
 
-## A cold build past the cap, raised for now (2026-12-26)
+## A cold build past the cap, raised for a time (2026-12-26)
 
 A Rust toolchain move left no cache for `test-linux` to restore, and both attempts
 of run 51905111191 (PR #985, head b0a1db7a) were cancelled at the 36-minute cap with
@@ -324,6 +324,7 @@ minutes into the job, and Nx prints a task when it completes:
 The browser tier waits for the server build and took 16.7 minutes for 535 journeys
 in its last completed run (job 151191057528); it now has 571. Allowing it 18 to 21
 minutes puts the finish at 39–42 minutes on attempt 1's pace and 47–51 on attempt
-2's. The cap is therefore 60 for now, and only for this job. Node
-`test-linux-cap-restore` makes the cold job cheaper and restores 36; the server
-build is the place to start, since the browser tier cannot begin before it ends.
+2's. The cap was therefore 60 for a time, and only for this job. It is 36 again: the
+server build was waiting on a lock rather than compiling, and
+[linux-cold-cache-timing.md](linux-cold-cache-timing.md) records what held it and what
+changed.

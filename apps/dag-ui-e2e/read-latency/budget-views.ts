@@ -113,11 +113,11 @@ interface Host {
 }
 
 function buildHost(): Host {
-  // `compile-release-server` puts the corpus writer beside the server.
+  // `stage-corpus-writer` puts the corpus writer beside the server.
   const writer = join(dirname(releaseBinary()), "budget-corpus");
   if (!existsSync(writer))
     throw new Error(
-      `no ${writer}: run 'npx nx run dag-ui-read-latency:compile-release-server'`,
+      `no ${writer}: run 'npx nx run dag-ui-read-latency:stage-corpus-writer'`,
     );
   const workspace = mkdtempSync(join(tmpdir(), "dag-ui-budget-views-"));
   const runs = join(workspace, "runs");

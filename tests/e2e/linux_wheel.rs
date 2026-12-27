@@ -128,7 +128,7 @@ fn container_double_for(dir: &Path, fail_at: Option<&str>, arch: &str) {
     // ([`configured_repositories`]). The glob is expanded here rather than taken
     // as given, because the host's bash expands it against the host's own
     // `/etc`, which is not the image's. The copies are held to each image itself
-    // by tests/release/journeys.test.mjs.
+    // by tests/release/images.test.mjs.
     let repos = dir.join("image/etc/yum.repos.d");
     fs::create_dir_all(&repos).expect("the image's repository directory");
     for entry in
@@ -542,8 +542,8 @@ fn the_pull_request_check_builds_the_release_x86_64_linux_leg_through_the_recipe
     let affected = job
         .lines()
         .map(str::trim)
-        .find(|line| line.starts_with("targets=\"build,test,"))
-        .expect("test-linux's affected targets");
+        .find(|line| line.starts_with("targets=\"$targets,wheel"))
+        .expect("test-linux's affected tier adds its wheel to the targets both tiers run");
     assert!(
         affected
             .split([',', '"'])
