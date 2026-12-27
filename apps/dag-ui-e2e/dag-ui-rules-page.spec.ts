@@ -200,7 +200,7 @@ test("with no llmlint-test to run the page has no word of test cases, and the re
   page,
 }) => {
   world = await startLlmlintWorld(
-    "no-tests",
+    "llmlint-alone",
     { lints: [{ id: "one", failing: 1, passing: 1 }] },
     { tests: false },
   );

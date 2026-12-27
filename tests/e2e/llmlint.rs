@@ -14,8 +14,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-use crate::budget_host::write_run;
-use crate::budget_host::Node;
+use crate::budget_host::{node_binary, write_run, Node};
 use crate::fixture_run;
 use crate::http;
 use crate::serving::Serving;
@@ -76,15 +75,18 @@ impl World {
 
     /// Serve it with both histories, and `environment` over that.
     fn serve(self, environment: &[(&str, &str)]) -> Serving {
-        let (history, suites, tests) = (
+        let (history, suites, tests, llmlint) = (
             self.fact("history"),
             self.fact("suite_history"),
             self.fact("llmlint_test"),
+            self.fact("llmlint"),
         );
         let mut told = vec![
             ("LLMLINT_HISTORY_DIR", history.as_str()),
             ("LLMLINT_TEST_HISTORY__DIR", suites.as_str()),
             ("LLMLINT_UI_LLMLINT_TEST", tests.as_str()),
+            // Beside each other where they are installed; here, two packages.
+            ("LLMLINT_TEST_LLMLINT__BIN", llmlint.as_str()),
         ];
         told.extend_from_slice(environment);
         Serving::start_in(self.workspace, &told)
@@ -189,7 +191,7 @@ fn two_lints_at_the_same_moment_in_one_directory_never_swap_results() {
     let mut found: Vec<(Value, Value)> = judges
         .iter()
         .map(|session| {
-            let run = result(&server, session)["run"].take();
+            let mut run = result(&server, session)["run"].take();
             assert_eq!(run["conversations"][0]["session"], json!(session));
             (run["counts"]["fail"].take(), run["id"].clone())
         })
@@ -375,7 +377,7 @@ fn plugin(tool: &str, options: &[&str]) -> Value {
         .join(tool)
         .join("tests/discovery-plugin");
     let mut command = vec![
-        json!("node"),
+        json!(node_binary()),
         json!(folder.join("plugin.mjs")),
         json!(folder.join("documents")),
     ];

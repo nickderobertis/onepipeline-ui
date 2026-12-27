@@ -46,6 +46,7 @@ const recordedSchema = z.object({
   suites: z.record(z.string(), z.string().nullable()),
   history: z.string().min(1),
   suite_history: z.string().min(1),
+  llmlint: z.string().min(1),
   llmlint_test: z.string().min(1),
   onevcs: z.string().min(1),
   onevcs_before_link: z.string().min(1),
@@ -155,7 +156,7 @@ export async function startLlmlintWorld(
     );
   };
   // Asked for nothing first, for where a server is to read from.
-  const { history, suite_history, llmlint_test, ...links } = record(
+  const { history, suite_history, llmlint, llmlint_test, ...links } = record(
     directory,
     {},
   );
@@ -171,7 +172,13 @@ export async function startLlmlintWorld(
     {
       FIXTURE_LLMLINT_HISTORY_DIR: history,
       FIXTURE_LLMLINT_TEST_HISTORY__DIR: suite_history,
-      ...(tests ? { FIXTURE_LLMLINT_UI_LLMLINT_TEST: llmlint_test } : {}),
+      ...(tests
+        ? {
+            FIXTURE_LLMLINT_UI_LLMLINT_TEST: llmlint_test,
+            // Beside each other where they are installed; here, two packages.
+            LLMLINT_TEST_LLMLINT__BIN: llmlint,
+          }
+        : {}),
       ...(program === undefined ? {} : { FIXTURE_LLMLINT_UI_ONEVCS: program }),
       ...(discovery === undefined
         ? {}

@@ -129,7 +129,7 @@ fn program(script: &str, directory: &Path) -> Vec<String> {
 
 /// `node` as this process finds it: a journey's server is given a `PATH` without
 /// the directories that hold harnesses, which is often where `node` is.
-fn node_binary() -> PathBuf {
+pub fn node_binary() -> PathBuf {
     let name = format!("node{}", std::env::consts::EXE_SUFFIX);
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .map(|directory| directory.join(&name))

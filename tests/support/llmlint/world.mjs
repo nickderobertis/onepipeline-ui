@@ -39,11 +39,14 @@ const require = createRequire(import.meta.url);
 const BIN = join(HERE, "../../../node_modules/.bin");
 const CLAUDE = join(HERE, "claude.mjs");
 
-/** The program a package holds for this host, without the launcher in front of it. */
-function programOf(launcher, name) {
+/**
+ * The program a package holds for this host, without the launcher in front of it, which
+ * needs a `node` that a journey's server is given none of.
+ */
+function programOf(launcher, name, family = launcher) {
   const { platform, arch } = process;
   const from = createRequire(require.resolve(`${launcher}/package.json`));
-  return from.resolve(`onevcs-cli-${platform}-${arch}/bin/${name}`);
+  return from.resolve(`${family}-${platform}-${arch}/bin/${name}`);
 }
 
 function refuse(why) {
@@ -369,8 +372,13 @@ process.stdout.write(
     home: HOME,
     history: HISTORY,
     suite_history: SUITES,
-    llmlint_test: join(BIN, "llmlint-test"),
+    llmlint: programOf("@llmlint/cli", "llmlint"),
+    llmlint_test: programOf("@llmlint/test", "llmlint-test"),
     onevcs: programOf("onevcs-cli", "onevcs"),
-    onevcs_before_link: programOf("onevcs-cli-before-link", "onevcs"),
+    onevcs_before_link: programOf(
+      "onevcs-cli-before-link",
+      "onevcs",
+      "onevcs-cli",
+    ),
   })}\n`,
 );

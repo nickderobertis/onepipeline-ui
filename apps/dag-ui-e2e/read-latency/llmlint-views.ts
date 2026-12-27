@@ -52,6 +52,7 @@ function beside(name: string): string {
 const recordedSchema = z.object({
   history: z.string().min(1),
   suite_history: z.string().min(1),
+  llmlint: z.string().min(1),
   llmlint_test: z.string().min(1),
   onevcs: z.string().min(1),
 });
@@ -100,7 +101,7 @@ function buildHost(): Host {
       ),
     );
   // Asked for nothing first, for where the histories are to be.
-  const { history, suite_history, llmlint_test, onevcs } = world([]);
+  const { history, suite_history, llmlint, llmlint_test, onevcs } = world([]);
   const own = workload.llmlint_nodes * workload.llmlint_runs_per_node;
   execFileSync(
     beside("llmlint-history-scale"),
@@ -112,7 +113,7 @@ function buildHost(): Host {
     [
       "generate",
       suite_history,
-      join(REPO, "node_modules/.bin/llmlint"),
+      llmlint,
       beside("llmlint-history-scale"),
       "one-suite",
       String(workload.llmlint_suite_runs),
@@ -198,6 +199,7 @@ function buildHost(): Host {
     LLMLINT_TEST_HISTORY__DIR: suite_history,
     LLMLINT_TEST_HISTORY__DISCOVERY: silent("llmlint-test"),
     LLMLINT_UI_LLMLINT_TEST: llmlint_test,
+    LLMLINT_TEST_LLMLINT__BIN: llmlint,
     LLMLINT_UI_ONEVCS: onevcs,
   });
   return {
