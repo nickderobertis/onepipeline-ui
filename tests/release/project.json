@@ -108,8 +108,8 @@
       "inputs": ["releaseMachinery", "platform"]
     },
     "test": {
-      "//": "Last: the check files and npm-upload.test.mjs time waits, so they run behind the rehearsal and the compiles beside it. Four at once, because waiting is most of what they do: one at a time they held test-linux's nearly idle cores for four minutes at its end (docs/linux-cold-cache-timing.md). tools.test.mjs recreates the venv and .tools copies the others run, so it follows them.",
-      "command": "node --test --test-concurrency=4 tests/release/check-late.test.mjs tests/release/check-deadline.test.mjs tests/release/check.test.mjs tests/release/npm-upload.test.mjs && node --test tests/release/tools.test.mjs",
+      "//": "Last: the check files and npm-upload.test.mjs time waits, so they run behind the rehearsal and the compiles beside it. Four at once, because waiting is most of what they do: one at a time they held test-linux's nearly idle cores for four minutes at its end (docs/linux-cold-cache-timing.md). Then, one at a time, check-deadline.test.mjs, which measures a wait, and tools.test.mjs, which recreates the venv and .tools copies the others run.",
+      "command": "node --test --test-concurrency=4 tests/release/check-late.test.mjs tests/release/check-unserved.test.mjs tests/release/check.test.mjs tests/release/npm-upload.test.mjs && node --test --test-concurrency=1 tests/release/check-deadline.test.mjs tests/release/tools.test.mjs",
       "dependsOn": [
         {
           "projects": ["dag-ui"],

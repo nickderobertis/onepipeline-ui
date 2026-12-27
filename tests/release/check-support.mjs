@@ -1,9 +1,10 @@
 // What every journey over `publish`'s availability check starts from: doubles of
 // the Release and the registries of its own process, and every platform's files as
-// the four build jobs leave them. The journeys are in three files so that their
-// waits on a registry overlap instead of adding up: check.test.mjs, what is answered
-// without waiting; check-late.test.mjs, what a registry lists or serves late;
-// check-deadline.test.mjs, what never comes within the wait.
+// the four build jobs leave them. The journeys are apart so that their waits on a
+// registry overlap instead of adding up: check.test.mjs, what is answered without
+// waiting; check-late.test.mjs, what a registry lists or serves late;
+// check-unserved.test.mjs, what it never serves; and check-deadline.test.mjs, how long
+// the wait is, which runs alone.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before } from "node:test";

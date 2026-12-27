@@ -26,6 +26,7 @@ fn stderr(output: &Output) -> String {
 
 /// Drop every `{"runtime": ...}` input below `value`, and say whether one was there.
 fn drop_runtime_inputs(value: &mut Value) -> bool {
+    let mut dropped = false;
     match value {
         Value::Array(entries) => {
             let before = entries.len();
@@ -34,16 +35,19 @@ fn drop_runtime_inputs(value: &mut Value) -> bool {
                     .as_object()
                     .is_some_and(|input| input.len() == 1 && input.contains_key("runtime"))
             });
-            let dropped = entries.len() != before;
-            entries.iter_mut().fold(dropped, |dropped, entry| {
-                drop_runtime_inputs(entry) || dropped
-            })
+            dropped = entries.len() != before;
+            for entry in entries {
+                dropped |= drop_runtime_inputs(entry);
+            }
         }
-        Value::Object(fields) => fields.values_mut().fold(false, |dropped, field| {
-            drop_runtime_inputs(field) || dropped
-        }),
-        _ => false,
+        Value::Object(fields) => {
+            for field in fields.values_mut() {
+                dropped |= drop_runtime_inputs(field);
+            }
+        }
+        _ => {}
     }
+    dropped
 }
 
 /// Drop the runtime inputs one Nx declaration names, leaving any other file alone.
