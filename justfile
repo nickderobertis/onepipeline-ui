@@ -260,7 +260,7 @@ ci-warm-macos:
 # The bin directory is resolved by `cd`, so a root cargo did not write is named
 # rather than read as a command missing from PATH, and the binary is handed to
 # the smoke test by its path: the Windows leg's PATH lookup did not find it there.
-# Compiled, when it has to be, at low priority: see `packaging-priority`.
+# Compiled, when it has to be, at the priority `packaging-priority` gives it.
 # Its units go to this clone's build directory, `target` (cargo's
 # `build.build-dir`), so the dependency graph is still shared, and its binary to a
 # target directory of its own: `cargo install --path .` otherwise re-links
@@ -314,12 +314,16 @@ _crate-wheel-smoke:
       --expect-version "$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)" \
       --label "onepipeline-api-cli wheel on ${RUNNER_OS:-$(uname -s)}/${RUNNER_ARCH:-$(uname -m)}"
 
-# An install whose units nothing has compiled yet is a long batch compile that
-# `ci-test-linux` runs beside the test tiers, and the cost journeys count a
-# subscriber's poll ticks, which a starved server misses: at a lower priority it
+# An install whose units nothing has compiled yet is a long batch compile that a
+# CI job runs beside the test tiers, and a starved server misses what its journeys
+# count, so where it builds in a directory of its own (`_crate-install-build`) it
 # takes only the CPU the tiers leave, and every core once they are done. `nice`
 # where the host has it; where it does not, the command runs as it is.
-packaging-priority := `command -v nice >/dev/null 2>&1 && echo "nice -n 10" || true`
+# Not on Linux: there the install shares `target`, whose lock cargo holds for the
+# whole build, so an install that took it first had the browser tier's server and
+# every Rust tier wait on a compile at low priority (docs/linux-cold-cache-timing.md).
+# Those tiers compile the same units, so at their priority it costs them nothing.
+packaging-priority := if os() == "linux" { "" } else { `command -v nice >/dev/null 2>&1 && echo "nice -n 10" || true` }
 
 # The complete pre-push bar: the deterministic gate, then the LLM-judge tier
 # scoped to this branch's diff. `check` stays deterministic and credential-free
