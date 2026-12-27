@@ -4795,12 +4795,16 @@ test("drops a run the server stops serving", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: RegExp(runs().history) }),
   ).toHaveCount(0);
-  const absent = parseRunList(
-    await (
-      await page.request.get(`/api/v2/runs?select=${runs().history}`)
-    ).json(),
-  );
-  expect(absent.missing).toContain(runs().history);
+  // Asked until it says so: on a loaded runner one such read, taken as the row went,
+  // still answered without naming the run (CI run 52135042888).
+  await expect
+    .poll(async () => {
+      const answer = await page.request.get(
+        `/api/v2/runs?select=${runs().history}`,
+      );
+      return parseRunList(await answer.json()).missing;
+    })
+    .toContain(runs().history);
   await expect(
     page.getByRole("button", { name: RegExp(runs().live) }),
   ).toBeVisible();
