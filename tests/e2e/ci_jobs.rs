@@ -107,7 +107,7 @@ impl Run {
 /// A scratch workspace with `change` committed on top of its base: a path to
 /// touch, or `None` for a commit that changes nothing.
 fn workspace(change: Option<&str>) -> Workspace {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     // Cached workflow-contract tests key the real Git baseline, just as CI does.
     workspace.git(&["update-ref", "refs/remotes/origin/main", &workspace.base]);
     match change {
@@ -422,7 +422,7 @@ fn the_large_run_timings_journeys_and_budgets_run_wherever_the_read_paths_change
     // first answer and its check — runs the timings and the tests that read holds
     // itself to: the Rust journeys over a long run's first answers, and the unit
     // test and browser journey of the page's check.
-    let first_screen = Workspace::new();
+    let first_screen = Workspace::for_selection();
     first_screen.git(&["update-ref", "refs/remotes/origin/main", &first_screen.base]);
     for path in [
         "src/live.rs",

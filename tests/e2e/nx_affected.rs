@@ -13,7 +13,9 @@
 //! — copied into a scratch git repository so its commits are this suite's own;
 //! Nx is the one this workspace installed, borrowed rather than reinstalled, as
 //! `judged_tier` borrows it. `--graph=stdout` is Nx's own answer to "what would
-//! you run", so the selection is read without running any of it.
+//! you run", so the selection is read without running any of it. The copies those
+//! questions are asked of leave out the declarations' `runtime` inputs, which key a
+//! cache entry and never a selection (`Workspace::for_selection`).
 //!
 //! Unix only for the reason `judged_tier` is: the borrowed install is a
 //! symlink, and the script is bash. The macOS leg runs it.
@@ -155,7 +157,7 @@ fn a_change_to_a_shared_package_checks_it_and_its_dependents_and_no_unrelated_pa
         ("timeline-categories", "dag-layout"),
     ];
     for package in PACKAGES {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace
             .change(&format!("packages/{package}/src/index.ts"))
             .on_push();
@@ -183,7 +185,7 @@ fn a_change_to_a_shared_package_checks_it_and_its_dependents_and_no_unrelated_pa
 
 #[test]
 fn a_fixture_belongs_to_its_readers_and_to_no_project_of_its_own() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     let listed = Command::new("bash")
         .args(["scripts/nx.sh", "show", "projects", "--json"])
         .current_dir(workspace.root())
@@ -272,7 +274,7 @@ fn a_fixture_change_re_runs_a_cached_reader_rather_than_replaying_it() {
 #[test]
 fn a_change_to_the_repository_machinery_selects_its_tier_and_not_the_journeys() {
     for path in ["scripts/nx.sh", ".github/workflows/ci.yml"] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         assert!(
             selected(&tasks, "onepipeline-ui-repo-tooling"),
@@ -301,7 +303,7 @@ fn a_change_to_the_npm_launcher_selects_its_journeys_and_not_the_server_journeys
         "scripts/npm-build.mjs",
         "scripts/ensure-node-without-execve.sh",
     ] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         assert!(
             selected(&tasks, "onepipeline-ui-npm-launcher"),
@@ -322,7 +324,7 @@ fn a_change_to_what_the_judged_tier_reads_selects_it_and_nothing_else_does() {
         "scripts/nx.sh",
         "src/lib.rs",
     ] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         assert!(
             selected(&tasks, "onepipeline-ui-judged-tier"),
@@ -331,7 +333,7 @@ fn a_change_to_what_the_judged_tier_reads_selects_it_and_nothing_else_does() {
     }
     {
         let path = ".github/workflows/ci.yml";
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         assert!(
             !selected(&tasks, "onepipeline-ui-judged-tier"),
@@ -348,7 +350,7 @@ fn a_change_to_what_the_toolchain_journeys_read_selects_them_and_nothing_else_do
         "rust-toolchain.toml",
         "src/lib.rs",
     ] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         assert!(
             selected(&tasks, "onepipeline-ui-deps-audit-toolchain"),
@@ -356,7 +358,7 @@ fn a_change_to_what_the_toolchain_journeys_read_selects_them_and_nothing_else_do
         );
     }
     for path in [".github/workflows/ci.yml", "apps/dag-ui/package.json"] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         assert!(
             !selected(&tasks, "onepipeline-ui-deps-audit-toolchain"),
@@ -368,7 +370,7 @@ fn a_change_to_what_the_toolchain_journeys_read_selects_them_and_nothing_else_do
 
 #[test]
 fn a_change_to_a_journey_selects_its_tier_and_not_the_repository_machinery() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     let tasks = workspace.change("tests/e2e/server.rs").on_push();
     assert!(
         selected(&tasks, "onepipeline-ui-e2e"),
@@ -407,7 +409,7 @@ fn a_change_to_a_document_the_crate_does_not_package_selects_no_product_project(
         "docs/linux-cold-cache-timing.md",
         "docs/screens/04-graph-1920x1080.png",
     ] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         for project in PRODUCT {
             assert!(
@@ -425,7 +427,7 @@ fn a_change_to_a_document_the_crate_does_not_package_selects_no_product_project(
 
 #[test]
 fn a_change_to_the_journeys_selects_neither_the_crate_nor_the_view() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     let tasks = workspace
         .change("apps/dag-ui-e2e/dag-ui-served.spec.ts")
         .on_push();
@@ -444,7 +446,7 @@ fn a_change_to_the_journeys_selects_neither_the_crate_nor_the_view() {
 #[test]
 fn a_change_to_the_crate_or_a_document_it_packages_selects_every_product_project() {
     for path in ["src/lib.rs", "docs/contract.md", "README.md"] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         let tasks = workspace.change(path).on_push();
         for project in PRODUCT {
             assert!(
@@ -455,7 +457,7 @@ fn a_change_to_the_crate_or_a_document_it_packages_selects_every_product_project
     }
     // The contract is what the crate's tests reconcile the route table against, so
     // a change to it re-runs them rather than replaying a verdict about the old text.
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     let tasks = workspace.change("docs/contract.md").on_push();
     assert!(
         tasks.contains("onepipeline-ui:test"),
@@ -472,7 +474,7 @@ fn every_change_selects_the_judged_diff_lint_and_it_selects_nothing_else() {
         "pool-maintenance/measure.sh",
         "src/lib.rs",
     ] {
-        let workspace = Workspace::new();
+        let workspace = Workspace::for_selection();
         workspace.change(path);
         let push = [("CI", "true"), (BASE_SHA, workspace.base.as_str())];
         let (answer, notices) = workspace.affects(JUDGED_DIFF, &push);
@@ -487,7 +489,7 @@ fn every_change_selects_the_judged_diff_lint_and_it_selects_nothing_else() {
     }
     // Nothing depends on it, so the one file every change reaches it through
     // reaches no product project through it.
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     workspace.change("docs/dag-ui.md");
     let push = [("CI", "true"), (BASE_SHA, workspace.base.as_str())];
     for project in PRODUCT {
@@ -501,7 +503,7 @@ fn every_change_selects_the_judged_diff_lint_and_it_selects_nothing_else() {
 
 #[test]
 fn a_push_build_is_scoped_to_the_commit_before_the_push() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     let tasks = workspace.change("docs/dag-ui.md").on_push();
     assert!(
         !tasks.is_empty(),
@@ -518,7 +520,7 @@ fn a_push_build_is_scoped_to_the_commit_before_the_push() {
 
 #[test]
 fn the_base_commit_outranks_the_base_branch() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     workspace.change("docs/dag-ui.md");
     // A branch that does not exist here: were it consulted, there would be no
     // merge base, and the build would fall back to every project.
@@ -539,7 +541,7 @@ fn the_base_commit_outranks_the_base_branch() {
 
 #[test]
 fn a_base_commit_that_does_not_resolve_runs_everything_and_says_which_variable() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     workspace.change("docs/dag-ui.md");
     // A commit id this repository has never held, and one that is no commit id
     // at all: both are refused rather than passed over to the branch fallback.
@@ -565,7 +567,7 @@ fn a_base_commit_that_does_not_resolve_runs_everything_and_says_which_variable()
 
 #[test]
 fn a_ci_build_with_no_base_runs_everything() {
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     workspace.change("docs/dag-ui.md");
     let (tasks, notices) = workspace.planned(&[("CI", "true")]);
     assert!(
@@ -585,7 +587,7 @@ fn a_test_only_change_still_reaches_the_rust_matrices() {
     // `just affected-crate` asks `--affects tag:lang:rust`, and `cross`, `msrv`,
     // `deny`, `install` and `wheel` run on its `true`. A change to a tier's tests
     // alone is one those matrices must run on: they run that tier.
-    let workspace = Workspace::new();
+    let workspace = Workspace::for_selection();
     workspace.change("tests/e2e/server.rs");
     let push = [("CI", "true"), (BASE_SHA, workspace.base.as_str())];
     for (pattern, expected) in [
