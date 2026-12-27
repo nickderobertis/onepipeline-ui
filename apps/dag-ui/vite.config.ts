@@ -49,5 +49,10 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     css: true,
+    // One module graph and one DOM per worker rather than per file: importing the app
+    // and building jsdom again for each of the 34 files was half of the suite's CPU,
+    // and beside test-linux's compiles it ran a test past its five seconds
+    // (docs/linux-cold-cache-timing.md).
+    isolate: false,
   },
 });
