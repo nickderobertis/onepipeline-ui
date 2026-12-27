@@ -2304,9 +2304,13 @@ fn a_run_that_never_goes_quiet_still_has_its_telemetry_folded_again() {
 fn a_view_a_switch_left_behind_is_no_longer_kept_current() {
     let run = fixture_run::RUN_ID;
     let live = Live::start(|root| growing_run(root, run));
-    let overall =
-        live.subscribe(&json!({ "view": { "type": "timeline", "run_id": run, "scope": "run" } }));
-    let overall = overall["subscription"].as_str().expect("an id").to_owned();
+    // Opened until the run is read whole: a record appended before that reaches the
+    // tab in the rest of its opening, and no refresh is traced for it.
+    let overall = Tab::open(
+        &live,
+        &json!({ "type": "timeline", "run_id": run, "scope": "run" }),
+    )
+    .subscription;
     let journal = live.journal(run);
     let mut seen = live.refreshes().len();
     live_journal::append_lines(
