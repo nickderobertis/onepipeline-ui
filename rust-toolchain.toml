@@ -1,3 +1,4 @@
+# Cold measurement only: moves the sibling CLI and base server cache keys.
 # Pinned toolchain for reproducible local and CI builds. The channel is an exact
 # stable release so `cargo +<channel>` resolves identically everywhere; bump it
 # deliberately alongside a `just upgrade`.
