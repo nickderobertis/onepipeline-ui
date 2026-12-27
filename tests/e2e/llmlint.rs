@@ -270,7 +270,7 @@ fn a_judge_llmlint_test_started_names_its_case_and_is_no_run_of_real_work() {
 }
 
 #[test]
-fn settings_that_cannot_be_read_are_said_by_the_session_route_and_every_mounted_one() {
+fn plugin_settings_that_cannot_be_read_fail_every_mounted_route_and_no_sessions_result() {
     let world = world(&json!({ "lints": [lint("one", 1)] }));
     let server = world.serve(&[("LLMLINT_HISTORY_DISCOVERY", "not a list")]);
     let mounted = http::get(server.address, "/api/v2/llmlint/overview");
@@ -284,6 +284,35 @@ fn settings_that_cannot_be_read_are_said_by_the_session_route_and_every_mounted_
         panic!("one judge session");
     };
     assert_eq!(result(&server, session)["state"], "recorded");
+}
+
+#[test]
+fn a_config_that_hides_where_the_history_is_leaves_a_sessions_result_unavailable() {
+    let world = world(&json!({ "lints": [lint("one", 1)] }));
+    // A home of the server's own: with no directory named, llmlint reads the config there
+    // for one, and a history nobody may be shown is never what it falls back to.
+    let home = world.workspace.path().join("home");
+    std::fs::create_dir(&home).expect("a home");
+    std::fs::write(
+        home.join("llmlint.yml"),
+        "history: { dir: [not, a, path] }\n",
+    )
+    .expect("its config");
+    let server = world.serve(&[
+        ("LLMLINT_HISTORY_DIR", ""),
+        ("HOME", home.to_str().expect("a UTF-8 home")),
+        ("USERPROFILE", home.to_str().expect("a UTF-8 home")),
+    ]);
+    let [session] = &sessions(&server, "llmlint")[..] else {
+        panic!("one judge session");
+    };
+    let answer = result(&server, session);
+    assert_eq!(answer["state"], "unavailable", "{answer}");
+    let reason = answer["reason"].as_str().expect("why");
+    assert!(reason.contains("llmlint.yml"), "{reason}");
+    assert!(answer.get("run").is_none(), "{answer}");
+    let mounted = http::get(server.address, "/api/v2/llmlint/overview");
+    assert_eq!(mounted.status, 500, "{}", mounted.body);
 }
 
 /// The page checks the router's answers by its own copy of llmlint's schema, and the
