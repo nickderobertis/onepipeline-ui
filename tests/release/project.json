@@ -124,9 +124,10 @@
       "inputs": ["releaseMachinery", "platform"]
     },
     "prioritize": {
-      "//": "Gives `test-standalone`, `compile-release-server`, `rehearse` and `test-staged` another direct dependent each, so Nx starts the release chain with the tiers instead of after them (docs/linux-cold-cache-timing.md). test-linux names it on either tier.",
+      "//": "Gives `test-standalone`, `compile-release-server`, `rehearse`, `test-staged` and `test` another direct dependent each, so Nx starts the release chain with the tiers instead of after them (docs/linux-cold-cache-timing.md). test-linux names it on either tier.",
       "executor": "nx:noop",
       "dependsOn": [
+        "test",
         "test-standalone",
         "test-staged",
         "rehearse",

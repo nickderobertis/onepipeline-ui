@@ -170,16 +170,16 @@ if [ "$job" = "read-latency" ]; then
   exit 0
 fi
 
-# The release's Linux build heads test-linux's longest chain: the rehearsal, the
-# journeys over what it staged and the release journeys after them wait on it,
-# about eleven minutes of work once it is done. It starts first (`prioritize`),
-# but compiles in a container whose CPU weight is Docker's default, while every
-# other tier of the job shares the same four cores, and it took 30 minutes there
-# against 9 on four idle cores. At this weight (cgroup v2's cpu.weight 312, about
-# three times the default) it takes most of the CPU while it compiles and the
-# shorter tiers fill the rest, then theirs once it is done
+# The release's Linux build heads one of test-linux's two longest chains, and the
+# debug server the browser tier waits on heads the other. It compiles in a container,
+# whose CPU weight is set against the runner's one cgroup holding every other task.
+# At Docker's default it got a third of their share and took 30 minutes against 9
+# alone; at three times their weight it was done first while the server's compile got
+# one core for 20 minutes and, on a warm cache, a page's read took 10.3 s rather than
+# 0.3 and was refused (docs/linux-cold-cache-timing.md). These shares are cgroup v2's
+# cpu.weight 101 beside the runner's 100, so while both chains compile each gets half
 # (scripts/build-linux-wheel.sh).
-if [ "$job" = "test-linux" ]; then export WHEEL_BUILD_CPU_SHARES=8192; fi
+if [ "$job" = "test-linux" ]; then export WHEEL_BUILD_CPU_SHARES=2621; fi
 
 # The selection, as Nx's own task graph rather than a reading of its output.
 # No arrays: macOS runs this under bash 3.2, where an empty one is unbound.

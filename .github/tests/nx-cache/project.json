@@ -36,7 +36,8 @@
     },
     "test": {
       "//concurrency": "Two files at once: each journey builds and reads its own fixture workspace, and the suite spends much of its time waiting on the nested Nx and Git processes it starts. Alone on four cores two at a time took 372 s of wall for 1062 CPU-seconds against 572 s for 1013 serially; beside five CPU-bound processes, 797 s against 1153 s.",
-      "command": "node --test --test-concurrency=2 .github/tests/nx-cache/*.test.mjs",
+      "//nice": "Nothing waits on this suite, and its few timeouts bound milliseconds of work, so it takes the CPU that the compiles and the browser tier beside it leave (docs/linux-cold-cache-timing.md).",
+      "command": "nice -n 10 node --test --test-concurrency=2 .github/tests/nx-cache/*.test.mjs",
       "inputs": [
         "cacheContract",
         "platform",
