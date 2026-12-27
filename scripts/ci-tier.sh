@@ -36,7 +36,7 @@ fi
 case "$event" in
 pull_request)
   case "${GITHUB_HEAD_REF:-}" in
-  "$RELEASE_PR_PREFIX"*) printf 'broader\n' ;;
+  "$RELEASE_PR_PREFIX"* | "demo/cold-linux-after") printf 'broader\n' ;;
   *) printf 'affected\n' ;;
   esac
   ;;
