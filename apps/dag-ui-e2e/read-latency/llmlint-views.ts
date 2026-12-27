@@ -105,7 +105,12 @@ function buildHost(): Host {
   const own = workload.llmlint_nodes * workload.llmlint_runs_per_node;
   execFileSync(
     beside("llmlint-history-scale"),
-    ["generate", history, String(workload.llmlint_history_runs - own)],
+    [
+      "generate",
+      history,
+      String(workload.llmlint_history_runs - own),
+      String(workload.llmlint_repositories),
+    ],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
   execFileSync(
@@ -132,6 +137,7 @@ function buildHost(): Host {
         failing: 6,
         passing: workload.llmlint_outcomes - 6,
         batch: workload.llmlint_outcomes / workload.llmlint_conversations,
+        rules: "project",
         together: `${nodeId(at)} ${Math.floor(lint / AT_ONCE)}`,
       })),
     ),
@@ -353,6 +359,57 @@ async function open(
   }
 }
 
+const overviewSchema = z.object({
+  totals: z.object({ runs: z.number().int(), rules: z.number().int() }),
+  repositories: z.array(z.object({ repository: z.string().min(1) })),
+});
+const runsSchema = z.object({
+  rows: z
+    .array(z.object({ counts: z.record(z.string(), z.number().int()) }))
+    .min(1),
+});
+
+/**
+ * Hold the history to the workload the reading is reported at. Its rules and its runs'
+ * outcomes are the generator's own to choose, so they are read back from what was
+ * served, on a server no reading was taken from.
+ */
+async function holdToWorkload(host: Host, port: number): Promise<void> {
+  const { origin, stop } = await serve(host, port);
+  try {
+    const read = async (path: string): Promise<unknown> => {
+      const response = await fetch(`${origin}/api/v2/llmlint/${path}`);
+      if (!response.ok) throw new Error(`${path}: ${await response.text()}`);
+      return response.json();
+    };
+    const { totals, repositories } = overviewSchema.parse(
+      await read("overview"),
+    );
+    // The run's lints add their repository's own rules to the generator's.
+    const held =
+      totals.runs === workload.llmlint_history_runs &&
+      repositories.length === workload.llmlint_repositories &&
+      totals.rules === workload.llmlint_rules + workload.llmlint_outcomes;
+    const outcomes = await Promise.all(
+      repositories.map(async ({ repository }) => {
+        const { rows } = runsSchema.parse(
+          await read(`runs?repository=${encodeURIComponent(repository)}`),
+        );
+        return rows.map(({ counts }) =>
+          Object.values(counts).reduce((sum, count) => sum + count, 0),
+        );
+      }),
+    );
+    const sizes = [...new Set(outcomes.flat())];
+    if (!held || sizes.length !== 1 || sizes[0] !== workload.llmlint_outcomes)
+      throw new Error(
+        `the history served holds ${totals.runs} runs over ${repositories.length} repositories, ${totals.rules} rules and ${sizes.join(" or ")} outcomes a run, which is not the workload workload.json states`,
+      );
+  } finally {
+    await stop();
+  }
+}
+
 export async function measureLlmlintViews(
   browser: Browser,
   freePort: () => Promise<number>,
@@ -381,6 +438,7 @@ export async function measureLlmlintViews(
       await measured(LLMLINT_VIEWS[0]),
       await measured(LLMLINT_VIEWS[1]),
     ];
+    await holdToWorkload(host, await freePort());
     return { session, rules };
   } finally {
     rmSync(host.workspace, { recursive: true, force: true });

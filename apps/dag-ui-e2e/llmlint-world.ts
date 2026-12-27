@@ -4,11 +4,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { appendRecords } from "./load/journal";
@@ -305,16 +306,20 @@ export async function startLlmlintWorld(
       writeFileSync(history, "no history");
     },
     loseSources: () => {
-      for (const tool of ["", "llmlint-test"])
-        writeFileSync(
-          join(directory, "plugins", tool, "tests/discovery-plugin/plugin.mjs"),
-          `process.stdout.write(${JSON.stringify(
-            JSON.stringify({
-              schema_version: 1,
-              error: { kind: "unavailable", retry_after_seconds: null },
-            }),
-          )});\n`,
+      // Each plugin goes on as itself, told to find its service unreachable.
+      for (const tool of ["", "llmlint-test"]) {
+        const plugin = join(
+          directory,
+          "plugins",
+          tool,
+          "tests/discovery-plugin/plugin.mjs",
         );
+        renameSync(plugin, join(dirname(plugin), "reachable.mjs"));
+        writeFileSync(
+          plugin,
+          'process.argv.push("--as", "unreachable");\nawait import("./reachable.mjs");\n',
+        );
+      }
     },
     stop: async () => {
       await server.stop();

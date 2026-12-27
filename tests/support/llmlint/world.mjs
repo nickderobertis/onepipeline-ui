@@ -14,13 +14,15 @@
  *   directory     everything but the runs is written under it
  *   runs          the runs root, whose runs are already written
  *   lints         [{id, run, node, repository, failing, passing, shared, batch,
- *                   recorded}], those with one `together` started at one moment
+ *                   recorded, rules}], those with one `together` started at one moment
  *   suites        [{id, run, node, repository}]
  *   workers       [{run, node, role}]: a session that is not llmlint's
  *
  * A `node` left out is the run's own observer. `failing` and `passing` count the repository's own rules, and `shared` those it takes
  * from acme/shared-rules, of which the first fails; `batch` is how many rules one
- * session judges, and `recorded: false` turns llmlint's history off.
+ * session judges, and `recorded: false` turns llmlint's history off. Its rules are its
+ * own file's, which is part of what llmlint knows a rule by, unless `rules` names the
+ * file that lints of one repository share.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -213,6 +215,7 @@ const verdict = (line) => ({
 /** Set `lint`'s repository as its worker left it, and what its judges will say. */
 function prepare(lint) {
   const { id, repository, failing, passing, shared = 0, batch = 20 } = lint;
+  const { rules = id } = lint;
   const own = `${repository}/${id}`;
   const failures = named("own", failing);
   // Its own folder, as each worker has its own workspace, unless two share one.
@@ -226,7 +229,7 @@ function prepare(lint) {
     `https://github.com/${repository}.git`,
   );
   write(folder, { "src/payment.rs": CHANGED });
-  const config = at(folder, `llmlint-${id}.yml`);
+  const config = at(folder, `llmlint-${rules}.yml`);
   // Beside the change rather than in it: the config is what is judged by.
   writeFileSync(at(folder, ".git/info/exclude"), "llmlint*.yml\n");
   writeFileSync(
