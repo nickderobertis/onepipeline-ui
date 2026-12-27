@@ -4689,6 +4689,8 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
  * than boxed. It stays under the width at which `RunView` sets the diff beside the
  * failures, so it is laid out the same at every window's width. */
 .session-llmlint {
+  /* A panel brought to its result shows the room above it too, as one not moved does. */
+  scroll-margin-top: 22px;
   max-width: 880px;
   margin-bottom: 14px;
 }
