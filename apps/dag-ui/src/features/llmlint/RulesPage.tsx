@@ -11,9 +11,8 @@ import {
   testParts,
   useTestSuite,
 } from "@llmlint/ui/tests";
-import { RunConversation } from "@llmlint/ui/transcript";
 import { AGENT_LABELS, LLMLINT_PATHS } from "@onepipeline-ui/dag-model";
-import { useEffect, useRef } from "react";
+import { type ComponentProps, useEffect, useRef } from "react";
 import { AppLink } from "../../lib/AppLink";
 import { nodeHref } from "../../lib/budgetsRoute";
 import { rulesPlace, useRulesHash } from "../../lib/rulesRoute";
@@ -98,8 +97,12 @@ function useDiffInView(hash: string) {
  * here made naming that node.
  */
 export function RulesPage({
+  renderConversation,
   runs,
 }: {
+  readonly renderConversation: ComponentProps<
+    typeof LlmlintExplorer
+  >["renderConversation"];
   /** The runs this host holds; absent until they are known. */
   readonly runs?: ReadonlySet<string>;
 }) {
@@ -119,7 +122,7 @@ export function RulesPage({
         </LlmlintTestDataProvider>
       )}
       <LlmlintExplorer
-        renderConversation={(props) => <RunConversation {...props} />}
+        renderConversation={renderConversation}
         source={source}
         tests={tests}
         views={VIEWS}
