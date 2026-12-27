@@ -4714,6 +4714,9 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   padding: 10px 16px 0;
   font-size: 13px;
 }
+.rules-made-by a {
+  color: var(--llmlint-color-link);
+}
 /* Beside the explorer's tabs, where its arriving moves nothing. */
 @media (min-width: 900px) {
   .rules-made-by {

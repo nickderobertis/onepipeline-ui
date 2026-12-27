@@ -7,7 +7,7 @@ import { STATE_WORDS } from "./budget-model";
 const Unloaded = () =>
   createElement("span", { role: "status" }, STATE_WORDS.unavailable);
 
-/** A place budgets are shown. */
+/** One that cannot be fetched says so in the words of a budget that cannot be read. */
 const place = <Props extends object>(
   load: () => Promise<ComponentType<Props>>,
   options: {

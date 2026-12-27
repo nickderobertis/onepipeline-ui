@@ -733,8 +733,10 @@ pub mod routes {
         get(COMMIT_NODES),
         mounted(BUDGETS_ANY),
         // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
+        // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] as the budget routes above: this table is the served contract's one list of routes, which `tests/contract.rs` holds the document, the README index and the router to, so an llmlint route declared anywhere else would be one they cannot see.
         get(RUN_LLMLINT),
         mounted(LLMLINT_ANY),
+        // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
         post(SUBSCRIPTIONS),
         delete(SUBSCRIPTION),
         get(HUMAN_ITEMS),
