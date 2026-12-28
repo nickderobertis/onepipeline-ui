@@ -375,7 +375,7 @@ What changed:
 
 `tests/e2e/ci_jobs.rs` holds the order and the split to the Nx graph.
 
-## A cold run back under 36 minutes (2026-12-27)
+## A cold run back under 36 minutes (2026-12-28)
 
 Every run below is `test-linux` on GitHub Actions over the release pull request's
 whole selection, from a throwaway pull request that restored no Rust build and turned
@@ -387,31 +387,38 @@ the remote Nx cache off. Times are the job's own, runner setup included.
 | [52176097902](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52176097902/job/161342374050) | 635a71ce | Xeon 6975P-C | 36m02s | 33m52s, 0 of 58 replayed |
 | [52181238154](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52181238154/job/161361496731) | 635a71ce | EPYC 9V74 | 40m19s | |
 | [52187287491](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52187287491/job/161378526609) | fc84b294 | not recorded | **34m00s** | 32m15s, 0 of 61 replayed |
+| [52198029984](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52198029984/job/161413535240) | 04db6cea | 1.53 times slower than 52187287491 | cancelled at 36m | |
+| [52202940211](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52202940211/job/161428720061) | e3a674b6 | 1.50 times slower | cancelled at 36m | |
+| [52207510510](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52207510510/job/161443342404) | 5dfe8bd4 | 0.96 | cancelled at 36m on a hung `npm pack` | |
+| [52214572174](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52214572174/job/161466053551) | f764c9eb | 0.91 | **33m45s** | 31m57s, 0 of 61 replayed |
 
-The last ran under the 36-minute cap with every task green. The two in the middle had a
-CPU sampler and a 60-minute cap, and failed only the two tasks that refuse that cap. The
-base run ended with three tasks failed (`ensure-baseline`, whose checkout Playwright had
-made shallow, `github-workflows:test` and one browser journey of 571), so it is, if
-anything, short of a whole one.
+The last is the finished tree: every task green, under the 36-minute cap, with the same
+61 tasks as 52187287491. The two at 635a71ce had a CPU sampler and a 60-minute cap, and
+failed only the two tasks that refuse that cap. The base run ended with three tasks failed
+(`ensure-baseline`, whose checkout Playwright had made shallow, `github-workflows:test`
+and one browser journey of 571), so it is, if anything, short of a whole one. A speed is
+the median ratio, over the 150 to 220 node tests both logs time, to 52187287491's.
 
-**The runner decides how much room is left.** The job is CPU-bound: about 7,660
-CPU-seconds on four cores. GitHub hands out several CPU types, and a cold job on the
-slower ones still runs past 36 minutes: the EPYC above, and a Xeon 8573C whose
-browser tier was done only at 46.7 minutes. Only less work helps there.
+**The runner decides whether a cold job fits.** The job is CPU-bound: about 7,660
+CPU-seconds on four cores at 635a71ce. GitHub hands out several CPU types, and three of the
+last nine cold runs drew one about half as slow again, a Xeon 8573C where it was
+recorded. A cold job still does not fit 36 minutes there: at the cap those runs had the
+crate's tiers and the browser tier still to finish. Only less work helps, and what is left
+is mostly the engine family's compiles and 571 journeys of about 1.8 CPU-seconds each.
 
 Minutes into Nx, start to end, for the tasks that carried the difference:
 
-| Task | Base | 52187287491 |
-| --- | ---: | ---: |
-| `dag-ui:build-api-server` | 1.0–25.9 | 0.8–17.8 |
-| `dag-ui-read-latency:compile-release-server` | 1.0–25.2 | 1.0–17.0 |
-| `dag-ui-e2e:test` | 25.9–48.0 | 17.8–31.4 |
-| `onepipeline-ui-release:rehearse` | 25.2–29.7 | 17.0–17.9 |
-| `onepipeline-ui-release:test-staged` | 29.7–46.0 | 17.9–26.3 |
-| `onepipeline-ui:doc` and `:lint` | 27.7–38.9 | in `lint` |
-| `onepipeline-ui-e2e:test` | 24.9–33.7 | 23.6–30.1 |
-| `dag-ui-build-cache:test` | 34.8–39.6 | 27.2–28.9 |
-| `onepipeline-ui-ci-jobs:test` | 40.0–44.8 | 28.1–30.1 |
+| Task | Base | 52187287491 | 52214572174 |
+| --- | ---: | ---: | ---: |
+| `dag-ui:build-api-server` | 1.0–25.9 | 0.8–17.8 | 0.7–12.9 |
+| `dag-ui-read-latency:compile-release-server` | 1.0–25.2 | 1.0–17.0 | 0.9–17.2 |
+| `dag-ui-e2e:test` | 25.9–48.0 | 17.8–31.4 | 12.9–31.2 |
+| `onepipeline-ui-release:rehearse` | 25.2–29.7 | 17.0–17.9 | 17.2–19.9 |
+| `onepipeline-ui-release:test-staged` | 29.7–46.0 | 17.9–26.3 | 19.9–28.1 |
+| `onepipeline-ui:doc` and `:lint` | 27.7–38.9 | in `lint` | in `lint` |
+| `onepipeline-ui-e2e:test` | 24.9–33.7 | 23.6–30.1 | 25.2–30.5 |
+| `dag-ui-build-cache:test` | 34.8–39.6 | 27.2–28.9 | 28.0–29.5 |
+| `onepipeline-ui-ci-jobs:test` | 40.0–44.8 | 28.1–30.1 | 29.2–30.8 |
 
 What changed, beside the section above. Figures marked local compare one change on a
 shared host; they are not measurements of the job.
@@ -419,8 +426,8 @@ shared host; they are not measurements of the job.
 - **The two compile chains share the cores.** The wheel compiles in a container, whose
   CPU weight is set against the runner's one cgroup. At three times that weight the
   server's compile got one core for 20 minutes, and on a warm cache a page's read took
-  10.3 s rather than 0.3. At an even weight both chains finish within a minute of each
-  other (`scripts/ci-job.sh`). The documented install runs at the tiers' priority, since
+  10.3 s rather than 0.3. At an even weight both chains finished within a minute of each
+  other (`scripts/ci-job.sh`); the later cuts end the server's four minutes sooner. The documented install runs at the tiers' priority, since
   at a lower one it held the lock they wait on.
 - **The browser tier's lanes.** Only `dag-ui.spec.ts` changes what the shared server
   serves, so it has a second server, and readers and own-server specs run beside it: 594 s
@@ -453,3 +460,11 @@ shared host; they are not measurements of the job.
   this repository links only its library: about 115 CPU-seconds in the debug graph and as
   much in the wheel (local). `scripts/ci-compile-env.sh` hands its build script an empty
   archive until a release of that library leaves it out. It landed after 52187287491.
+- **The uninstrumented tiers build the two test binaries they run.** A bare nextest run
+  also linked the crate's own tests, the contract and plan suites and the example: about
+  50 CPU-seconds (local).
+- **A hung `npm pack` no longer holds the job.** Reading a tarball, `npm pack` can print
+  its whole answer and deadlock in Node's own exit: 12 of 2,701 runs, and 39 of 2,500 on a
+  busier host (local; `npm view` and packing a directory never did, in 2,500 and 1,500).
+  It ran two cold jobs into their cap. `scripts/publish-npm.sh` ends one after a minute and
+  asks again.
