@@ -24,7 +24,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import {
@@ -1218,6 +1218,15 @@ test("the jobs and the warm build compile under one environment", () => {
     { encoding: "utf8", env: { PATH: process.env.PATH } },
   );
   assert.equal(seen, "1\n");
+  // jemalloc's build script takes the archive at an absolute path that is there, and
+  // refuses the build otherwise; empty, so nothing can be linked from it unnoticed.
+  const archive = execFileSync(
+    "bash",
+    ["-c", `source ${COMPILE_ENV_FILE} && printenv JEMALLOC_OVERRIDE`],
+    { encoding: "utf8", env: { PATH: process.env.PATH } },
+  ).trimEnd();
+  assert.equal(archive, resolve("scripts/no-jemalloc/libjemalloc.a"));
+  assert.equal(readFileSync(archive, "utf8"), "!<arch>\n");
 });
 
 test("a script that skips, or sources late, the compile environment is refused", () => {

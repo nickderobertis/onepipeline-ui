@@ -375,6 +375,17 @@ fn every_linux_target_the_release_builds_is_handed_to_its_own_manylinux_image() 
                 "{target}: docker got {expected}; it got {args:?}"
             );
         }
+        // jemalloc's build script stops on an archive that is not there. `/io` is
+        // the checkout, as the container mounts it.
+        let archive = args
+            .iter()
+            .find_map(|arg| arg.strip_prefix("JEMALLOC_OVERRIDE=/io/"))
+            .unwrap_or_else(|| panic!("{target}: no jemalloc archive is named: {args:?}"));
+        assert_eq!(
+            fs::read(repo_root().join(archive)).expect("the archive is checked in"),
+            b"!<arch>\n",
+            "{target}: the archive is empty"
+        );
         let calls = container_calls(&dir);
         let cargo_target = format!("target/wheel-{target}");
         for expected in [
