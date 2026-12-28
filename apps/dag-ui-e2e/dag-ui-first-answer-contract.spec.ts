@@ -4,6 +4,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { LANDED, RUN, STORY } from "./budget-story";
 import { startBudgetWorld } from "./budget-world";
 import { runs } from "./fixture-facts";
+import { resultOf } from "./llmlint-locators";
+import {
+  LINT_NODE,
+  LINT_RUN,
+  sessionsOf,
+  startLlmlintWorld,
+} from "./llmlint-world";
 
 /**
  * The first screen draws only an answer it has checked, read the way a person opening
@@ -325,5 +332,49 @@ test("a run whose nodes changed budgets answers first without them, and asks for
     }
   } finally {
     await world.server.stop();
+  }
+});
+
+test("a run's first answer carries nothing of what llmlint decided, which is read only once its session opens", async ({
+  page,
+}) => {
+  const world = await startLlmlintWorld("first-answer", {
+    lints: [{ id: "one", failing: 1, passing: 1 }],
+  });
+  try {
+    const { origin } = world.server;
+    const judge = sessionsOf(world).find(({ role }) => role === "llmlint");
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.includes("llmlint")) asked.push(pathname);
+    });
+    const firstOf = async (address: string) => {
+      const first = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === SUBSCRIPTIONS,
+      );
+      await page.goto(`${origin}/?run=${LINT_RUN}&${address}`);
+      const answer = await (await first).text();
+      expect(answer).toContain(LINT_RUN);
+      // What a judge's session took is the run's own; what it decided is not there.
+      for (const mark of ["rule_set", "outcomes", "discovered_by", "own_001"])
+        expect(answer, `${address}: ${mark}`).not.toContain(`"${mark}"`);
+    };
+    for (const address of ["view=graph", "view=overall", `node=${LINT_NODE}`]) {
+      await firstOf(address);
+      await expect(
+        page.getByRole("region", { name: "Run header" }),
+      ).toBeVisible();
+    }
+    await expect(
+      page.getByRole("region", { name: "Node transcript" }),
+    ).toBeVisible();
+    expect(asked).toEqual([]);
+
+    await firstOf(`node=${LINT_NODE}&event=harness.${judge?.historyId}`);
+    await expect(resultOf(page).getByText("1 of 2 failed")).toBeVisible();
+    expect(asked).toContain(`/api/v2/runs/${LINT_RUN}/llmlint`);
+  } finally {
+    await world.stop();
   }
 });

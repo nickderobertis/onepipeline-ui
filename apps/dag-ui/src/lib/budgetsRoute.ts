@@ -28,6 +28,11 @@ export function budgetHref({ unit, file, id }: BudgetIdentity): string {
   return `${BUDGETS_PATH}#/budget/${[unit, file, id].map(encodeURIComponent).join("/")}`;
 }
 
+/** Where one node of a run is read. */
+export function nodeHref(run: string, node: string): string {
+  return `/?${new URLSearchParams({ run, node })}`;
+}
+
 /** Where one node's budgets are read. */
 export function nodeBudgetsHref(run: string, node: string): string {
   return `/?${new URLSearchParams({ run, node, tab: "budgets" })}`;

@@ -240,7 +240,11 @@ pub const API_VERSION: u32 = 2;
 /// **Schema 34 is what a node's change did to its repository's budgets**, on
 /// routes of its own (`docs/contract.md`, "Budgets"). Every field 33 served is
 /// served unchanged, and no run payload carries a budget field.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 34;
+///
+/// **Schema 35 is what llmlint decided in a judge's session**, on routes of its own
+/// (`docs/contract.md`, "llmlint results"). Every field 34 served is served
+/// unchanged, and no run payload carries an llmlint result.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 35;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness
@@ -592,6 +596,12 @@ pub mod routes {
     pub const BUDGETS: &str = "/api/v2/budgets";
     /// Every path under [`BUDGETS`], as the contract writes it.
     pub const BUDGETS_ANY: &str = "/api/v2/budgets/...";
+    /// The llmlint run one session of a run was a judge of.
+    pub const RUN_LLMLINT: &str = "/api/v2/runs/{run}/llmlint";
+    /// Where llmlint-ui's own routes are mounted, unenveloped and removing nothing.
+    pub const LLMLINT: &str = "/api/v2/llmlint";
+    /// Every path under [`LLMLINT`], as the contract writes it.
+    pub const LLMLINT_ANY: &str = "/api/v2/llmlint/...";
     /// Create a subscription to the sidebar and at most one visible run view,
     /// answered with its initial snapshot.
     pub const SUBSCRIPTIONS: &str = "/api/v2/subscriptions";
@@ -686,7 +696,7 @@ pub mod routes {
     }
 
     /// How many routes the contract defines.
-    pub const COUNT: usize = 41;
+    pub const COUNT: usize = 43;
 
     /// Every route above with its method, in the order `docs/contract.md`
     /// lists them.
@@ -722,6 +732,10 @@ pub mod routes {
         get(RUN_NODE_BUDGETS),
         get(COMMIT_NODES),
         mounted(BUDGETS_ANY),
+        // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
+        // llmlint: ignore-block[code_lands_in_the_domain_that_owns_it] as the budget routes above: this table is the served contract's one list of routes, which `tests/contract.rs` holds the document, the README index and the router to, so an llmlint route declared anywhere else would be one they cannot see.
+        get(RUN_LLMLINT),
+        mounted(LLMLINT_ANY),
         // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
         post(SUBSCRIPTIONS),
         delete(SUBSCRIPTION),

@@ -31,6 +31,10 @@ const proxy = {
 export default defineConfig({
   root: import.meta.dirname,
   plugins: [react(), tailwindcss()],
+  // `@llmlint/ui` and the `lowlight` it draws with each resolve a highlight.js of their
+  // own. One copy keeps the second out of the bundle, and with it a CommonJS chunk whose
+  // helper the entry would have to fetch before a run's first screen.
+  resolve: { dedupe: ["highlight.js"] },
   build: {
     outDir: "dist",
     emptyOutDir: true,

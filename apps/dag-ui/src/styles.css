@@ -4685,6 +4685,76 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   min-height: 0;
   overflow: auto;
 }
+/* What llmlint decided stands on the panel as part of it, its parts ruled off rather
+ * than boxed. It stays under the width at which `RunView` sets the diff beside the
+ * failures, so it is laid out the same at every window's width. */
+.session-llmlint {
+  /* A panel brought to its result shows the room above it too, as one not moved does. */
+  scroll-margin-top: 22px;
+  max-width: 880px;
+  margin-bottom: 14px;
+}
+.session-llmlint .llmlint-card {
+  margin: 0;
+  padding: 10px 0;
+  border-width: 0 0 1px;
+  border-color: var(--border);
+  border-radius: 0;
+  background: none;
+}
+.session-llmlint .llmlint-card:last-child {
+  border-bottom: 0;
+}
+/* Each count keeps room for hundreds after its word, so that how many rules ran never
+ * decides whether a line of them breaks, whatever font the reader has: the conversation
+ * starts at the same place under twelve rules as under a hundred. The room is what
+ * three digits and the outcome's own word take, laid out unseen and with no height. */
+.session-llmlint .llmlint-counts > li {
+  display: grid;
+  grid-template-columns: repeat(2, auto) 1fr;
+  row-gap: 0;
+}
+.session-llmlint .llmlint-counts > li::after {
+  grid-column: 2 / -1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-transform: capitalize;
+  content: "0000 " attr(data-outcome);
+}
+.session-llmlint .llmlint-counts b {
+  font-variant-numeric: tabular-nums;
+}
+.rules-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.rules-made-by {
+  margin: 0;
+  padding: 10px 16px 0;
+  font-size: 13px;
+}
+.rules-made-by a {
+  color: var(--llmlint-color-link);
+}
+/* Beside the explorer's tabs, where its arriving moves nothing. */
+@media (min-width: 900px) {
+  .rules-made-by {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: 16px;
+    max-width: 45%;
+    padding: 18px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 /* The explorer lays a row out for a whole window; beside this app's sidebar its
  * suspected commit, then its drawing, move under the figures. */
 @container (max-width: 1300px) {

@@ -520,8 +520,8 @@ jobs:
           path: apps/dag-ui-e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7
-      # The release build the rehearsal compiled, and beside it the program that
-      # writes the budget views' corpus, which the `budgets` job's read-latency
+      # The release build the rehearsal compiled, and beside it the programs that
+      # write the budget and llmlint views' histories, which the `budgets` job's read-latency
       # timings serve (`scripts/ci-job.sh read-latency`); absent when
       # this change compiled none, and then that job's selection runs none either.
       - uses: actions/upload-artifact@v4
@@ -531,6 +531,8 @@ jobs:
           path: |
             target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/onepipeline-api
             target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/budget-corpus
+            target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/llmlint-history-scale
+            target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/llmlint-test-history-scale
           if-no-files-found: ignore
           retention-days: 1
 
@@ -846,7 +848,8 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           server=target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/onepipeline-api
-          if [ -f "$server" ]; then chmod +x "$server" "$(dirname "$server")/budget-corpus"; fi
+          release="$(dirname "$server")"
+          if [ -f "$server" ]; then chmod +x "$server" "$release"/{budget-corpus,llmlint-history-scale,llmlint-test-history-scale}; fi
           bash scripts/workspace-install.sh
           just ci-read-latency --tier "$(bash scripts/ci-tier.sh)"
       - uses: nickderobertis/onebudgetspec-github-action@v1

@@ -350,6 +350,9 @@ export function compileSignature(tokens) {
     return [...env, ...rest].join(" ");
   if (rest[0] === "maturin" && rest[1] === "build")
     return [...env, ...rest].join(" ");
+  // Two `cargo install`s of another repository's programs, spelled in the script alone.
+  if (rest[0] === "bash" && rest[1] === "scripts/llmlint-histories.sh")
+    return [...env, ...rest].join(" ");
   if (rest[0] !== "cargo") return null;
   let at = 1;
   if ((rest[at] ?? "").startsWith("+")) at += 1;

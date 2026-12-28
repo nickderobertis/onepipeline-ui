@@ -18,5 +18,15 @@
   "budget_results_per_change": 3000,
   "budget_repositories": 20,
   "budgets_per_repository": 10000,
-  "budget_commits": 200
+  "budget_commits": 200,
+  "llmlint_nodes": 40,
+  "llmlint_runs_per_node": 10,
+  "llmlint_conversations": 4,
+  "llmlint_history_runs": 10000,
+  "llmlint_repositories": 40,
+  "llmlint_rules": 400,
+  "llmlint_outcomes": 60,
+  "llmlint_suite_runs": 500,
+  "llmlint_cases": 200,
+  "llmlint_case_runs": 5000
 }

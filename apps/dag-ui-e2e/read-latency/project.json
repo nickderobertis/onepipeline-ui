@@ -20,12 +20,18 @@
         }
       ]
     },
+    "compile-llmlint-histories": {
+      "//": "The two programs that write llmlint's histories, into `target/llmlint-histories/bin`. Apart from `compile-release-server`, whose compile the release rehearsal waits on and which these read nothing of, and yielding to the server's, which the browser tier waits on (docs/linux-cold-cache-timing.md).",
+      "command": "nice -n 10 bash scripts/llmlint-histories.sh",
+      "cache": false
+    },
     "stage-corpus-writer": {
-      "//": "Puts the program that writes the budget views' corpus, which `dag-ui:build-api-server` compiled, beside the release server: the job that times them has no Rust. Apart from `compile-release-server`, so the release rehearsal behind that compile waits on no debug build.",
-      "command": "cp target/dag-ui-api/debug/examples/budget-corpus target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/",
+      "//": "Puts the programs that write the timed views' histories beside the release server, for the job that times them has no Rust: the budget views', which `dag-ui:build-api-server` compiled, and llmlint's two. Apart from `compile-release-server`, so the release rehearsal behind that compile waits on none of them.",
+      "command": "cp target/dag-ui-api/debug/examples/budget-corpus target/llmlint-histories/bin/llmlint-history-scale target/llmlint-histories/bin/llmlint-test-history-scale target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/",
       "cache": false,
       "dependsOn": [
         "compile-release-server",
+        "compile-llmlint-histories",
         {
           "projects": ["dag-ui"],
           "target": "build-api-server"
@@ -54,6 +60,8 @@
         "default",
         "apiServerSurface",
         "budgetCorpusWriter",
+        "llmlintWorld",
+        "{workspaceRoot}/scripts/llmlint-histories.sh",
         "{workspaceRoot}/apps/dag-ui-e2e/load/corpus.mjs",
         "{workspaceRoot}/apps/dag-ui-e2e/load/journal.ts",
         "{workspaceRoot}/apps/dag-ui-e2e/load/output.mjs",

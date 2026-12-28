@@ -11,9 +11,9 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { defaultResponder, telemetryHarness } from "../test/telemetry-harness";
 import { App } from "./App";
 
-// The first page a worker draws and searches costs several of any later one (the
-// app's and jsdom's first run), which beside test-linux's compiles took the first
-// test past its five seconds. Drawn once here, no test's clock carries it.
+// The first drawing of the app in a process, and the first name looked up in it, cost
+// several times any after them. Paid once here, that is no journey's own time: on a
+// loaded runner it put the first of them past its limit.
 beforeAll(async () => {
   window.history.replaceState(null, "", "/?page=host");
   await setupShutdown();

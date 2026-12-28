@@ -384,16 +384,16 @@ journey(
 journey(
   "at the deadline a build still cold, or a read that never answers, warns and lets the update go ahead",
   async () => {
-    // The cold case's interval reaches past the deadline, so its one read is
-    // answered and no second one is left for the deadline to cut off.
-    for (const [answer, interval, reason] of [
-      [warm.cold, "10", /\(warm-linux was 'in_progress'\)/],
-      ["hang", "0.2", /\(the last read failed: .+\)/],
+    for (const [answers, reason] of [
+      [[warm.cold], /\(warm-linux was 'in_progress'\)/],
+      // The deadline cuts the second read short, which leaves what the first one read.
+      [[warm.cold, "hang"], /\(warm-linux was 'in_progress'\)/],
+      [["hang"], /\(the last read failed: .+\)/],
     ]) {
-      const host = await github([answer]);
+      const host = await github(answers);
       try {
         const started = Date.now();
-        const result = await script(host.api, polled(seconds(2), interval));
+        const result = await script(host.api, polled(seconds(2), "0.2"));
         assert.equal(result.code, 0, result.stderr);
         assert.match(
           result.stderr,

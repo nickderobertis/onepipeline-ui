@@ -55,6 +55,10 @@
       "{workspaceRoot}/tests/support/fixture_run.rs",
       "{workspaceRoot}/tests/support/budget-provider.mjs"
     ],
+    "llmlintWorld": [
+      "{workspaceRoot}/tests/support/llmlint/**/*",
+      "{workspaceRoot}/tests/fixtures/llmlint-discovery/**/*"
+    ],
     "servedGoldens": [
       "{workspaceRoot}/tests/fixtures/*.json",
       {

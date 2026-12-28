@@ -1,6 +1,7 @@
 import type { BudgetRow } from "@onepipeline-ui/dag-model";
-import type { MouseEvent, ReactNode } from "react";
-import { budgetHref, openInApp } from "../../lib/budgetsRoute";
+import type { ReactNode } from "react";
+import { AppLink } from "../../lib/AppLink";
+import { budgetHref } from "../../lib/budgetsRoute";
 
 /** `url` where it is an http or https address, which alone becomes a link. */
 function webAddress(url: string | null | undefined): string | undefined {
@@ -23,32 +24,6 @@ export function HostLink({
   if (href === undefined) return <span>{children}</span>;
   return (
     <a aria-label={label} href={href} rel="noreferrer" target="_blank">
-      {children}
-    </a>
-  );
-}
-
-/** A link to another address of this app, opened without loading the page again. */
-export function AppLink({
-  href,
-  children,
-  label,
-  className,
-}: {
-  readonly href: string;
-  readonly children: ReactNode;
-  readonly label?: string;
-  readonly className?: string;
-}) {
-  const open = (event: MouseEvent) => {
-    // A new tab or window is the browser's to open.
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
-    event.preventDefault();
-    openInApp(href);
-  };
-  return (
-    <a aria-label={label} className={className} href={href} onClick={open}>
       {children}
     </a>
   );

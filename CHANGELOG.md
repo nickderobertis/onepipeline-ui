@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.101.0...v0.102.0) - 2026-12-27
+
+### Added
+
+- *(dag-ui)* [**breaking**] show what each node and run did to budgets, with the full budget history beside it ([#985](https://github.com/nickderobertis/onepipeline-ui/pull/985))
+
 ## [0.101.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.100.0...v0.101.0) - 2026-12-16
 
 ### Added

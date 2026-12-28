@@ -1,5 +1,6 @@
 import {
   API_V2_PATHS,
+  LLMLINT_PATHS,
   projectGroupSchema,
   runTelemetrySchema,
 } from "@onepipeline-ui/dag-model";
@@ -133,6 +134,7 @@ describe("docs/dag-ui.md", () => {
     produced.add(API_V2_PATHS.nodeAgents("RUN", "NODE"));
     produced.add(API_V2_PATHS.project("PROJECT"));
     produced.add(API_V2_PATHS.projectAgents("PROJECT"));
+    produced.add(LLMLINT_PATHS.session("RUN"));
     const spelled = [
       ...documentation.matchAll(/\/api\/v2\/[A-Za-z0-9_{}/-]+/g),
     ].map(([path]) =>
@@ -148,9 +150,8 @@ describe("docs/dag-ui.md", () => {
   });
 
   it("names the agent count by the field the model declares", () => {
-    // The prose says the run's Agents tab shows the run detail's `agent_count`
-    // and a project's row its group's; both are fields of those schemas, so a
-    // rename there is a document naming a field nothing serves.
+    // The prose names the field that says how many sessions a run launched, so the
+    // field has to be one the model declares.
     expect(documentation).toContain("`agent_count`");
     expect(Object.keys(runTelemetrySchema.shape)).toContain("agent_count");
     expect(Object.keys(projectGroupSchema.shape)).toContain("agent_count");

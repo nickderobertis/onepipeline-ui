@@ -358,10 +358,14 @@ const LARGE_RUN_TASKS: [&str; 5] = [
     "dag-ui-read-latency:budgets-large",
 ];
 
+/// The compile of the two programs that write llmlint's histories.
+const HISTORIES: &str = "dag-ui-read-latency:compile-llmlint-histories";
+
 /// What the `budgets` job's timings read that test-linux compiles and hands over:
-/// the release server, and the corpus writer staged beside it.
-const RELEASE_SERVER_TASKS: [&str; 2] = [
+/// the release server, and the programs that write the timed histories, staged beside it.
+const RELEASE_SERVER_TASKS: [&str; 3] = [
     "dag-ui-read-latency:compile-release-server",
+    HISTORIES,
     "dag-ui-read-latency:stage-corpus-writer",
 ];
 
@@ -841,17 +845,23 @@ fn a_cold_jobs_longest_suites_wait_on_no_build_they_do_not_read() {
         );
     }
     let rehearsal = task_graph(&workspace, &["run", "onepipeline-ui-release:rehearse"]);
-    assert!(
-        !waits_on(&rehearsal, "onepipeline-ui-release:rehearse").contains(SERVER),
-        "the release rehearsal waits on a debug build it does not read: {rehearsal}"
-    );
+    for unread in [SERVER, HISTORIES] {
+        assert!(
+            !waits_on(&rehearsal, "onepipeline-ui-release:rehearse").contains(unread),
+            "the release rehearsal waits on {unread}, which it does not read: {rehearsal}"
+        );
+    }
     // What the rehearsal stopped waiting on is still staged for the timings.
     let timings = task_graph(&workspace, &["run", "dag-ui-read-latency:test"]);
     let staged = waits_on(&timings, "dag-ui-read-latency:stage-corpus-writer");
-    for built in ["dag-ui-read-latency:compile-release-server", SERVER] {
+    for built in [
+        "dag-ui-read-latency:compile-release-server",
+        HISTORIES,
+        SERVER,
+    ] {
         assert!(
             staged.contains(built),
-            "the corpus writer is staged without {built}: {staged:?}"
+            "the history writers are staged without {built}: {staged:?}"
         );
     }
 }

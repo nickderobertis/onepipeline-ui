@@ -24,6 +24,7 @@ import {
   humanItemDetailSchema,
   humanItemListSchema,
   humanItemReceiptSchema,
+  LLMLINT_PATHS,
   type NodeBudgetsPage,
   type NodeBudgetsQuery,
   type NodeStreamLine,
@@ -51,11 +52,13 @@ import {
   runListSchema,
   runStatusSchema,
   runTimelineSchema,
+  type SessionLlmlint,
   type ShutdownReport,
   type SseEventName,
   type Stopped,
   type Subscribed,
   type SubscriptionView,
+  sessionLlmlintSchema,
   shutdownReportSchema,
   sseEventDataSchema,
   sseEventNameSchema,
@@ -854,6 +857,17 @@ export class TelemetryClient {
     const url = this.#url(BUDGET_PATHS.commitNodes);
     for (const sha of shas) url.searchParams.append("sha", sha);
     return this.#request(url, commitNodesSchema.parse);
+  }
+
+  /** The llmlint run `session`, a oneharness session of `runId`, was a judge of. */
+  async getSessionLlmlint(
+    runId: string,
+    session: string,
+  ): Promise<SessionLlmlint> {
+    requireOpaqueId(runId, "run ID");
+    const url = this.#url(LLMLINT_PATHS.session(runId));
+    url.searchParams.set("session", session);
+    return this.#request(url, sessionLlmlintSchema.parse);
   }
   // llmlint: ignore-end[code_lands_in_the_domain_that_owns_it]
 

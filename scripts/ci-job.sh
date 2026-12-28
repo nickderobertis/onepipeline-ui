@@ -204,8 +204,8 @@ tasks="$(printf '%s' "$graph" | node scripts/ci-job-tasks.mjs)" || {
   echo "ACTION: run 'just nx run-many -t $targets --graph=stdout' and fix what it reports" >&2
   exit 1
 }
-# The release build the `budgets` job's read-latency timings serve, and the corpus
-# writer staged beside it. The pool reaches both through the release project on any
+# The release build the `budgets` job's read-latency timings serve, and the history
+# writers staged beside it. The pool reaches them through the release project on any
 # change to the crate, the view or the release; a change that reaches the timings
 # alone compiles them after the pool, which such a change keeps small.
 COMPILE="$READ_LATENCY:stage-corpus-writer"
@@ -218,7 +218,7 @@ if [ "$job" = "test-linux" ] && ! printf '%s\n' $tasks | grep -qx "$COMPILE"; th
   }
   if [ "$reached" = "true" ]; then
     compile_after="yes"
-    for task in dag-ui:build-api-server "$READ_LATENCY:compile-release-server" "$COMPILE"; do
+    for task in dag-ui:build-api-server "$READ_LATENCY:compile-release-server" "$READ_LATENCY:compile-llmlint-histories" "$COMPILE"; do
       printf '%s\n' $tasks | grep -qx "$task" || tasks="${tasks:+$tasks }$task"
     done
   fi

@@ -529,6 +529,18 @@ async function serve(workspace, port, ui, corpus) {
       ],
     }),
   );
+  // What llmlint and llmlint-test recorded on this host, and the programs that add to
+  // it, are the operator's: a journey over llmlint's results names its own.
+  const absent = join(workspace, "llmlint", "no-such-program");
+  for (const [name, value] of Object.entries({
+    LLMLINT_HISTORY_DIR: join(workspace, "llmlint", "history"),
+    LLMLINT_HISTORY_DISCOVERY: "[]",
+    LLMLINT_TEST_HISTORY__DIR: join(workspace, "llmlint", "suites"),
+    LLMLINT_TEST_HISTORY__DISCOVERY: "[]",
+    LLMLINT_UI_LLMLINT_TEST: absent,
+    LLMLINT_UI_ONEVCS: absent,
+  }))
+    fixtureEnvironment[name] = process.env[`FIXTURE_${name}`] ?? value;
   // What a corpus's own world must not inherit from this caller: the action-
   // items world's plan-store sources and host configuration are its own.
   for (const name of corpus.removeEnvironment ?? [])

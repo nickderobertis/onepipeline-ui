@@ -124,6 +124,8 @@ GET /api/v2/runs/{run}/budgets        # what each node's change did to its repos
 GET /api/v2/runs/{run}/nodes/{node}/budgets  ?search&state&sort&cursor&limit
 GET /api/v2/commit-nodes              ?sha=SHA&sha=SHA  # the nodes that landed those commits
 * /api/v2/budgets/...                 # onebudgetspec-ui's own routes over the repositories the runs changed
+GET /api/v2/runs/{run}/llmlint        ?session=HISTORY-SESSION  # the llmlint run that session was a judge of
+* /api/v2/llmlint/...                 # llmlint-ui's own routes over every rule and run on this host, removing nothing
 POST /api/v2/subscriptions            # a tab's subscription: the sidebar and one visible view, then pushed changes
 DELETE /api/v2/subscriptions/{subscription}  # retire it
 GET /api/human-items                  # the host-wide action items: the engine's views, owner-scoped (sample mode only)
@@ -149,7 +151,7 @@ which is what its stops and shutdowns are judged by.
 <!-- llmlint: ignore[contracts_have_one_source_or_a_drift_gate] the route index above and the version below are both read back against their source rather than left as second copies: `tests/contract.rs::the_readme_indexes_every_route_and_names_the_served_schema` holds every `METHOD path` line in this file to `routes::TABLE` in order, and asserts this file names "`telemetry_schema_version` ({TELEMETRY_SCHEMA_VERSION})" for the constant the envelope is served at. Deleting the `GET /api/v2/projects/{project}/agents` line fails it naming that route in the diff, which is how the agents routes reached this index at all. -->
 
 Every successful response carries the schema-version preamble —
-`api_version`, `telemetry_schema_version` (34), `observed_at` — with the payload
+`api_version`, `telemetry_schema_version` (35), `observed_at` — with the payload
 flattened alongside it. Every failure carries `{"error": {"code", "message"}}`.
 
 Payloads themselves come from the onepipeline SDK. Anything presentation-worthy

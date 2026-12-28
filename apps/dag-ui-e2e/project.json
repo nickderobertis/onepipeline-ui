@@ -33,6 +33,7 @@
         "default",
         "apiServerSurface",
         "budgetCorpusWriter",
+        "llmlintWorld",
         "{workspaceRoot}/tests/fixtures/history/**",
         "{workspaceRoot}/tests/fixtures/released-rulings/**",
         "{workspaceRoot}/tests/support/github_board.py",

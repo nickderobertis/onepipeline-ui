@@ -15,6 +15,13 @@ import { delayGraphMeasurements } from "./delayed-graph-measurements";
 import { fixture, runs } from "./fixture-facts";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import recorded from "./fixtures/timeline-recorded.json" with { type: "json" };
+import { resultOf, rulesPage, transcriptOf } from "./llmlint-locators";
+import {
+  LINT_NODE,
+  LINT_RUN,
+  sessionsOf,
+  startLlmlintWorld,
+} from "./llmlint-world";
 import {
   graphNodes,
   metrics,
@@ -409,6 +416,18 @@ async function openCorpus(
   corpus = await startFixtureServer(`gallery-${flag}`, [`--${flag}`]);
   await visit(page, `${corpus.origin}${path}`);
   return corpus.origin;
+}
+
+/** The recorded lint, opened at the address `path` makes of its first judge's session. */
+async function openLlmlint(
+  page: Page,
+  path: (judge: { readonly historyId: string }) => string,
+): Promise<void> {
+  const world = await startLlmlintWorld("gallery", "recorded");
+  corpus = { ...world.server, stop: world.stop };
+  const [judge] = sessionsOf(world);
+  if (judge === undefined) throw new Error("the recorded judge's session");
+  await visit(page, `${world.server.origin}${path(judge)}`);
 }
 
 /** The budgets story, its history ending at the capture's instant, opened at `path`. */
@@ -1373,6 +1392,34 @@ const SURFACES: readonly Surface[] = [
           .getByRole("listitem")
           .first(),
       ).toBeVisible();
+    },
+  },
+  {
+    name: "50-llmlint-session",
+    title: "An llmlint session: what it decided, above its transcript",
+    open: async (page) => {
+      await openLlmlint(
+        page,
+        ({ historyId }) =>
+          `/?run=${LINT_RUN}&node=${LINT_NODE}&event=harness.${historyId}`,
+      );
+      await expect(resultOf(page).getByText("5 of 12 failed")).toBeVisible();
+      await expect(transcriptOf(page)).toBeVisible();
+    },
+  },
+  {
+    name: "51-llmlint-run",
+    title: "Rules page: one llmlint run, its failures beside its diff",
+    open: async (page) => {
+      await openLlmlint(
+        page,
+        () => "/rules#/runs/20261227T193756Z-1620553b-ea56350c5223006583a2cad5",
+      );
+      const run = rulesPage(page).getByRole("article", { name: "Run" });
+      await expect(run.getByText("5 of 12 failed")).toBeVisible();
+      await expect(run.getByRole("region", { name: "Diff" })).toContainText(
+        "step 24 of the payment",
+      );
     },
   },
 ];

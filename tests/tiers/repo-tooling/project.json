@@ -95,6 +95,7 @@
       "{workspaceRoot}/tests/support/journal_schema.rs",
       "{workspaceRoot}/tests/support/release_declaration.rs",
       "{workspaceRoot}/tests/support/serving.rs",
+      "{workspaceRoot}/tests/support/llmlint_host.rs",
       "{workspaceRoot}/tests/support/sibling.rs",
       "{workspaceRoot}/tests/support/stub_bin.rs",
       "{workspaceRoot}/tests/support/timeline_schema.rs",

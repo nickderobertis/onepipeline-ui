@@ -84,6 +84,10 @@ const ROUTE_FIXTURES: [(&str, &str); routes::COUNT] = [
     (routes::RUN_NODE_BUDGETS, "run-node-budgets.json"),
     (routes::COMMIT_NODES, "commit-nodes.json"),
     (routes::BUDGETS_ANY, "budgets-units.json"),
+    // Written from the real server by `tests/e2e/llmlint.rs`, over a history the
+    // released llmlint recorded; the second is its `/overview`, unenveloped.
+    (routes::RUN_LLMLINT, "run-llmlint.json"),
+    (routes::LLMLINT_ANY, "llmlint-overview.json"),
     // Neither subscription route is enveloped: the first answers the
     // subscription and its snapshot, and the second answers nothing — what it
     // pins is every frame the subscription it retires carried, as the real
@@ -362,6 +366,56 @@ fn a_runs_first_answer_carries_no_budget_field() {
     }
     // The reading that finds none above finds them where they are served.
     assert!(!budget_fields("run-budgets.json").is_empty());
+}
+
+/// What llmlint decided is read from its own routes when a session opens, so what a
+/// run answers with first carries none of it: only the time and usage of its judges,
+/// which the run's telemetry served before.
+#[test]
+fn a_runs_first_answer_carries_no_llmlint_result() {
+    fn keys(value: &Value, found: &mut std::collections::BTreeSet<String>) {
+        match value {
+            Value::Object(members) => members.iter().for_each(|(key, member)| {
+                found.insert(key.clone());
+                keys(member, found);
+            }),
+            Value::Array(values) => values.iter().for_each(|value| keys(value, found)),
+            _ => {}
+        }
+    }
+    let of = |fixture: &str| {
+        let document: Value = serde_json::from_str(&read_fixture(fixture)).expect("JSON");
+        document
+    };
+    let result = of("run-llmlint.json");
+    // Names only llmlint's document has: every one of these is on the result's route.
+    let marks = ["rule_set", "outcomes", "discovered_by", "harness_labels"];
+    for mark in marks {
+        assert!(result["run"].get(mark).is_some(), "{mark}");
+    }
+    let measured = [
+        "llmlint",
+        "llmlint_model",
+        "llmlint_model_ms",
+        "llmlint_seconds",
+    ];
+    for first in [
+        "run.json",
+        "run-timeline.json",
+        "subscriptions.json",
+        "subscription-frames.json",
+    ] {
+        let mut found = std::collections::BTreeSet::new();
+        keys(&of(first), &mut found);
+        let results: Vec<_> = found
+            .iter()
+            .filter(|key| {
+                marks.contains(&key.as_str())
+                    || (key.contains("llmlint") && !measured.contains(&key.as_str()))
+            })
+            .collect();
+        assert_eq!(results, Vec::<&String>::new(), "{first}");
+    }
 }
 
 /// The fields schema 15 adds to a run-list payload, each optional and each
@@ -1303,6 +1357,8 @@ fn every_enveloped_fixture_round_trips_byte_for_byte() {
             routes::PROJECT_OUTPUTS,
             // onebudgetspec's own document, which `tests/e2e/budgets.rs` pins.
             routes::BUDGETS_ANY,
+            // llmlint's own document, which `tests/e2e/llmlint.rs` pins.
+            routes::LLMLINT_ANY,
         ]
         .contains(&route)
             || route.starts_with(routes::HUMAN_ITEMS)
@@ -1366,7 +1422,7 @@ fn the_acting_sessions_key_round_trips_when_present_and_is_omitted_when_absent()
 #[test]
 fn the_schema_version_the_envelope_carries_is_the_one_the_contract_names() {
     // The contract names the version in prose; the constant is what is served.
-    assert_eq!(TELEMETRY_SCHEMA_VERSION, 34);
+    assert_eq!(TELEMETRY_SCHEMA_VERSION, 35);
     assert!(contract_text().contains(&format!("schema {TELEMETRY_SCHEMA_VERSION}")));
     // The timeline's own meaning moves on its own, so the document names it on its
     // own: a bump nobody wrote a paragraph for is a payload a client is told

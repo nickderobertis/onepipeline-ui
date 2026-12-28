@@ -49,6 +49,10 @@ upstream, never worked around here.
 
 ## `read-latency/`: a project of its own, for timings
 
+The large llmlint histories come from llmlint's own two generators, built from its
+release's tag by `scripts/llmlint-histories.sh`, because one of them links llmlint-test,
+which no lock here may hold.
+
 `dag-ui-read-latency` records what its budgets read, so nothing may time beside it and
 no verdict of its is replayed. A new read budget extends its `workload.json`,
 `telemetry.ts` and `read-latency-budget.mjs`. `load/corpus.mjs` is the one generator it

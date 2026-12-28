@@ -65,6 +65,7 @@ import { z } from "zod";
 import { measureBudgetViews } from "./budget-views";
 import { visibleOf } from "./journey-world";
 import largeWorkload from "./large-run-workload.json" with { type: "json" };
+import { measureLlmlintViews } from "./llmlint-views";
 import {
   checkAnswer,
   checkScreen,
@@ -2181,10 +2182,18 @@ test("Action items follows the CLI's writes on the stream it already holds, filt
     // llmlint: ignore[expensive_tests_stay_behind_their_own_edge] the approved budget's command reads this figure from `telemetry/read-latency.json`, which this one test writes whole; and a target of its own would hash the same bundle, server and harness as this one, so a change to Action items would select both.
     const views = await measureBudgetViews(browser, freePort);
     const budgets = { views, host_load: { start, end: hostLoad() } };
+    // Nor any of theirs while llmlint's are.
+    const from = hostLoad();
+    // llmlint: ignore[expensive_tests_stay_behind_their_own_edge] as the budget views above it: the approved budget's command reads this figure from the one `telemetry/read-latency.json` this test writes whole.
+    const llmlintViews = await measureLlmlintViews(browser, freePort);
+    const llmlint = {
+      views: llmlintViews,
+      host_load: { start: from, end: hostLoad() },
+    };
     const git = (args: string[]) =>
       execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
     const telemetry = telemetrySchema.parse({
-      schema_version: 3,
+      schema_version: 4,
       recorded_at: new Date().toISOString(),
       commit: git(["rev-parse", "HEAD"]),
       dirty: git(["status", "--porcelain"]) !== "",
@@ -2196,10 +2205,20 @@ test("Action items follows the CLI's writes on the stream it already holds, filt
         budget_repositories: workload.budget_repositories,
         budgets_per_repository: workload.budgets_per_repository,
         budget_commits: workload.budget_commits,
+        llmlint_nodes: workload.llmlint_nodes,
+        llmlint_runs_per_node: workload.llmlint_runs_per_node,
+        llmlint_conversations: workload.llmlint_conversations,
+        llmlint_history_runs: workload.llmlint_history_runs,
+        llmlint_repositories: workload.llmlint_repositories,
+        llmlint_rules: workload.llmlint_rules,
+        llmlint_outcomes: workload.llmlint_outcomes,
+        llmlint_suite_runs: workload.llmlint_suite_runs,
+        llmlint_case_runs: workload.llmlint_case_runs,
       },
       human_items,
       batch,
       budgets,
+      llmlint,
     });
     mkdirSync(join(import.meta.dirname, "telemetry"), { recursive: true });
     writeFileSync(TELEMETRY, `${JSON.stringify(telemetry, null, 2)}\n`);

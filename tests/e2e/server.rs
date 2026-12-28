@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(34), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(35), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -417,6 +417,9 @@ fn every_route_over(
         // commits' nodes need commits, neither of which this run recorded;
         // budgets.rs drives both.
         .filter(|route| ![routes::RUN_NODE_BUDGETS, routes::COMMIT_NODES].contains(&route.path))
+        // Nor is there an llmlint result without the session it is asked by;
+        // llmlint.rs drives it.
+        .filter(|route| route.path != routes::RUN_LLMLINT)
         .map(|route| route.path)
         .map(|template| {
             let path = template
