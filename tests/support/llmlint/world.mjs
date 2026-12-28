@@ -381,6 +381,7 @@ process.stdout.write(
     suite_history: SUITES,
     llmlint: LLMLINT,
     llmlint_test: LLMLINT_TEST,
+    oneharness: ONEHARNESS,
     onevcs: programOf("onevcs-cli", "onevcs"),
     onevcs_before_link: programOf("onevcs-cli-before-link", "onevcs"),
   })}\n`,

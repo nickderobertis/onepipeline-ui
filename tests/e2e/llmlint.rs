@@ -81,11 +81,12 @@ impl World {
 
     /// Serve it with both histories, and `environment` over that.
     fn serve(self, environment: &[(&str, &str)]) -> Serving {
-        let (history, suites, tests, llmlint) = (
+        let (history, suites, tests, llmlint, oneharness) = (
             self.fact("history"),
             self.fact("suite_history"),
             self.fact("llmlint_test"),
             self.fact("llmlint"),
+            self.fact("oneharness"),
         );
         let mut told = vec![
             ("LLMLINT_HISTORY_DIR", history.as_str()),
@@ -93,6 +94,8 @@ impl World {
             ("LLMLINT_UI_LLMLINT_TEST", tests.as_str()),
             // Beside each other where they are installed; here, two packages.
             ("LLMLINT_TEST_LLMLINT__BIN", llmlint.as_str()),
+            // What reads a conversation back is what recorded it.
+            ("LLMLINT_ONEHARNESS_BIN", oneharness.as_str()),
         ];
         told.extend_from_slice(environment);
         Serving::start_in(self.workspace, &told)

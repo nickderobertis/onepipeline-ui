@@ -51,6 +51,7 @@ const recordedSchema = z.object({
   suite_history: z.string().min(1),
   llmlint: z.string().min(1),
   llmlint_test: z.string().min(1),
+  oneharness: z.string().min(1),
   onevcs: z.string().min(1),
   onevcs_before_link: z.string().min(1),
 });
@@ -167,10 +168,14 @@ export async function startLlmlintWorld(
     return recorded;
   };
   // Asked for nothing first, for where a server is to read from.
-  const { history, suite_history, llmlint, llmlint_test, ...links } = record(
-    directory,
-    {},
-  );
+  const {
+    history,
+    suite_history,
+    llmlint,
+    llmlint_test,
+    oneharness,
+    ...links
+  } = record(directory, {});
   cpSync(PLUGINS, join(directory, "plugins"), { recursive: true });
   const program = {
     none: undefined,
@@ -183,6 +188,9 @@ export async function startLlmlintWorld(
     {
       FIXTURE_LLMLINT_HISTORY_DIR: history,
       FIXTURE_LLMLINT_TEST_HISTORY__DIR: suite_history,
+      // What reads a judge's conversation back: the one that recorded it, never one
+      // of another version that this host's PATH happens to hold.
+      LLMLINT_ONEHARNESS_BIN: oneharness,
       ...(tests
         ? {
             FIXTURE_LLMLINT_UI_LLMLINT_TEST: llmlint_test,
