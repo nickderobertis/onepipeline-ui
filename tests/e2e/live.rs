@@ -2729,29 +2729,25 @@ fn a_stream_asked_for_gzip_sends_each_frame_encoded_as_it_happens() {
         );
         // The record's patch decodes from what has arrived, with no frame
         // after it: the encoder flushed it rather than holding it for the
-        // next. Its run's sidebar row may come first.
+        // next. Its run's sidebar row may come first, and so may a patch of the
+        // detail's clocks alone, from a poll that met the journal mid-append.
         let deadline = Instant::now() + PATIENCE;
         let frame = loop {
             let frame = stream
                 .frame_within(deadline.saturating_duration_since(Instant::now()))
                 .unwrap_or_else(|| panic!("record {marker}'s patch was held back"));
             decoded += frame.id.len() + frame.event.len() + frame.data.len();
-            if frame.event == "detail.patch" {
+            let patch = frame.event == "detail.patch";
+            if patch && frame.data.contains(&format!("encoded {marker}")) {
                 break frame;
             }
             assert!(
-                matches!(frame.event.as_str(), "run.changed" | "sidebar.snapshot"),
-                "only a sidebar frame may come first: {}",
+                patch || matches!(frame.event.as_str(), "run.changed" | "sidebar.snapshot"),
+                "only a sidebar frame or the detail's own may come first: {}",
                 frame.event
             );
         };
-        let data = frame.json();
-        assert_eq!(data["subscription"], subscription);
-        assert!(
-            frame.data.contains(&format!("encoded {marker}")),
-            "the frame carries record {marker}: {}",
-            frame.data
-        );
+        assert_eq!(frame.json()["subscription"], subscription);
         while let Some(frame) = stream.frame_within(QUIET) {
             decoded += frame.id.len() + frame.event.len() + frame.data.len();
         }
