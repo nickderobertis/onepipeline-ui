@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import {
   boxOf,
   detailPanel,
@@ -23,10 +24,13 @@ import { DESKTOP, PHONE, viewport } from "./viewports";
  */
 
 let world: LlmlintWorld | undefined;
+let server: FixtureServer | undefined;
 
 test.afterEach(async () => {
   await world?.stop();
   world = undefined;
+  await server?.stop();
+  server = undefined;
 });
 
 /** The one judge session of a world whose worker linted once. */
@@ -166,6 +170,61 @@ test("the sidebar opens the page, its entries inside its padding, titled llmlint
     nav.getByRole("button", { name: "Rules", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(rulesPage(page).getByText("1 run, 2 rules")).toBeVisible();
+});
+
+test("the sidebar's Host, a project and a run each leave the page for their own", async ({
+  page,
+}) => {
+  // A host whose runs belong to projects, which no llmlint world's do.
+  server = await startFixtureServer("rules-leaving", [
+    "--project-centric-corpus",
+  ]);
+  await page.goto(`${server.origin}/?page=host`);
+  const nav = page.getByRole("navigation", { name: "Projects" });
+  /** Choose `entry` from one of the page's own views, and be at the app's root. */
+  const leaveBy = async (entry: Locator, query: RegExp) => {
+    await nav.getByRole("button", { name: "Rules", exact: true }).click();
+    await tab(page, "Runs").click();
+    await expect(page).toHaveURL(/\/rules(?:\?[^#]*)?#\/runs$/u);
+    await entry.click();
+    await expect(page).toHaveURL(
+      ({ pathname, search, hash }) =>
+        pathname === "/" && query.test(search) && hash === "",
+    );
+    await expect(rulesPage(page)).toHaveCount(0);
+    await expect(
+      nav.getByRole("button", { name: "Rules", exact: true }),
+    ).not.toHaveAttribute("aria-current", "page");
+  };
+
+  await leaveBy(
+    nav.getByRole("button", { name: "Host", exact: true }),
+    /[?&]page=host\b/u,
+  );
+  await expect(
+    page.getByRole("region", { name: "Host", exact: true }),
+  ).toBeVisible();
+
+  await leaveBy(
+    nav.getByRole("button", { name: /shown runs$/u }).first(),
+    /[?&]project=/u,
+  );
+  await expect(page.getByRole("heading", { name: "Outputs" })).toBeVisible();
+
+  // Its runs, open under it since its page was, each marked with its state.
+  await leaveBy(
+    nav
+      .getByRole("list", { name: /^Runs of /u })
+      .getByRole("button")
+      .filter({ has: page.getByRole("img") })
+      .first(),
+    /[?&]run=/u,
+  );
+  await expect(page.getByRole("region", { name: "Run header" })).toBeVisible();
+
+  // And back is the view of the page that was left.
+  await page.goBack();
+  await expect(tab(page, "Runs")).toHaveAttribute("aria-current", "page");
 });
 
 test("each view has its own address, Refresh brings in a new run, and nothing is removed or updated here", async ({
