@@ -148,9 +148,13 @@ _ensure-tool tool:
 # pinned pruner, onto PATH, where onevcs's maintenance of an idle slot runs it.
 # Skipped when that release is already the one on PATH, so a second bootstrap
 # installs nothing.
+# Its dependencies are unoptimized: they read its arguments and write its report, a pass
+# takes as long without, and they were two thirds of 111 CPU-seconds
+# (docs/linux-cold-cache-timing.md). Its own crate, which walks and removes, is not.
 _ensure-pruner:
     @[ "$(cargo-prune-superseded --version 2>/dev/null)" = "cargo-prune-superseded {{prune-superseded-version}}" ] \
       || cargo install --locked cargo-prune-superseded --version {{prune-superseded-version}} --quiet \
+        --config 'profile.release.package."*".opt-level=0' \
       || { echo "cannot install cargo-prune-superseded {{prune-superseded-version}}, which 'just pool-maintenance' runs — fix the cargo error above (crates.io reachable, toolchain installed), then re-run 'just bootstrap'" >&2; exit 1; }
 
 # What onevcs runs in each idle warm-pool slot of this repository (`onevcs.toml`).
