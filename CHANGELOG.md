@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.4](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.3...v0.102.4) - 2026-12-28
+
+### Performance
+
+- *(ci)* compile one onevcs and no jemalloc in test-linux ([#1009](https://github.com/nickderobertis/onepipeline-ui/pull/1009))
+
 ## [0.102.3](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.2...v0.102.3) - 2026-12-28
 
 ### Performance
