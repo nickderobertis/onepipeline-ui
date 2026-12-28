@@ -583,8 +583,12 @@ test("reads structured host data and refreshes fixture-owned unwatched runs only
     (run) => run.run === current.facts.runs.mine,
   );
   expect(owned).toBeDefined();
+  // Retried, here and below: a read writes a run's summary back beside its
+  // journal, and one landing mid-delete is `ENOTEMPTY`.
   rmSync(join(current.workspace, "runs", current.facts.runs.mine), {
     recursive: true,
+    maxRetries: 10,
+    retryDelay: 50,
   });
   await page.clock.runFor(60_000);
   expect(calls).toBe(1);
@@ -645,7 +649,11 @@ test("reads structured host data and refreshes fixture-owned unwatched runs only
   await page.context().setOffline(false);
   await view.getByRole("button", { name: "Refresh host", exact: true }).click();
   await expect(view.getByRole("alert")).toHaveCount(0);
-  rmSync(join(current.workspace, "runs"), { recursive: true });
+  rmSync(join(current.workspace, "runs"), {
+    recursive: true,
+    maxRetries: 10,
+    retryDelay: 50,
+  });
   writeFileSync(join(current.workspace, "runs"), "not a directory");
   await view.getByRole("button", { name: "Refresh host", exact: true }).click();
   const rootError = hostEnvelopeSchema.parse(

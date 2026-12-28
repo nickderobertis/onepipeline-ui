@@ -4795,10 +4795,13 @@ test("drops a run the server stops serving", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: RegExp(runs().history) }),
   ).toHaveCount(0);
-  // Asked until it says so: on a loaded runner one such read, taken as the row went,
-  // still answered without naming the run (CI run 52135042888).
+  // Asked until it says so, removing the run again before each ask: a read under way
+  // as it went writes its summary back, which brings the directory back holding that
+  // file alone, and the server then names a run it cannot read rather than one that
+  // is gone, for as long as it stands (CI runs 52135042888 and 52269468601).
   await expect
     .poll(async () => {
+      changeServedRuns(["--remove-run", runs().history]);
       const answer = await page.request.get(
         `/api/v2/runs?select=${runs().history}`,
       );

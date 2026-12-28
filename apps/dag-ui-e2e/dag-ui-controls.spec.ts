@@ -799,6 +799,10 @@ test("shows each node in the engine's one status word across the graph, its node
         }),
       ).toBeVisible();
     }
+    // The first screen draws these cards and this list too, and a key pressed on one
+    // of its buttons as the app replaces it is lost (CI run 52269468601).
+    // llmlint: ignore[e2e_uses_accessible_selectors] the app replaces the first screen with no visible jump by design, so nothing a person can perceive says which of the two is drawn; this marker is the one difference, and only waiting for the app to have taken over is read from it.
+    await expect(page.locator("[data-first-screen]")).toHaveCount(0);
     const list = page.getByRole("list", { name: "DAG nodes" });
     for (const task of tasks) {
       const label = typeof task.name === "string" ? task.name : task.id;
