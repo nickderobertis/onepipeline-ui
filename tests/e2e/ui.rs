@@ -620,7 +620,7 @@ fn shared_build_dir() -> PathBuf {
 const FORWARDER: &str = "fn main() {
     let mut args = std::env::args_os().skip(1);
     let compiler = args.next().expect(\"Cargo passes the compiler\");
-    let status = Command::new(compiler).args(args).status()
+    let status = std::process::Command::new(compiler).args(args).status()
         .expect(\"run the compiler\");
     std::process::exit(status.code().unwrap_or(1));
 }

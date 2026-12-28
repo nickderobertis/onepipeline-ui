@@ -96,6 +96,7 @@
       "{workspaceRoot}/tests/e2e/server.rs",
       "{workspaceRoot}/tests/e2e/ui.rs",
       "{workspaceRoot}/tests/packaging.rs",
+      "{workspaceRoot}/tests/support/answered.rs",
       "{workspaceRoot}/tests/support/fixture_run.rs",
       "{workspaceRoot}/tests/support/serving.rs",
       "{workspaceRoot}/tests/support/http.rs",

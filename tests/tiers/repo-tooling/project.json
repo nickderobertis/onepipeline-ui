@@ -88,6 +88,7 @@
       "{workspaceRoot}/tests/e2e/release_status.rs",
       "{workspaceRoot}/tests/e2e/semver_check.rs",
       "{workspaceRoot}/tests/e2e/workspace_install.rs",
+      "{workspaceRoot}/tests/support/answered.rs",
       "{workspaceRoot}/tests/support/fixture_run.rs",
       "{workspaceRoot}/tests/support/harness_history.rs",
       "{workspaceRoot}/tests/support/http.rs",

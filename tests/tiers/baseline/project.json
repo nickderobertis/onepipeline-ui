@@ -33,6 +33,7 @@
         "sharedGlobals",
         "{workspaceRoot}/tests/e2e/main.rs",
         "{workspaceRoot}/tests/e2e/baseline.rs",
+        "{workspaceRoot}/tests/support/answered.rs",
         "{workspaceRoot}/tests/support/fixture_run.rs",
         "{workspaceRoot}/tests/support/harness_history.rs",
         "{workspaceRoot}/tests/support/http.rs",
