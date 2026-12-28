@@ -1261,14 +1261,14 @@ fn a_judge_conversation_opens_only_its_own_members_history() {
     }
 }
 
-/// Opening a run for a view that shows none of its nodes reads none of the
-/// run's oneharness pointer file, however many judge calls it names: the pointer
-/// is read once a node's screen asks for its session rows or its judge's
-/// activity, and a store whose runs come and go reopens every one of them. A
-/// pointer that moves while the run is shown is read once, for the agent count
-/// the detail serves, and not again for the judges no node screen shows.
+/// A run opened for a view that shows none of its nodes is answered without the run's
+/// oneharness pointer file, however many judge calls it names: that file is read once
+/// in all, by the complete read that follows the answer, and a store whose runs come
+/// and go reopens every one of them. A pointer that moves while the run is shown is
+/// read once, for the agent count the detail serves, and not again for the judges no
+/// node screen shows.
 #[test]
-fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
+fn a_run_no_node_screen_shows_reads_its_pointer_file_once_behind_its_answer() {
     use crate::judge_conversation::{self, Call, Member};
 
     let host = tempfile::tempdir().expect("the host's directories");
@@ -1285,16 +1285,7 @@ fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
     let dir = judge_conversation::run_dir(&runs);
     let pointer = dir.join("oneharness-sessions.jsonl");
     judge_conversation::write_call(&store, &member, &member.calls[0], Some(&pointer));
-    // The complete read that follows an opening behind its answer does read the file, at
-    // a moment of its own; held off, all that is counted is the opening and the poller.
-    let serving = Traced::start_with_environment(
-        workspace,
-        TRACED_POLL_MS,
-        &[(
-            onepipeline_ui::live::COMPLETE_READ_HOLD_ENV,
-            Path::new("120000"),
-        )],
-    );
+    let serving = Traced::start_in(workspace, TRACED_POLL_MS);
     let journal = serving.run_dir(fixture_run::RUN_ID).join("events.jsonl");
     let opening = serving.mark("marker-detail-opens");
     let answer = http::post(
@@ -1303,6 +1294,15 @@ fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
         &json!({ "view": { "type": "detail", "run_id": fixture_run::RUN_ID } }).to_string(),
     );
     assert_eq!(answer.status, 201, "{}", answer.body);
+    // The complete read behind the answer always reads the file. Given a few polls more
+    // once it was read, both that and a reading of the answer's own would be counted.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while serving.cost_so_far().since(&opening).under(&pointer).opens == 0 {
+        assert!(Instant::now() < deadline, "the run was never read whole");
+        std::thread::sleep(Duration::from_millis(TRACED_POLL_MS));
+    }
+    let read = serving.mark("marker-read-whole");
+    wait_for_ticks(&serving, &read, 5);
     // The judge begins another call while the run is shown: the pointer moves.
     let moved = serving.mark("marker-pointer-moves");
     judge_conversation::write_call(&store, &member, &member.calls[1], Some(&pointer));
@@ -1316,8 +1316,9 @@ fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
     );
     assert_eq!(
         opened.under(&pointer).opens,
-        0,
-        "opening a run no node screen shows read its pointer file"
+        1,
+        "a run no node screen shows is answered without its pointer file, which only the \
+         complete read behind the answer reads"
     );
     let ticked = cost.since(&moved).under(&pointer);
     assert!(
