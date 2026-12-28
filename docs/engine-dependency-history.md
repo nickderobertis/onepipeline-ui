@@ -1201,3 +1201,16 @@ folder three times rather than once. And an adopted run takes each settled item'
 store, which reads an issue closed as completed as `done`, so it no longer moves that item's card
 where the card still says otherwise. onejudge writes report schema 17. The move is announced as a
 break: `ApiError::from_engine` takes 0.141's `onepipeline::Error`.
+
+0.141.5 is the engine that lets a released retry of a held sealed branch be preserved
+(onepipeline#2153), which it gets by linking onevcs 0.80.1. A host holds this reader to its
+engine's events schema and counts a new kind as a change to it, so it could adopt neither that nor
+the two releases before it that name the check holding a sealed export until this line moved.
+Between 0.141.0 and 0.141.5 that schema goes from 2.16.0 to 2.18.0: 2.17.0 gives an `export-held`
+`node-settled` the `held_by` checks that held its branch, and 2.18.0 adds one kind, `send-held`,
+`{export, held_by?}`, for each question, proposal, reply or follow-up draft a sealed process's
+domain held. Both are fixed words and counts alone, so a sealed node's timelines serve them as
+recorded; the browser files `send-held` under contention by its `held` word, as it does
+`node-held`, and the every-kind corpus carries one. This crate moves to it with onevcs 0.80.1, the
+release 0.141.5 requires, and every other sibling where 0.141.0 left it. The engine's public types
+move within one `0.141`, so the move is no break of this crate's surface.

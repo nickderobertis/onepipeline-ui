@@ -131,7 +131,8 @@ const CATEGORY_RULES: readonly (readonly [EventCategory, readonly string[]])[] =
     // `held` and `unheld` are the engine's own account of why a node it has not
     // settled is not running — one reason per entry — which is the same question a
     // reader scanning for contention came with, so they read here rather than as a
-    // lifecycle step of the node they are about.
+    // lifecycle step of the node they are about. `send-held` is a sealed process's
+    // message held by its domain's export check, waiting on a person the same way.
     ["contention", ["lock", "concurrent", "quiet", "wait", "held", "unheld"]],
     // `check` and `checks` are both here because the producers spell the same act
     // both ways — `onevcs` writes one `change-check` per check it observed, the
