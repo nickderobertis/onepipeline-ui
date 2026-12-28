@@ -443,3 +443,13 @@ shared host; they are not measurements of the job.
   chain twice at `opt-level = 3`.
 - **The crate's end-to-end tier** keeps one fixture writer per test process rather than
   starting node per append: 235 to 162 CPU-seconds (local). It landed after 52187287491.
+- **The tests link the crates the server compiled.** Cargo unifies features over what it
+  builds together. `assert_cmd` (`bstr`), `auditable-info` (`semver`, `miniz_oxide`) and
+  `oneharness-core`'s `sdk-schema` had it compile the engine, both `onevcs` copies and the
+  plan store again for the tests: 283 CPU-seconds after the server's own 936 (local, cold),
+  on the chain the browser tier waits for. Only the budget generator's feature differs now,
+  and `tests/packaging.rs` holds that. It landed after 52187287491.
+- **jemalloc is not compiled.** `onebudgetspec-ui` depends on it for its own binary, and
+  this repository links only its library: about 115 CPU-seconds in the debug graph and as
+  much in the wheel (local). `scripts/ci-compile-env.sh` hands its build script an empty
+  archive until a release of that library leaves it out. It landed after 52187287491.
