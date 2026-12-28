@@ -17,9 +17,6 @@
 # which compiles OpenSSL from source, and OpenSSL 3's `Configure` loads Perl
 # modules the image's CentOS 7 Perl leaves out.
 #
-# jemalloc is not compiled: no binary here links it (scripts/ci-compile-env.sh says
-# why it is in the graph), so its build script is handed an empty archive.
-#
 # The binary embeds the browser view (`--features bundled-ui`, see build.rs), so
 # `just build` must have written apps/dag-ui/dist first; the container only
 # reads it.
@@ -252,7 +249,6 @@ docker run --rm --platform "$platform" ${cpu_shares[@]+"${cpu_shares[@]}"} \
   -e RUSTUP_VERSION="$rustup_version" -e RUSTUP_SHA256="$rustup_sha256" \
   -e HOST_OWNER="$(id -u):$(id -g)" \
   -e CARGO_TARGET_DIR="$cargo_target" \
-  -e JEMALLOC_OVERRIDE=/io/scripts/no-jemalloc/libjemalloc.a \
   -e RUSTFLAGS="-D warnings" \
   "$image" bash -euo pipefail -c "$inside" \
   || fail "the $target wheel did not build in $image (docker exited $?)" \

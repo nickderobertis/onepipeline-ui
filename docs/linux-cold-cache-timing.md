@@ -461,8 +461,8 @@ shared host; they are not measurements of the job.
   and `tests/packaging.rs` holds that. It landed after 52187287491.
 - **jemalloc is not compiled.** `onebudgetspec-ui` depends on it for its own binary, and
   this repository links only its library: about 115 CPU-seconds in the debug graph and as
-  much in the wheel (local). `scripts/ci-compile-env.sh` hands its build script an empty
-  archive until a release of that library leaves it out. It landed after 52187287491.
+  much in the wheel (local). It landed after 52187287491, as an empty archive its build
+  script was handed; `onebudgetspec-ui` 0.6.1 leaves it out of the graph instead.
 - **The uninstrumented tiers build the two test binaries they run.** A bare nextest run
   also linked the crate's own tests, the contract and plan suites and the example: about
   50 CPU-seconds (local).
