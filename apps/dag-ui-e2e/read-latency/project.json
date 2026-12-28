@@ -21,9 +21,15 @@
       ]
     },
     "compile-llmlint-histories": {
-      "//": "The two programs that write llmlint's histories, into `target/llmlint-histories/bin`. Apart from `compile-release-server`, whose compile the release rehearsal waits on and which these read nothing of, and yielding to the server's, which the browser tier waits on (docs/linux-cold-cache-timing.md).",
-      "command": "nice -n 10 bash scripts/llmlint-histories.sh",
-      "cache": false
+      "//": "The two programs that write llmlint's histories, into `target/llmlint-histories/bin`. Apart from `compile-release-server`, whose compile the release rehearsal waits on and which these read nothing of. After the server's compile, which it reads nothing of either: the browser tier waits on that one, and beside it these took its cores, or at a lower priority got none and held one of the job's task slots to its end (docs/linux-cold-cache-timing.md).",
+      "command": "bash scripts/llmlint-histories.sh",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": ["dag-ui"],
+          "target": "build-api-server"
+        }
+      ]
     },
     "stage-corpus-writer": {
       "//": "Puts the programs that write the timed views' histories beside the release server, for the job that times them has no Rust: the budget views', which `dag-ui:build-api-server` compiled, and llmlint's two. Apart from `compile-release-server`, so the release rehearsal behind that compile waits on none of them.",

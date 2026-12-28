@@ -16,3 +16,34 @@ target-dir = "target"
 # binary drops the 2-3x of its size debuginfo was. `release` is untouched.
 [profile.dev]
 debug = 0
+
+# Dependencies carry no debug assertions in dev and test builds. The standard
+# library's own checks on unsafe calls follow that setting into every crate that
+# instantiates them, and were a large part of what the unoptimized server the browser
+# tier reads spent its time on. This crate's assertions stay, and so do overflow checks
+# everywhere, so an overflow in a dependency still panics.
+[profile.dev.package]
+"*" = { debug-assertions = false, overflow-checks = true }
+
+# And the few small crates every read runs through are optimized: parsing and writing
+# JSON, the maps it fills, searching, hashing and HTTP. With the above, the server used a
+# third less CPU over the browser tier's shared-server journeys, and its cold build
+# slightly less than before (docs/linux-cold-cache-timing.md).
+serde_json = { opt-level = 3 }
+serde = { opt-level = 3 }
+serde_core = { opt-level = 3 }
+memchr = { opt-level = 3 }
+itoa = { opt-level = 3 }
+zmij = { opt-level = 3 }
+ryu = { opt-level = 3 }
+indexmap = { opt-level = 3 }
+hashbrown = { opt-level = 3 }
+foldhash = { opt-level = 3 }
+sha2 = { opt-level = 3 }
+aho-corasick = { opt-level = 3 }
+regex-automata = { opt-level = 3 }
+bstr = { opt-level = 3 }
+base64 = { opt-level = 3 }
+http = { opt-level = 3 }
+httparse = { opt-level = 3 }
+bytes = { opt-level = 3 }
