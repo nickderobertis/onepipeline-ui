@@ -1281,14 +1281,20 @@ fn opening_a_run_no_node_screen_shows_never_reads_its_pointer_file() {
             Call::codex_verdict(r#"{"value":true,"reason":"Met."}"#),
         ],
     };
-    let mut pointer = None;
-    let serving = Traced::start(|root| {
-        let dir = judge_conversation::run_dir(root);
-        let file = dir.join("oneharness-sessions.jsonl");
-        judge_conversation::write_call(&store, &member, &member.calls[0], Some(&file));
-        pointer = Some(file);
-    });
-    let pointer = pointer.expect("the pointer file was written");
+    let (workspace, runs) = fixture_run::workspace();
+    let dir = judge_conversation::run_dir(&runs);
+    let pointer = dir.join("oneharness-sessions.jsonl");
+    judge_conversation::write_call(&store, &member, &member.calls[0], Some(&pointer));
+    // The complete read that follows an opening behind its answer does read the file, at
+    // a moment of its own; held off, all that is counted is the opening and the poller.
+    let serving = Traced::start_with_environment(
+        workspace,
+        TRACED_POLL_MS,
+        &[(
+            onepipeline_ui::live::COMPLETE_READ_HOLD_ENV,
+            Path::new("120000"),
+        )],
+    );
     let journal = serving.run_dir(fixture_run::RUN_ID).join("events.jsonl");
     let opening = serving.mark("marker-detail-opens");
     let answer = http::post(
