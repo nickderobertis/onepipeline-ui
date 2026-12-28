@@ -44,7 +44,7 @@ TARGETS = {('Linux', 'x86_64'): 'x86_64-unknown-linux-gnu', ('Linux', 'aarch64')
 
 # The workload of the job's own budget: this repository's catalog, one rolling file, and one
 # results artifact of a size real runs produced.
-ROWS = 30
+ROWS = 31
 COMMITS = 20
 SAVED_ARTIFACT_BYTES = (2619, 11350)
 PROVISIONAL_REQUESTS = 20
@@ -63,7 +63,7 @@ SAVED = ('onepipeline-ui-macos-jobs-per-run', 'onepipeline-ui-macos-runs-per-cha
 POOL = 'onepipeline-ui-pool-maintenance-seconds'
 # Saved only when the affected tier selects their project, so here, as nothing selects it, none is.
 READ_LATENCY = ('dag-ui-human-items-requests-per-minute', 'dag-ui-human-items-update-lag-seconds',
-                'dag-ui-budgets-ready-seconds')
+                'dag-ui-budgets-ready-seconds', 'dag-ui-llmlint-ready-seconds')
 # Recorded only where the budgets job runs `test-large`, so here, as nothing runs it, none is.
 LARGE_RUN = ('dag-ui-run-first-view-seconds', 'dag-ui-run-rest-arrived-seconds',
              'dag-ui-run-history-page-seconds', 'dag-ui-node-timeline-complete-seconds',
