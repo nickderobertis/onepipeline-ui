@@ -936,8 +936,44 @@ fn the_tier_profiles_partition_the_suite() {
             "`{recipe}` does not select its tests by the profile it is handed:\n{body}"
         );
     }
+
+    // The uninstrumented recipe builds the binaries those profiles draw on and no other,
+    // so a profile that comes to select from a third is refused here rather than
+    // running without that binary's tests.
+    for profile in ["cost", "repo-tooling"] {
+        assert_eq!(
+            built_for(profile),
+            others,
+            "`_tier-test {profile}` does not build exactly the binaries the tiers select from"
+        );
+    }
+    assert!(
+        built_for("unit").is_empty(),
+        "`_tier-test unit` builds only some of the binaries its profile runs"
+    );
 }
 // llmlint: ignore-end[tests_mirror_real_usage]
+
+/// The test binaries `just _tier-test <profile>` names to nextest, as `just` prints the
+/// command it would run; none where it leaves nextest every binary.
+fn built_for(profile: &str) -> std::collections::BTreeSet<String> {
+    let printed = Command::new("just")
+        .args(["--dry-run", "_tier-test", profile])
+        .current_dir(repo_root())
+        .output()
+        .expect("just starts");
+    let command = String::from_utf8_lossy(&printed.stderr).into_owned();
+    assert!(
+        printed.status.success() && command.contains("cargo nextest run"),
+        "just printed no run of the `{profile}` profile: {command}"
+    );
+    command
+        .split("--test ")
+        .skip(1)
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(str::to_owned)
+        .collect()
+}
 
 /// What one nextest profile selects, read off its `default-filter`.
 #[derive(Default)]

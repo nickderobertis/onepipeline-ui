@@ -573,12 +573,15 @@ _crate-coverage:
 # A tier without instrumentation: the baseline comparison, the cost journeys and
 # the linked-report journeys, which ask what two binaries serve, what a read asks
 # the kernel for and what a build links rather than which lines ran, and `test-quick` on the platforms coverage is not measured
-# on.
+# on. Every profile but `unit` selects from the `e2e` and `packaging` binaries alone
+# (tests/e2e/ensure_baseline.rs holds each to that), so only those are built for it: a
+# bare run also links the crate's own tests, the contract and plan suites and the
+# example, half as much again as these two, and runs none of them.
 # One tier of the crate's suite, uninstrumented.
 # llmlint: ignore-block[diagnostics_error_or_absent] the compiler's diagnostics over these tests are denied by `_crate-lint` — `clippy --all-targets --locked -- -D warnings`, which compiles this very test target and denies rustc's own lints as well as its own. `RUSTFLAGS` here would deny them a second time at the price of rebuilding the shared `target/debug` under a second flag set every time a test recipe alternates with `build`, `lint` or `msrv`, which is minutes per alternation and buys no diagnostic the gate does not already fail on. The cross-platform legs this recipe serves run `_crate-lint` beside it, so the deny reaches these tests on every platform the gate rules on.
 [positional-arguments]
 _tier-test profile:
-    @NEXTEST_PROFILE="$1" cargo nextest run --locked
+    @NEXTEST_PROFILE="$1" cargo nextest run --locked {{ if profile == "unit" { "" } else { "--test e2e --test packaging" } }}
 # llmlint: ignore-end[diagnostics_error_or_absent]
 
 # Build the docs with warnings denied (kept in the gate so doc links don't rot).
