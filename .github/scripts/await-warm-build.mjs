@@ -171,7 +171,12 @@ async function main(args) {
         );
         return;
       }
-      reason = `the last read failed: ${error.message}`;
+      // The last read has only the time left, which can be a few milliseconds: cut
+      // short by that, it says less of the job than the read before it did.
+      const cutShort =
+        error.name === "TimeoutError" && Date.now() + interval >= until;
+      if (reason === undefined || !cutShort)
+        reason = `the last read failed: ${error.message}`;
     }
     if (Date.now() + interval >= until) {
       warning(
