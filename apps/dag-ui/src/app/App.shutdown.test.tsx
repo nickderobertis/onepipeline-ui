@@ -7,10 +7,19 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { defaultResponder, telemetryHarness } from "../test/telemetry-harness";
 import { App } from "./App";
 
+// The first drawing of the app in a process, and the first name looked up in it, cost
+// several times any after them. Paid once here, that is no journey's own time: on a
+// loaded runner it put the first of them past its limit.
+beforeAll(async () => {
+  window.history.replaceState(null, "", "/?page=host");
+  await setupShutdown();
+  openShutdown();
+  cleanup();
+});
 beforeEach(() => {
   window.history.replaceState(null, "", "/?page=host");
   // No clock advancement is needed: reads settle as promises and DOM events

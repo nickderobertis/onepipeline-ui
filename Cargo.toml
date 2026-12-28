@@ -146,6 +146,11 @@ onebudgetspec-ui = "0.3.1"
 # The question and document types that API is made of. Its `testing` generator, a
 # test-only feature below, writes the journeys' histories.
 onebudgetspec-core = "0.4.5"
+# What llmlint decided and the router over everything it recorded: `src/llmlint.rs`
+# mounts the router and asks the same API which run a session was a judge of. It
+# links no onevcs and no llmlint-test. Exact, and the version `@llmlint/ui` is at in
+# apps/dag-ui/package.json: the page reads this router's answers by its own schema.
+llmlint-ui = "=0.4.30"
 # Move it only with `oneagentgraph`: this crate reads the store whose pointer that
 # library writes, and a requirement string cannot say "the same release" — so
 # `tests/packaging.rs` reconciles the two edges the lockfile records instead.

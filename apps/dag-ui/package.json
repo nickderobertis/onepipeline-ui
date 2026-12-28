@@ -7,8 +7,9 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@llmlint/ui": "0.4.30",
     "@onebudgetspec/ui": "0.3.1",
-    "@oneharness/ui": "0.18.2",
+    "@oneharness/ui": "0.19.0",
     "@onepipeline-ui/dag-layout": "workspace:*",
     "@onepipeline-ui/dag-model": "workspace:*",
     "@onepipeline-ui/telemetry-client": "workspace:*",

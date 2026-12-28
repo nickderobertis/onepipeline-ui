@@ -325,6 +325,11 @@ test("each push to main has its own concurrency group, and a pull request's push
 // places spell: test-linux's upload, the budgets job's download directory and its
 // timing step, and `scripts/ci-job.sh read-latency`, which refuses to run without
 // it. They are one file, or the timings run on none.
+const CORPUS_WRITERS = [
+  "budget-corpus",
+  "llmlint-history-scale",
+  "llmlint-test-history-scale",
+];
 export function releaseServerPathProblems(workflow, ciJob) {
   const NAME = "read-latency-release-server";
   const BINARY = "onepipeline-api";
@@ -342,16 +347,21 @@ export function releaseServerPathProblems(workflow, ciJob) {
   const timing = (workflow.jobs.budgets.steps ?? []).find((step) =>
     step.run?.includes("just ci-read-latency"),
   );
-  const [server, writer, ...others] = (upload.with?.path ?? "")
-    .trim()
-    .split("\n");
-  // The corpus writer travels beside the server, where the timings look for it.
-  if (writer !== server.replace(BINARY, "budget-corpus") || others.length > 0)
+  const [server, ...writers] = (upload.with?.path ?? "").trim().split("\n");
+  // The corpus writers travel beside the server, where the timings look for them.
+  if (
+    writers.join() !==
+    CORPUS_WRITERS.map((writer) => server.replace(BINARY, writer)).join()
+  )
     return [
-      "test-linux hands over more or less than the server and its corpus writer",
+      "test-linux hands over more or less than the server and its corpus writers",
     ];
-  if (!/chmod \+x .*\/budget-corpus/u.test(timing?.run ?? ""))
-    return ["budgets' timing step leaves the corpus writer unable to run"];
+  if (
+    !timing?.run?.includes(
+      `chmod +x "$server" "$release"/{${CORPUS_WRITERS.join()}}`,
+    )
+  )
+    return ["budgets' timing step leaves a corpus writer unable to run"];
   const paths = {
     "test-linux's upload": server,
     "budgets' download": `${download.with?.path}/${BINARY}`,

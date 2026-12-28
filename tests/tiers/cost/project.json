@@ -36,6 +36,7 @@
         "{workspaceRoot}/tests/support/http.rs",
         "{workspaceRoot}/tests/support/journal_schema.rs",
         "{workspaceRoot}/tests/support/serving.rs",
+        "{workspaceRoot}/tests/support/llmlint_host.rs",
         "{workspaceRoot}/tests/support/sibling.rs",
         "platform"
       ]

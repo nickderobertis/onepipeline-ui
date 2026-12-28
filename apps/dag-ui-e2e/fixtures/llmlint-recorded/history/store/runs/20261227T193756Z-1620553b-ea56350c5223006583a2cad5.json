@@ -1,0 +1,193 @@
+{
+  "id": "20261227T193756Z-1620553b-ea56350c5223006583a2cad5",
+  "timestamp": "2026-12-27T19:37:56Z",
+  "llmlint_version": "0.4.29",
+  "command": "lint",
+  "cwd": "/srv/storefront/acme/storefront/payment",
+  "exit_code": 1,
+  "config_files": [
+    "/srv/storefront/acme/storefront/payment/llmlint-payment.yml",
+    "/srv/storefront/acme/shared-rules/rules/shared-5.yml"
+  ],
+  "summary": {
+    "total": 12,
+    "passed": 7,
+    "failed": 5,
+    "skipped": 0,
+    "ignored": 0,
+    "not_relevant": 0,
+    "errored": 0
+  },
+  "rules": [
+    {
+      "name": "own_001",
+      "rationale": "The payment step does not say what the shopper can do next.",
+      "outcome": "fail",
+      "votes_total": 1,
+      "votes_hold": 0,
+      "violations": [
+        {
+          "file": "src/payment.rs",
+          "line": 4,
+          "message": "Say what the shopper can do next."
+        }
+      ]
+    },
+    {
+      "name": "own_002",
+      "rationale": "The payment step does not say what the shopper can do next.",
+      "outcome": "fail",
+      "votes_total": 1,
+      "votes_hold": 0,
+      "violations": [
+        {
+          "file": "src/payment.rs",
+          "line": 5,
+          "message": "Say what the shopper can do next."
+        }
+      ]
+    },
+    {
+      "name": "own_003",
+      "rationale": "The payment step does not say what the shopper can do next.",
+      "outcome": "fail",
+      "votes_total": 1,
+      "votes_hold": 0,
+      "violations": [
+        {
+          "file": "src/payment.rs",
+          "line": 6,
+          "message": "Say what the shopper can do next."
+        }
+      ]
+    },
+    {
+      "name": "own_004",
+      "rationale": "The payment step does not say what the shopper can do next.",
+      "outcome": "fail",
+      "votes_total": 1,
+      "votes_hold": 0,
+      "violations": [
+        {
+          "file": "src/payment.rs",
+          "line": 7,
+          "message": "Say what the shopper can do next."
+        }
+      ]
+    },
+    {
+      "name": "own_005",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    },
+    {
+      "name": "own_006",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    },
+    {
+      "name": "own_007",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    },
+    {
+      "name": "shared_001",
+      "rationale": "The payment step does not say what the shopper can do next.",
+      "outcome": "fail",
+      "votes_total": 1,
+      "votes_hold": 0,
+      "violations": [
+        {
+          "file": "src/payment.rs",
+          "line": 8,
+          "message": "Say what the shopper can do next."
+        }
+      ]
+    },
+    {
+      "name": "shared_002",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    },
+    {
+      "name": "shared_003",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    },
+    {
+      "name": "shared_004",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    },
+    {
+      "name": "shared_005",
+      "rationale": "Nothing in the change breaks it.",
+      "outcome": "pass",
+      "votes_total": 1,
+      "votes_hold": 1
+    }
+  ],
+  "errors": [],
+  "plan": {
+    "agents": [
+      {
+        "agent": "default",
+        "batch_size": 6,
+        "judges": [
+          {
+            "judge_index": 1,
+            "batches": [
+              {
+                "id": 1,
+                "rules": [
+                  "own_001",
+                  "own_002",
+                  "own_003",
+                  "own_004",
+                  "own_005",
+                  "own_006"
+                ],
+                "files": ["src/payment.rs"],
+                "reused_files": ["src/payment.rs"]
+              },
+              {
+                "id": 2,
+                "rules": [
+                  "own_007",
+                  "shared_001",
+                  "shared_002",
+                  "shared_003",
+                  "shared_004",
+                  "shared_005"
+                ],
+                "files": ["src/payment.rs"],
+                "reused_files": ["src/payment.rs"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "linted_files": ["src/payment.rs"],
+    "optimization": {
+      "billed_tokens": 336,
+      "baseline_billed_tokens": 336,
+      "saved_billed_tokens": 0,
+      "per_rule_tokens": 2016,
+      "baseline_per_rule_tokens": 2016,
+      "saved_per_rule_tokens": 0
+    }
+  }
+}

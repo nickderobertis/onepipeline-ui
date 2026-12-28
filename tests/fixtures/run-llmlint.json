@@ -1,0 +1,283 @@
+{
+  "api_version": 2,
+  "telemetry_schema_version": 35,
+  "observed_at": "2026-08-07T12:00:00Z",
+  "session": "evaluate-each-rule-against-the-target-20260807T120000Z-1",
+  "state": "recorded",
+  "conversation": 0,
+  "run": {
+    "schema_version": 1,
+    "id": "20260807T120000Z-0a1b2c3d-00112233445566778899aabb",
+    "timestamp": "2026-08-07T12:00:00Z",
+    "command": "lint",
+    "llmlint_version": "0.4.30",
+    "exit_code": 1,
+    "repository": "github.com/acme/shop",
+    "directory": "/srv/workspace/llmlint/acme/shop/golden",
+    "counts": {
+      "pass": 3,
+      "fail": 1,
+      "not_relevant": 0,
+      "skipped": 0,
+      "ignored": 0,
+      "errored": 0
+    },
+    "diff": {
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": null,
+      "base_url": null,
+      "head_url": null,
+      "compare_url": null,
+      "files": [
+        {
+          "path": "src/payment.rs",
+          "added": 24,
+          "removed": 0
+        }
+      ],
+      "patch": true
+    },
+    "labels": {},
+    "harness_labels": {
+      "onepipeline.attempt": "1",
+      "onepipeline.node": "build",
+      "onepipeline.run_id": "lint-run",
+      "onepipeline.scope": "node"
+    },
+    "recorded": "full",
+    "discovered_by": "local",
+    "rule_set": {
+      "schema_version": 1,
+      "repository": "github.com/acme/shop",
+      "sources": [
+        {
+          "id": "github.com/acme/shop/llmlint-golden.yml",
+          "kind": "file",
+          "repository": "github.com/acme/shop",
+          "path": "llmlint-golden.yml",
+          "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "version": "1",
+          "pin": null,
+          "url": null
+        }
+      ],
+      "agents": [
+        {
+          "name": "default",
+          "framing": ""
+        }
+      ],
+      "rules": [
+        {
+          "id": "github.com/acme/shop/llmlint-golden.yml#own_001",
+          "name": "own_001",
+          "description": "The change keeps to own_001.",
+          "agent": "default",
+          "judges": 1,
+          "files": {
+            "include": [
+              "src/**"
+            ],
+            "exclude": []
+          },
+          "relevance": true,
+          "rationale": true,
+          "require_line_attribution": false,
+          "source": {
+            "id": "github.com/acme/shop/llmlint-golden.yml",
+            "kind": "file",
+            "repository": "github.com/acme/shop",
+            "path": "llmlint-golden.yml",
+            "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "1",
+            "pin": null,
+            "url": null
+          },
+          "line": 7,
+          "url": null,
+          "overrides": [],
+          "digest": "434b319fe1b3c41fcb7fe475c6e6de3c4df38c4a429e72bc361e604cdfc93ca1"
+        },
+        {
+          "id": "github.com/acme/shop/llmlint-golden.yml#own_002",
+          "name": "own_002",
+          "description": "The change keeps to own_002.",
+          "agent": "default",
+          "judges": 1,
+          "files": {
+            "include": [
+              "src/**"
+            ],
+            "exclude": []
+          },
+          "relevance": true,
+          "rationale": true,
+          "require_line_attribution": false,
+          "source": {
+            "id": "github.com/acme/shop/llmlint-golden.yml",
+            "kind": "file",
+            "repository": "github.com/acme/shop",
+            "path": "llmlint-golden.yml",
+            "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "1",
+            "pin": null,
+            "url": null
+          },
+          "line": 10,
+          "url": null,
+          "overrides": [],
+          "digest": "c17dde4c3c895038227f1de2ef74dfdb525791ab2b6a12ba56d77803f1066082"
+        },
+        {
+          "id": "github.com/acme/shop/llmlint-golden.yml#own_003",
+          "name": "own_003",
+          "description": "The change keeps to own_003.",
+          "agent": "default",
+          "judges": 1,
+          "files": {
+            "include": [
+              "src/**"
+            ],
+            "exclude": []
+          },
+          "relevance": true,
+          "rationale": true,
+          "require_line_attribution": false,
+          "source": {
+            "id": "github.com/acme/shop/llmlint-golden.yml",
+            "kind": "file",
+            "repository": "github.com/acme/shop",
+            "path": "llmlint-golden.yml",
+            "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "1",
+            "pin": null,
+            "url": null
+          },
+          "line": 13,
+          "url": null,
+          "overrides": [],
+          "digest": "9a7fa867f0d4631861fc0692768d5085940ad27665045590cdbbb3bb76a02d50"
+        },
+        {
+          "id": "github.com/acme/shop/llmlint-golden.yml#own_004",
+          "name": "own_004",
+          "description": "The change keeps to own_004.",
+          "agent": "default",
+          "judges": 1,
+          "files": {
+            "include": [
+              "src/**"
+            ],
+            "exclude": []
+          },
+          "relevance": true,
+          "rationale": true,
+          "require_line_attribution": false,
+          "source": {
+            "id": "github.com/acme/shop/llmlint-golden.yml",
+            "kind": "file",
+            "repository": "github.com/acme/shop",
+            "path": "llmlint-golden.yml",
+            "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "1",
+            "pin": null,
+            "url": null
+          },
+          "line": 16,
+          "url": null,
+          "overrides": [],
+          "digest": "69ea39ad2d54884c2cc4429f505d2b84e5b20964d3d5502456d427b30995a07b"
+        }
+      ]
+    },
+    "outcomes": [
+      {
+        "rule_id": "github.com/acme/shop/llmlint-golden.yml#own_001",
+        "outcome": "fail",
+        "rationale": "The payment step does not say what the shopper can do next.",
+        "votes": {
+          "total": 1,
+          "hold": 0
+        },
+        "judges": [],
+        "violations": [
+          {
+            "file": "src/payment.rs",
+            "line": 4,
+            "end_line": null,
+            "message": "Say what the shopper can do next."
+          }
+        ],
+        "skip_reason": null,
+        "conversations": [
+          0
+        ]
+      },
+      {
+        "rule_id": "github.com/acme/shop/llmlint-golden.yml#own_002",
+        "outcome": "pass",
+        "rationale": "Nothing in the change breaks it.",
+        "votes": {
+          "total": 1,
+          "hold": 1
+        },
+        "judges": [],
+        "violations": [],
+        "skip_reason": null,
+        "conversations": [
+          0
+        ]
+      },
+      {
+        "rule_id": "github.com/acme/shop/llmlint-golden.yml#own_003",
+        "outcome": "pass",
+        "rationale": "Nothing in the change breaks it.",
+        "votes": {
+          "total": 1,
+          "hold": 1
+        },
+        "judges": [],
+        "violations": [],
+        "skip_reason": null,
+        "conversations": [
+          0
+        ]
+      },
+      {
+        "rule_id": "github.com/acme/shop/llmlint-golden.yml#own_004",
+        "outcome": "pass",
+        "rationale": "Nothing in the change breaks it.",
+        "votes": {
+          "total": 1,
+          "hold": 1
+        },
+        "judges": [],
+        "violations": [],
+        "skip_reason": null,
+        "conversations": [
+          0
+        ]
+      }
+    ],
+    "errors": [],
+    "conversations": [
+      {
+        "rules": [
+          "github.com/acme/shop/llmlint-golden.yml#own_001",
+          "github.com/acme/shop/llmlint-golden.yml#own_002",
+          "github.com/acme/shop/llmlint-golden.yml#own_003",
+          "github.com/acme/shop/llmlint-golden.yml#own_004"
+        ],
+        "harness": "claude-code",
+        "model": null,
+        "session": "evaluate-each-rule-against-the-target-20260807T120000Z-1",
+        "project": "/srv/workspace/llmlint/acme/shop/golden",
+        "history_dir": "/srv/workspace/llmlint/sessions",
+        "history_ids": [
+          "01a00d0f-c094-7660-b26c-8a53baaf9c3b"
+        ],
+        "state": "recorded"
+      }
+    ]
+  }
+}

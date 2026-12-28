@@ -4,14 +4,14 @@
  * `large-run/budgets.yaml` measures with.
  *
  * It reads the telemetry its metric's target recorded — Action items' and
- * the budget views' from `dag-ui-read-latency:test`, a large run's from `dag-ui-read-latency:test-large`
+ * the budget and llmlint views' from `dag-ui-read-latency:test`, a large run's from `dag-ui-read-latency:test-large`
  * — reports one figure and the breakdown behind it through the onebudgetspec
  * reporter, and compares nothing: the threshold is the budgets file's. It runs
  * no scenario.
  *
  *   node apps/dag-ui-e2e/read-latency/read-latency-budget.mjs \
  *     --telemetry apps/dag-ui-e2e/read-latency/telemetry/read-latency.json \
- *     --metric human-items-requests|human-items-lag|budgets-ready
+ *     --metric human-items-requests|human-items-lag|budgets-ready|llmlint-ready
  *   node apps/dag-ui-e2e/read-latency/read-latency-budget.mjs \
  *     --telemetry apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json \
  *     --metric first-view|rest-arrived|history-page|node-timeline-complete|status|refusal-detail
@@ -27,6 +27,7 @@ import { parseArgs } from "node:util";
 import { report } from "@onebudgetspec/sdk";
 import {
   BUDGET_VIEWS,
+  LLMLINT_VIEWS,
   largeTelemetrySchema,
   MEASURED_VIEWS,
   PAGES,
@@ -93,7 +94,20 @@ const TEST_METRICS = [
   "human-items-requests",
   "human-items-lag",
   "budgets-ready",
+  "llmlint-ready",
 ];
+
+/** The slowest of `views` by its median, with every one's readings. */
+function slowestView(names, { views, host_load }) {
+  const each = Object.fromEntries(names.map((view) => [view, views[view]]));
+  const slowest = names.reduce((worst, view) =>
+    each[view].median_s > each[worst].median_s ? view : worst,
+  );
+  return {
+    value: each[slowest].median_s,
+    detail: { slowest_view: slowest, ...each, host_load },
+  };
+}
 
 const MEASURES = {
   "first-view"(telemetry) {
@@ -182,18 +196,8 @@ const MEASURES = {
       },
     };
   },
-  "budgets-ready"({ budgets }) {
-    const each = Object.fromEntries(
-      BUDGET_VIEWS.map((view) => [view, budgets.views[view]]),
-    );
-    const slowest = BUDGET_VIEWS.reduce((worst, view) =>
-      each[view].median_s > each[worst].median_s ? view : worst,
-    );
-    return {
-      value: each[slowest].median_s,
-      detail: { slowest_view: slowest, ...each, host_load: budgets.host_load },
-    };
-  },
+  "budgets-ready": ({ budgets }) => slowestView(BUDGET_VIEWS, budgets),
+  "llmlint-ready": ({ llmlint }) => slowestView(LLMLINT_VIEWS, llmlint),
 };
 
 try {

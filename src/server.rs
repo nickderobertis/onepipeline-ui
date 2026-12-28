@@ -46,6 +46,7 @@ use crate::error::ApiError;
 use crate::filter::FilterSpec;
 use crate::human_items::{Act, HumanItemList};
 use crate::live::Hub;
+use crate::llmlint::{session_query, Llmlint};
 use crate::store::{RunStore, HEARTBEAT_INTERVAL};
 use crate::ui::View;
 
@@ -158,6 +159,8 @@ struct Serving {
     hub: Hub,
     /// What each node's change did to its repository's budgets.
     budgets: Budgets,
+    /// What llmlint decided in the sessions its judges had.
+    llmlint: Llmlint,
 }
 
 /// The router serving one runs root, ending its streams when `stopping` is set,
@@ -177,6 +180,7 @@ struct Serving {
 fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<View>) -> Router {
     let store = Arc::new(store);
     let budgets = Budgets::over(Arc::clone(&store), Arc::clone(&stopping));
+    let llmlint = Llmlint::of_this_host();
     Router::new()
         .route(routes::HEALTHZ, get(healthz))
         .route(routes::RUNS, get(runs))
@@ -208,6 +212,8 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
         .route(routes::RUN_NODE_BUDGETS, get(node_budgets))
         .route(routes::COMMIT_NODES, get(commit_nodes))
         .nest_service(routes::BUDGETS, budgets.router())
+        .route(routes::RUN_LLMLINT, get(run_llmlint))
+        .nest_service(routes::LLMLINT, llmlint.router())
         .route(routes::SUBSCRIPTIONS, post(subscribe))
         .route(routes::SUBSCRIPTION, delete(unsubscribe))
         .route(routes::HUMAN_ITEMS, get(human_items).post(raise_human_item))
@@ -224,6 +230,7 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
             store,
             stopping,
             budgets,
+            llmlint,
             view: view.map(Arc::new),
         })
         .layer(axum::middleware::from_fn(crate::encoding::negotiate))
@@ -282,11 +289,19 @@ pub async fn serve_with_view(
     let shutdown = async move {
         stop.asked().await;
         stopping.store(true, Ordering::Relaxed);
+        // A question of llmlint-test or a discovery plugin may run for minutes, and an
+        // open request waits for it: end them, on a thread of their own because that
+        // waits for each to go.
+        std::thread::spawn(llmlint_ui::end_programs);
     };
-    axum::serve(listener, router)
+    let ended = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown)
         .await
-        .map_err(|err| format!("the server stopped: {err}"))
+        .map_err(|err| format!("the server stopped: {err}"));
+    // With no request open this is reached before that thread is done, and one running
+    // behind an answer would be left running once this process is gone.
+    llmlint_ui::end_programs();
+    ended
 }
 
 /// The handlers this process stops on, installed the moment this is built.
@@ -1207,6 +1222,27 @@ async fn commit_nodes(
             .into_response();
     }
     answer(move || serving.budgets.commit_nodes(&shas)).await
+}
+
+/// `GET /api/v2/runs/{run}/llmlint`: the llmlint run one session was a judge of.
+// llmlint: ignore[authorization_enforced_server_side] As `run_budgets`: a host-wide read with no caller principal, its path and its whole query validated before any history is opened.
+async fn run_llmlint(
+    State(serving): Store,
+    Path(run): Path<String>,
+    axum::extract::RawQuery(raw): axum::extract::RawQuery,
+) -> Response {
+    let asked =
+        RunId::try_from(run.as_str()).and_then(|run| Ok((run, session_query(raw.as_deref())?)));
+    let (run, session) = match asked {
+        Ok(asked) => asked,
+        Err(error) => return error.into_response(),
+    };
+    let store = Arc::clone(&serving.store);
+    match blocking(move || store.present(&run).map(drop)).await {
+        Ok(Ok(())) => Json(serving.llmlint.of_session(&session).await).into_response(),
+        Ok(Err(error)) => error.into_response(),
+        Err(_) => ApiError::Read("unexpected read failure".to_owned()).into_response(),
+    }
 }
 
 /// The item a human-item route is about, validated.

@@ -607,11 +607,15 @@ test("an hour of two tabs on a plan's project page reads its outputs once per op
     // `run.changed` frame for the plan in every tab.
     const journal = join(server.workspace, "runs/project-main/events.jsonl");
     let seq = 0;
+    // Each later than the last: a host's clock can step back between two, and a record
+    // no newer than the one before it changes nothing a tab is told of.
+    let at = 0;
     const append = () => {
+      at = Math.max(Date.now(), at + 1);
       appendRecords(journal, [
         {
           v: 1,
-          ts: new Date().toISOString(),
+          ts: new Date(at).toISOString(),
           stream: "an-hour-of-activity",
           seq,
           source: "pipeline",

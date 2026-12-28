@@ -3,6 +3,7 @@ import { Button, Card, CardContent } from "@oneharness/ui";
 import type { BudgetTotals, RunBudgets } from "@onepipeline-ui/dag-model";
 import { Gauge } from "lucide-react";
 import { useState } from "react";
+import { AppLink } from "../../lib/AppLink";
 import { nodeBudgetsHref } from "../../lib/budgetsRoute";
 import { BudgetAxis, BudgetChangeRow } from "./BudgetChangeRow";
 import { Counts } from "./BudgetCounts";
@@ -10,7 +11,6 @@ import { BudgetSettings } from "./BudgetSettings";
 import { rowKey, STATE_WORDS } from "./budget-model";
 import { countText } from "./format";
 import { LookAgain } from "./LookAgain";
-import { AppLink } from "./links";
 import type { BudgetLooks } from "./useBudgetLooks";
 
 /** How many of a run's changes stand above its timeline before the rest is asked for. */

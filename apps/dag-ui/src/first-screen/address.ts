@@ -83,7 +83,7 @@ export function subscriptionView(
 
 /**
  * The first screen `search` asks for, or `undefined` where none is drawn: no run, the
- * Host, action-items or Budgets page, or a node's tab other than its timeline.
+ * Host, action-items, Budgets or Rules page, or a node's tab other than its timeline.
  */
 export function firstAddress(
   search: string,
@@ -94,7 +94,9 @@ export function firstAddress(
   if (
     runId === undefined ||
     params.get("page") === "host" ||
-    ["/human-items", "/budgets"].includes(pathname.replace(/\/$/u, ""))
+    ["/human-items", "/budgets", "/rules"].includes(
+      pathname.replace(/\/$/u, ""),
+    )
   )
     return undefined;
   const nodeId = usable(params.get("node"));
