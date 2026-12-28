@@ -1177,6 +1177,37 @@
       "node": "every"
     },
     {
+      "source": "pipeline",
+      "kind": "send-held",
+      "payload": {
+        "export": "question",
+        "held_by": [
+          {
+            "check": "deidentify",
+            "kinds": [
+              {
+                "kind": "SSN",
+                "count": 1
+              },
+              {
+                "kind": "PATIENT",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "check": "export-judge",
+            "decision": "protected",
+            "category": "person-name"
+          },
+          {
+            "check": "other"
+          }
+        ]
+      },
+      "node": "every"
+    },
+    {
       "source": "vcs",
       "kind": "session-opened",
       "payload": {

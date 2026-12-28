@@ -163,6 +163,10 @@ const CORPUS: Readonly<Record<string, EventCategory>> = {
   // Which `SKILL.md` a dispatch's worker received: part of the node's dispatch.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.134.0.
   "skills-linked": "lifecycle",
+  // A question, proposal, reply or draft a sealed process sent, held by its
+  // domain's export check until a cleared person acts: a wait, as `node-held` is.
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, and it failed naming exactly this kind when the pin moved to 0.141.5.
+  "send-held": "contention",
   // The run's home marked `done` through the store at its success close-out:
   // the run's own ending reaching its plan, like a run-end hook, and no node's work.
   // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the engine owns this kind and this package owns its category; `tests/contract.rs::the_browser_files_every_kind_those_libraries_declare` reconciles CORPUS against the linked `onepipeline::event::PIPELINE_KINDS`, so the copy cannot drift, and it failed naming exactly this kind when the pin moved to 0.80.1.
