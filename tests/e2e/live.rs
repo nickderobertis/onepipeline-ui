@@ -3718,7 +3718,12 @@ fn a_held_nodes_queued_id_is_counted_over_the_whole_store_before_the_rest() {
 #[test]
 fn a_run_still_appending_is_patched_from_the_selective_read_and_publishing_moves_nothing_back() {
     let run = fixture_run::RUN_ID;
-    let live = Live::start_with(|root| growing_run(root, run), &[HOLD]);
+    // Long enough that the append and its patch land before the rest on a loaded
+    // runner: at `HOLD` the rest came first on Windows (CI job 161444128695).
+    let live = Live::start_with(
+        |root| growing_run(root, run),
+        &[(onepipeline_ui::live::COMPLETE_READ_HOLD_ENV, "6000")],
+    );
     let mut tab = Tab::first(&live, &json!({ "type": "detail", "run_id": run }));
     let journal = live.journal(run);
     let seq = |tab: &Tab| {
