@@ -64,7 +64,7 @@ they fail nothing. That journey's 15 s wait is recorded as a follow-up.
 - `project.json`: `ensure-baseline` depends on `dag-ui:build-api-server`, so the
   server compiles the graph and the baseline then its own crate (0.5–1.0 min).
 - `apps/dag-ui-e2e/project.json`: `test-isolation` follows `test`, which gives
-  the browser tier a dependent and so a slot as soon as its server is built.
+  the browser tier a dependent and so a slot as soon as its server is built (it has others now, and `test-isolation` waits on it no longer).
 - `tests/e2e/ui.rs`: the packaged build uses `target` as its `build.build-dir`,
   salts its own crate's units with a native `RUSTC_WORKSPACE_WRAPPER` as
   `scripts/ensure-baseline-api.sh` does, and drops the variables cargo sets for
@@ -391,9 +391,11 @@ the remote Nx cache off. Times are the job's own, runner setup included.
 | [52202940211](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52202940211/job/161428720061) | e3a674b6 | 1.50 times slower | cancelled at 36m | |
 | [52207510510](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52207510510/job/161443342404) | 5dfe8bd4 | 0.96 | cancelled at 36m on a hung `npm pack` | |
 | [52214572174](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52214572174/job/161466053551) | f764c9eb | 0.91 | **33m45s** | 31m57s, 0 of 61 replayed |
-
-The last is the finished tree: every task green, under the 36-minute cap, with the same
-61 tasks as 52187287491. The two at 635a71ce had a CPU sampler and a 60-minute cap, and
+| [52238530945](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52238530945/job/161542420280) | 7b58cc31, with #993 merged | 1.05 | cancelled at 36m | |
+| [52251384263](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52251384263/job/161583231188) | 54648c86 | 1.00 | cancelled at 36m, every task ended, one journey red | 34m42s |
+| [52261273847](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52261273847/job/161615465394) | a9a77115 | 1.01 | **33m38s** | 32m21s, 0 of 64 replayed |
+#993 added llmlint's history writers and its journeys, which put the cold job back over
+its cap; the section after this list says what took it under again. The two at 635a71ce had a CPU sampler and a 60-minute cap, and
 failed only the two tasks that refuse that cap. The base run ended with three tasks failed
 (`ensure-baseline`, whose checkout Playwright had made shallow, `github-workflows:test`
 and one browser journey of 571), so it is, if anything, short of a whole one. A speed is
@@ -468,3 +470,33 @@ shared host; they are not measurements of the job.
   busier host (local; `npm view` and packing a directory never did, in 2,500 and 1,500).
   It ran two cold jobs into their cap. `scripts/publish-npm.sh` ends one after a minute and
   asks again.
+
+### After #993 (2026-12-28)
+
+Process accounting over one cold run (52261281290, a diagnostic copy of 52261273847) put
+7,391 CPU-seconds on the job: 2,453 in the wheel's container, about 1,530 in the browser
+tier, 636 in the debug server's compile, 382 in `test-staged`, 352 in the cache suite, 309
+in llmlint's writers, 268 in the baseline server. Of the baseline's, about 200 go once this
+branch is the base: it compiles the engine again only because the base commit's manifest
+turns on other features of it.
+
+- **Dependencies carry no debug assertions in dev builds, and the crates every read runs
+  through are optimized** (`.cargo/config.toml`). The shared-server journeys' server took 43
+  CPU-seconds rather than 63, and its cold build 777 rather than 836 (local).
+- **llmlint's writers** are built in debug, share one build directory, and start after the
+  server's compile. At `nice -n 10` beside it they never got a core and held a task slot
+  past the cap. `cargo install --git` reads no `.cargo/config.toml` of the directory it runs
+  in, so they had also been built with full debug info: 414 CPU-seconds against 340, and
+  547 MB handed to the `budgets` job against 24 MB (local). Two release builds took 1,141.
+- **Nothing is left to run alone but the timed pass.** `pool-maintenance:budgets-host` and
+  `dag-ui-e2e:test-isolation` were the job's last 1.4 minutes, one after the other. The
+  first's builds are `prepare-budgets-host`, which copies `target/debug` under cargo's own
+  lock on it, and the second no longer waits for the tier.
+- **The bootstrap step** leaves the pruner's compile and the browser's download to the gate,
+  which overlaps them: 40 s of serial work to 13 s. The pruner's dependencies are
+  unoptimized, 42 CPU-seconds against 111 (local).
+
+Tried on the wheel and left out, each a cold build against the same tree's (local):
+`opt-level = 2` 4% less CPU, `opt-level = 1` for forty crates no read runs through 5%,
+`lto = "off"` 14% with reads 15 to 20% dearer, and size-optimized dependencies 17% with a
+run's read about 40% dearer. Nearly half of that build is one thin-LTO pass over the binary.
