@@ -1,14 +1,12 @@
 import "@llmlint/ui/styles.css";
 import {
-  createHttpSource,
   type HrefFor,
   type LinkProps,
   LlmlintDataProvider,
-  useLlmlintRefresh,
 } from "@llmlint/ui/data";
 import { RunView } from "@llmlint/ui/runs";
-import { LLMLINT_PATHS, type SessionLlmlint } from "@onepipeline-ui/dag-model";
-import { useEffect, useMemo, useRef } from "react";
+import type { SessionLlmlint } from "@onepipeline-ui/dag-model";
+import { useMemo } from "react";
 import { AppLink } from "../AppLink";
 import {
   type RunPlace,
@@ -17,35 +15,16 @@ import {
   runDiffHref,
   runHref,
 } from "../rulesRoute";
+import { type SessionRun, useRunSource, useTheLatest } from "./useRunSource";
 
 type Recorded = SessionLlmlint & { readonly state: "recorded" };
-type SessionRun = Recorded["run"];
 
 /** How many failures stand above the conversation before the rest is asked for. */
 const FIRST_FAILURES = 3;
 
-/**
- * A source of the one run already read, so that the library holds it to llmlint's own
- * schema as it does every answer, and asks the server nothing more.
- */
-const sourceOf = (latest: () => SessionRun) =>
-  createHttpSource({
-    baseUrl: LLMLINT_PATHS.mounted,
-    fetch: async () => Response.json(latest()),
-  });
-
-/**
- * Has the view take `run` where it stands once it was read again, for its links: from a
- * new source it would be drawn anew, and close what the reader had opened in it.
- */
+/** Has the view above it take `run` where it stands. */
 function TakesTheLatest({ run }: { readonly run: SessionRun }) {
-  const refresh = useLlmlintRefresh();
-  const taken = useRef(run);
-  useEffect(() => {
-    if (taken.current === run) return;
-    taken.current = run;
-    void refresh();
-  }, [run, refresh]);
+  useTheLatest(run);
   return null;
 }
 
@@ -103,9 +82,7 @@ export function RunResult({ result }: { readonly result: Recorded }) {
       renderLink: linkOf(place),
     };
   }, [test, run.id]);
-  const latest = useRef(run);
-  latest.current = run;
-  const source = useMemo(() => sourceOf(() => latest.current), []);
+  const source = useRunSource(run);
   return (
     <LlmlintDataProvider
       autoRefresh={false}
