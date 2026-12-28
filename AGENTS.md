@@ -238,12 +238,15 @@ about. The cross-platform legs skip that comparison on the terms they skip
 coverage — it is a property of the payload, not of the platform.
 
 **llmlint's three pins move together, and its journeys run the released tools.** The
-crate `llmlint-ui`, `@llmlint/ui` and `@llmlint/cli` are one llmlint release, which
+crate `llmlint-ui`, `@llmlint/ui` and `@llmlint/cli-<host>` are one llmlint release, which
 `tests/e2e/llmlint.rs` holds them to: the page checks the router's answers by its own
 copy of that release's schema.
-`@llmlint/test` and `onevcs-cli` are programs the router runs, never linked, because a
-second onevcs or an llmlint-test in the lock would bring another libgit2 (the same
-file holds the lock to that). The histories those journeys read are
+`@llmlint/test-<host>` and `onevcs-cli-<host>` are programs the router runs, never linked,
+because a second onevcs or an llmlint-test in the lock would bring another libgit2 (the same
+file holds the lock to that). The root manifest pins those per-host packages, which hold a
+program, and never the package that launches one: a launcher lands in `node_modules/.bin`,
+which Nx and npx put first on PATH, and there it replaced the llmlint `just setup-llmlint`
+installs and the onevcs a release does. The histories those journeys read are
 recorded by these tools (`tests/support/llmlint/world.mjs`), only the billed model
 program stood in for, and the servers the journeys start are told of a history of their own
 (`tests/support/llmlint_host.rs`, `serve-fixture.mjs`): without that it would serve, and

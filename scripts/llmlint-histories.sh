@@ -23,7 +23,7 @@ repository="https://github.com/nickderobertis/llmlint"
 # The generators are timed by nothing: link-time optimization would only cost time here.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
-tag="v$(node -p "require('./package.json').devDependencies['@llmlint/cli']")"
+tag="v$(node -p "require('./package.json').optionalDependencies['@llmlint/cli-linux-x64']")"
 
 build() {
   local program="$1"

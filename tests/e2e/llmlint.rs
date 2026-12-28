@@ -337,8 +337,25 @@ fn the_crate_the_page_and_the_program_are_one_llmlint_release() {
     };
     let page = pinned("apps/dag-ui/package.json", "dependencies", "@llmlint/ui");
     assert_eq!(&page, crate_version);
-    let program = pinned("package.json", "devDependencies", "@llmlint/cli");
-    assert_eq!(&program, crate_version);
+    for host in ["darwin-arm64", "linux-arm64", "linux-x64"] {
+        let program = pinned(
+            "package.json",
+            "optionalDependencies",
+            &format!("@llmlint/cli-{host}"),
+        );
+        assert_eq!(&program, crate_version, "{host}");
+    }
+}
+
+/// Nx and npx put `node_modules/.bin` first on PATH, where a launcher of these would
+/// stand in for the llmlint `just setup-llmlint` installs and the onevcs a release does.
+#[test]
+fn the_install_puts_none_of_the_programs_the_journeys_run_on_a_path() {
+    let bin = Path::new(env!("CARGO_MANIFEST_DIR")).join("node_modules/.bin");
+    assert!(bin.join("nx").exists(), "the workspace is installed");
+    for name in ["llmlint", "llmlint-test", "oneharness", "onevcs"] {
+        assert!(!bin.join(name).exists(), "{name} is on every task's PATH");
+    }
 }
 
 #[test]

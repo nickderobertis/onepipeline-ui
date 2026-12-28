@@ -39,18 +39,20 @@ import { dirname, join } from "node:path";
 
 const HERE = import.meta.dirname;
 const require = createRequire(import.meta.url);
-const BIN = join(HERE, "../../../node_modules/.bin");
 const CLAUDE = join(HERE, "claude.mjs");
 
 /**
- * The program a package holds for this host, without the launcher in front of it, which
- * needs a `node` that a journey's server is given none of.
+ * The program `family` holds for this host. The root manifest pins the packages that
+ * hold them and none that launches them, so nothing here is on anyone's PATH.
  */
-function programOf(launcher, name, family = launcher) {
+function programOf(family, name) {
   const { platform, arch } = process;
-  const from = createRequire(require.resolve(`${launcher}/package.json`));
-  return from.resolve(`${family}-${platform}-${arch}/bin/${name}`);
+  return require.resolve(`${family}-${platform}-${arch}/bin/${name}`);
 }
+
+const LLMLINT = programOf("@llmlint/cli", "llmlint");
+const LLMLINT_TEST = programOf("@llmlint/test", "llmlint-test");
+const ONEHARNESS = programOf("@oneharness/cli", "oneharness");
 
 function refuse(why) {
   process.stderr.write(`llmlint-world: ${why}\n`);
@@ -87,9 +89,9 @@ const base = {
   GIT_CONFIG_NOSYSTEM: "1",
   LLMLINT_HISTORY_DIR: HISTORY,
   LLMLINT_TEST_HISTORY__DIR: SUITES,
-  LLMLINT_TEST_LLMLINT__BIN: join(BIN, "llmlint"),
-  LLMLINT_TEST_JUDGE__ONEHARNESS_BIN: join(BIN, "oneharness"),
-  LLMLINT_ONEHARNESS_BIN: join(BIN, "oneharness"),
+  LLMLINT_TEST_LLMLINT__BIN: LLMLINT,
+  LLMLINT_TEST_JUDGE__ONEHARNESS_BIN: ONEHARNESS,
+  LLMLINT_ONEHARNESS_BIN: ONEHARNESS,
   ONEHARNESS_HARNESSES: "claude-code",
   ONEHARNESS_BIN_CLAUDE_CODE: CLAUDE,
   ONEHARNESS_HISTORY: "1",
@@ -274,7 +276,7 @@ ${declared([...failures, ...named("own", passing, failing + 1)])}`,
 /** Lint as prepared; the id llmlint recorded the run under, `null` for none. */
 function judge({ lint, args, options }) {
   return new Promise((done) => {
-    const program = join(BIN, "llmlint");
+    const program = LLMLINT;
     const judging = spawn(program, args, {
       ...options,
       stdio: ["ignore", "pipe", "pipe"],
@@ -326,7 +328,7 @@ function testRules(suite) {
   mkdirSync(dirname(verdicts), { recursive: true });
   writeFileSync(verdicts, JSON.stringify({ errors_say: verdict(4) }));
   const report = JSON.parse(
-    run(join(BIN, "llmlint-test"), ["run", "--format", "json"], {
+    run(LLMLINT_TEST, ["run", "--format", "json"], {
       cwd: at(folder),
       env: { ...dispatched(suite), LLMLINT_WORLD_VERDICTS: verdicts },
       codes: [0, 1],
@@ -338,7 +340,7 @@ function testRules(suite) {
 /** A session of the worker or its judge, recorded beside llmlint's by the same tool. */
 function work({ role, ...worker }) {
   run(
-    join(BIN, "oneharness"),
+    ONEHARNESS,
     [
       "run",
       "--prompt",
@@ -377,13 +379,9 @@ process.stdout.write(
     home: HOME,
     history: HISTORY,
     suite_history: SUITES,
-    llmlint: programOf("@llmlint/cli", "llmlint"),
-    llmlint_test: programOf("@llmlint/test", "llmlint-test"),
+    llmlint: LLMLINT,
+    llmlint_test: LLMLINT_TEST,
     onevcs: programOf("onevcs-cli", "onevcs"),
-    onevcs_before_link: programOf(
-      "onevcs-cli-before-link",
-      "onevcs",
-      "onevcs-cli",
-    ),
+    onevcs_before_link: programOf("onevcs-cli-before-link", "onevcs"),
   })}\n`,
 );
