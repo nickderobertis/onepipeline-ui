@@ -240,6 +240,44 @@ test("ten failures show three and a link to the other seven, and every source st
   await expect(shared.getByRole("listitem")).toHaveCount(8);
 });
 
+test("a result read again for its links leaves open what the reader opened", async ({
+  page,
+}) => {
+  // With no onevcs to make them the first answer lacks its links, so it is read again.
+  world = await startLlmlintWorld("read-again", { lints: [TEN_FAILURES] });
+  const [judge] = judgesOf(world);
+  if (judge === undefined) throw new Error("a judge session");
+  let read = 0;
+  page.on("requestfinished", (request) => {
+    if (new URL(request.url()).pathname.endsWith(`/runs/${LINT_RUN}/llmlint`))
+      read += 1;
+  });
+  const result = await openResult(page, world, judge.historyId);
+  await result.getByRole("button", { name: "Show the other 7 failed" }).click();
+  await result.getByText("acme/shared-rules").last().click();
+  const shared = result.getByRole("list", {
+    name: "Rules from acme/shared-rules",
+  });
+  await expect(shared).toBeVisible();
+  // The view as it stands now: one drawn anew in its place would not be this one.
+  const drawn = await result
+    .getByRole("article", { name: "Run" })
+    .elementHandle();
+  await expect.poll(() => read).toBe(2);
+  // What the answer does to the page is done once two frames were drawn after it.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(await drawn?.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(shared).toBeVisible();
+  await expect(
+    result.getByRole("button", { name: /^Show the other/u }),
+  ).toHaveCount(0);
+});
+
 test("the conversation starts at the same place however many rules ran or failed", async ({
   page,
 }) => {
@@ -250,9 +288,18 @@ test("the conversation starts at the same place however many rules ran or failed
     ],
   });
   world = served;
+  // In the browser's own font, and as a wider one would set it: where a line breaks is
+  // the font's to decide, and no two hosts have the same.
   const starts = async (at: Page, historyId: string) => {
     await openResult(at, served, historyId);
-    return (await boxOf(transcriptOf(at))).y;
+    const found = [(await boxOf(transcriptOf(at))).y];
+    for (const spacing of ["0.3px", "0.6px", "0.9px"]) {
+      await at.evaluate((wider) => {
+        document.body.style.letterSpacing = wider;
+      }, spacing);
+      found.push((await boxOf(transcriptOf(at))).y);
+    }
+    return found;
   };
   const [few, many] = judgesOf(served);
   if (few === undefined || many === undefined)
@@ -263,7 +310,7 @@ test("the conversation starts at the same place however many rules ran or failed
   const second = await starts(page, many.historyId);
   await expect(resultOf(page)).toContainText("Rule set: 113 rules");
   await expect(resultOf(page)).toContainText("10 of 113 failed");
-  expect(second).toBe(first);
+  expect(second).toEqual(first);
 });
 
 test("two lints at the same moment in one directory each open on their own result", async ({

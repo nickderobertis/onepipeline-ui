@@ -65,7 +65,7 @@ export function SessionResult({
   return (
     <section aria-label="llmlint result" className="session-llmlint" ref={top}>
       {state === "recorded" ? (
-        <RunResult result={reading} />
+        <RunResult key={reading.run.id} result={reading} />
       ) : state === "reading" ? (
         <p role="status">Reading llmlint’s result…</p>
       ) : (

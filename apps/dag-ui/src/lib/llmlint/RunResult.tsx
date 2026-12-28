@@ -4,10 +4,11 @@ import {
   type HrefFor,
   type LinkProps,
   LlmlintDataProvider,
+  useLlmlintRefresh,
 } from "@llmlint/ui/data";
 import { RunView } from "@llmlint/ui/runs";
 import { LLMLINT_PATHS, type SessionLlmlint } from "@onepipeline-ui/dag-model";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AppLink } from "../AppLink";
 import {
   type RunPlace,
@@ -27,11 +28,26 @@ const FIRST_FAILURES = 3;
  * A source of the one run already read, so that the library holds it to llmlint's own
  * schema as it does every answer, and asks the server nothing more.
  */
-const sourceOf = (run: SessionRun) =>
+const sourceOf = (latest: () => SessionRun) =>
   createHttpSource({
     baseUrl: LLMLINT_PATHS.mounted,
-    fetch: async () => Response.json(run),
+    fetch: async () => Response.json(latest()),
   });
+
+/**
+ * Has the view take `run` where it stands once it was read again, for its links: from a
+ * new source it would be drawn anew, and close what the reader had opened in it.
+ */
+function TakesTheLatest({ run }: { readonly run: SessionRun }) {
+  const refresh = useLlmlintRefresh();
+  const taken = useRef(run);
+  useEffect(() => {
+    if (taken.current === run) return;
+    taken.current = run;
+    void refresh();
+  }, [run, refresh]);
+  return null;
+}
 
 /** Where everything a run's result names opens, on the Rules page. */
 const opensOnRulesPage =
@@ -87,7 +103,9 @@ export function RunResult({ result }: { readonly result: Recorded }) {
       renderLink: linkOf(place),
     };
   }, [test, run.id]);
-  const source = useMemo(() => sourceOf(run), [run]);
+  const latest = useRef(run);
+  latest.current = run;
+  const source = useMemo(() => sourceOf(() => latest.current), []);
   return (
     <LlmlintDataProvider
       autoRefresh={false}
@@ -95,6 +113,7 @@ export function RunResult({ result }: { readonly result: Recorded }) {
       renderLink={settings.renderLink}
       source={source}
     >
+      <TakesTheLatest run={run} />
       <RunView
         fullRunHref={settings.full}
         initialFailures={FIRST_FAILURES}

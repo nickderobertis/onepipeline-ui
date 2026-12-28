@@ -4705,6 +4705,15 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .session-llmlint .llmlint-card:last-child {
   border-bottom: 0;
 }
+/* Each count keeps room for hundreds, so that how many rules ran never decides whether
+ * a line of them breaks, whatever font the reader has: the conversation starts at the
+ * same place under twelve rules as under a hundred. */
+.session-llmlint .llmlint-counts b {
+  display: inline-block;
+  min-width: 3ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 .rules-page {
   position: relative;
   flex: 1;
