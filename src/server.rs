@@ -294,10 +294,14 @@ pub async fn serve_with_view(
         // waits for each to go.
         std::thread::spawn(llmlint_ui::end_programs);
     };
-    axum::serve(listener, router)
+    let ended = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown)
         .await
-        .map_err(|err| format!("the server stopped: {err}"))
+        .map_err(|err| format!("the server stopped: {err}"));
+    // With no request open this is reached before that thread is done, and one running
+    // behind an answer would be left running once this process is gone.
+    llmlint_ui::end_programs();
+    ended
 }
 
 /// The handlers this process stops on, installed the moment this is built.

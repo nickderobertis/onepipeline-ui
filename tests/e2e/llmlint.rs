@@ -7,6 +7,10 @@
 //! file. Only the billed model program is stood in for. The discovery plugins are
 //! those releases' own test plugins.
 
+#[cfg(unix)]
+use std::io::{Read, Write};
+#[cfg(unix)]
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -18,6 +22,8 @@ use crate::budget_host::{node_binary, write_run, Node};
 use crate::fixture_run;
 use crate::http;
 use crate::serving::Serving;
+#[cfg(unix)]
+use crate::serving::Stop;
 
 const RUN: &str = "lint-run";
 /// How long a plugin asked behind an answer may take to be in the next one.
@@ -489,11 +495,64 @@ fn a_run_a_plugin_gives_names_its_source_and_is_never_matched_to_a_session_here(
     assert_eq!(result(&server, judge)["run"]["id"], here);
 }
 
+/// What a plugin told to `--log` wrote there, once `said` is true of it.
+#[cfg(unix)]
+fn logged(log: &Path, said: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    let until = Instant::now() + REFRESHED;
+    loop {
+        let text = std::fs::read_to_string(log).unwrap_or_default();
+        // A line still being written is no line yet.
+        let lines: Vec<Value> = text
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'))
+            .map(|line| serde_json::from_str(line).expect("a line of the plugin's log"))
+            .collect();
+        if said(&lines) {
+            return lines;
+        }
+        assert!(Instant::now() < until, "{}: {lines:?}", log.display());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The processes a plugin's log says it never answers in: itself, and one it started.
+#[cfg(unix)]
+fn hanging(log: &[Value]) -> Vec<i32> {
+    log.iter()
+        .filter_map(|line| line["hanging"].as_array())
+        .flatten()
+        .map(|pid| i32::try_from(pid.as_i64().expect("a pid")).expect("a pid fits in an i32"))
+        .collect()
+}
+
+#[cfg(unix)]
+fn is_running(pid: i32) -> bool {
+    // SAFETY: signal 0 only asks whether the process is there.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// Ask the server to stop, and hold it to ending by itself with every process of `pids`.
+#[cfg(unix)]
+fn ends_with(server: Serving, pids: &[i32]) {
+    assert!(!pids.is_empty() && pids.iter().all(|pid| is_running(*pid)));
+    let status = server.stop_on(Stop::Terminate);
+    assert_eq!(status.code(), Some(0));
+    // Ended before the server went; what is left is for the system to reap them.
+    let until = Instant::now() + REFRESHED;
+    while let Some(pid) = pids.iter().find(|pid| is_running(**pid)) {
+        assert!(Instant::now() < until, "{pid} outlived the server");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[test]
 fn a_plugin_that_never_answers_holds_up_no_answer_and_ends_with_the_server() {
     let world = world(&json!({ "lints": [lint("here", 1)] }));
-    let runs = plugin("", &["--as", "hang"]).to_string();
-    let suites = plugin("llmlint-test", &["--as", "hang"]).to_string();
+    let logs = ["runs.log", "suites.log"].map(|name| world.workspace.path().join(name));
+    let [runs, suites] = [("", &logs[0]), ("llmlint-test", &logs[1])].map(|(tool, log)| {
+        let log = log.to_str().expect("a UTF-8 path");
+        plugin(tool, &["--as", "hang", "--log", log]).to_string()
+    });
     let server = world.serve(&[
         ("LLMLINT_HISTORY_DISCOVERY", &runs),
         ("LLMLINT_TEST_HISTORY__DISCOVERY", &suites),
@@ -503,13 +562,75 @@ fn a_plugin_that_never_answers_holds_up_no_answer_and_ends_with_the_server() {
     };
     let started = Instant::now();
     assert_eq!(get(&server, "/api/v2/llmlint/runs")["total"], 1);
+    assert_eq!(get(&server, "/api/v2/llmlint/tests/suites")["total"], 0);
     assert_eq!(result(&server, judge)["state"], "recorded");
     assert!(
         started.elapsed() < Duration::from_secs(10),
         "an answer waited {:?} for a plugin that has two minutes",
         started.elapsed()
     );
-    // `Serving`'s own drop holds the stop to its deadline, plugins still running.
+    // Both run behind the answers, so the server stops with no request open.
+    #[cfg(unix)]
+    {
+        let asked = logs.map(|log| logged(&log, |log| !hanging(log).is_empty()));
+        ends_with(server, &hanging(&asked.concat()));
+    }
+}
+
+/// The diff of a plugin's run is read from the plugin while its request is open, by this
+/// server for llmlint's and by llmlint-test for a case's.
+#[cfg(unix)]
+#[test]
+fn a_stop_ends_the_plugins_that_open_requests_wait_for() {
+    let world = world(&json!({}));
+    let logs = ["runs.log", "suites.log"].map(|name| world.workspace.path().join(name));
+    let [runs, suites] = [("", &logs[0]), ("llmlint-test", &logs[1])].map(|(tool, log)| {
+        let log = log.to_str().expect("a UTF-8 path");
+        // Its runs are given, and the text behind one never is.
+        plugin(tool, &["--as", "hang-after-first", "--log", log]).to_string()
+    });
+    let server = world.serve(&[
+        ("LLMLINT_HISTORY_DISCOVERY", &runs),
+        ("LLMLINT_TEST_HISTORY__DISCOVERY", &suites),
+    ]);
+    once_archive_is(&server, "/api/v2/llmlint/runs?since=2026-01-01", "ok");
+    once_archive_is(
+        &server,
+        "/api/v2/llmlint/tests/suites?since=2026-01-01",
+        "ok",
+    );
+    let open = [
+        "/api/v2/llmlint/diff?run=20260603T101112Z-0a1b2c3d-00112233445566778899aabb",
+        "/api/v2/llmlint/tests/diff?suite=20260605T140000Z-0b1c2d3e-ffeeddccbbaa998877665544&case=split",
+    ]
+    .map(|path| {
+        let mut asking = TcpStream::connect(server.address).expect("connect");
+        write!(
+            asking,
+            "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        )
+        .expect("send the request");
+        asking
+    });
+    let mut pids = Vec::new();
+    for log in &logs {
+        let is_read = |line: &&Value| line["request"]["request"] == "read";
+        // Every start but the first hangs, and says in which processes.
+        let asked = logged(log, |log| {
+            let starts = log
+                .iter()
+                .filter(|line| line["request"].is_object())
+                .count();
+            log.iter().any(|line| is_read(&line)) && hanging(log).len() == 2 * (starts - 1)
+        });
+        pids.extend(hanging(&asked));
+    }
+    ends_with(server, &pids);
+    for mut asking in open {
+        let mut answer = String::new();
+        asking.read_to_string(&mut answer).expect("a whole answer");
+        assert!(answer.starts_with("HTTP/1.1 "), "{answer}");
+    }
 }
 
 /// The lock's packages named `name`, as `(version, source)`.
