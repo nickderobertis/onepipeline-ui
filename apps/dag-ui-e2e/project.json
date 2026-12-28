@@ -41,6 +41,7 @@
         "platform"
       ],
       "dependsOn": [
+        "bootstrap",
         {
           "projects": ["dag-ui"],
           "target": "build"
@@ -56,11 +57,11 @@
       ]
     },
     "test-isolation": {
-      "//": "After `test`, so the browser tier has a dependent and Nx starts it before the crate tasks it queued behind (docs/linux-cold-cache-timing.md).",
+      "//": "Beside `test` rather than after it: its runs choose ports and directories of their own, which is what it asserts, and after the tier it ran alone at the end of the job (docs/linux-cold-cache-timing.md). `budgets` and `prioritize` are what have Nx start the tier early.",
       "command": "npx playwright test --config apps/dag-ui-e2e/isolation.config.ts",
       "inputs": ["default", "apiServerSurface", "platform"],
       "dependsOn": [
-        "test",
+        "bootstrap",
         {
           "projects": ["dag-ui"],
           "target": "build"
@@ -128,7 +129,7 @@
       "inputs": ["manifestText"]
     },
     "bootstrap": {
-      "//": "Provision only the browser here. test and test-isolation build the API through dag-ui:build-api-server, so compilation can overlap the other test tiers.",
+      "//": "Provision only the browser here, which test and test-isolation wait on, so test-linux fetches it beside its compiles. They build the API through dag-ui:build-api-server, so compilation can overlap the other test tiers.",
       "command": "npx playwright install chromium"
     },
     "prioritize": {

@@ -22,6 +22,7 @@
       "{workspaceRoot}/scripts/release-package.py",
       "{workspaceRoot}/scripts/verify-staged-release.mjs",
       "{workspaceRoot}/scripts/build-linux-wheel.sh",
+      "{workspaceRoot}/scripts/no-jemalloc/libjemalloc.a",
       "{workspaceRoot}/tests/fixtures/manylinux2014_*-yum.repos.d/*",
       "{workspaceRoot}/scripts/npm-build.mjs",
       "{workspaceRoot}/scripts/sbom.mjs",
@@ -77,9 +78,14 @@
       "outputs": ["{workspaceRoot}/target/release-journey/linux"],
       "cache": false
     },
+    "compare-images": {
+      "//": "Holds the committed yum repository files to the manylinux images. Apart from `rehearse`, whose chain ends the job and which it reads nothing of, and never cached: the images move with no input here changing (docs/linux-cold-cache-timing.md).",
+      "command": "node --test tests/release/images.test.mjs",
+      "cache": false
+    },
     "test-staged": {
-      "//": "The journeys over the rehearsal\u2019s staged files, all three at once: each reads that tree and writes only its own, and one target starts them together in the slot the rehearsal frees. publication.test.mjs packs its tree from the rehearsal\u2019s wheel rather than compiling the release graph natively a second time.",
-      "command": "node --test --test-concurrency=3 tests/release/rehearsal-failures.test.mjs tests/release/registries.test.mjs tests/release/publication.test.mjs",
+      "//": "The journeys over the rehearsal\u2019s staged files, four at once and the longest first: each reads that tree and writes only its own, and one target starts them in the slot the rehearsal frees. Those that upload the rehearsal\u2019s build as their own pack a tree from its wheel rather than compiling the release graph natively a second time.",
+      "command": "node --test --test-concurrency=4 tests/release/publish-registries.test.mjs tests/release/whole-release.test.mjs tests/release/registries.test.mjs tests/release/whole-release-resumed.test.mjs tests/release/publication.test.mjs tests/release/rehearsal-failures.test.mjs",
       "dependsOn": [
         {
           "projects": ["dag-ui"],
@@ -91,7 +97,7 @@
       "inputs": ["releaseMachinery", "platform"]
     },
     "test-standalone": {
-      "//": "The release journeys that read none of the rehearsal\u2019s files, beside it. Each stages into its own tree and serves its doubles on system-picked ports. Not check.test.mjs, which times waits and failed under the compiles running here.",
+      "//": "The release journeys that read none of the rehearsal\u2019s files, beside it. Each stages into its own tree and serves its doubles on system-picked ports. Not the check files, which time waits: one failed under the compiles running here.",
       "command": "node --test --test-concurrency=1 tests/release/doubles.test.mjs tests/release/plan.test.mjs tests/release/release-plz.test.mjs tests/release/probe.test.mjs tests/release/staging.test.mjs tests/release/sbom.test.mjs",
       "dependsOn": [
         {
@@ -103,14 +109,15 @@
       "inputs": ["releaseMachinery", "platform"]
     },
     "test": {
-      "//": "Last: check.test.mjs and npm-upload.test.mjs time waits, so they run behind the rehearsal and the compiles beside it, and tools.test.mjs, which recreates the venv and .tools copies the others run, after it.",
-      "command": "node --test --test-concurrency=1 tests/release/check.test.mjs tests/release/npm-upload.test.mjs tests/release/tools.test.mjs",
+      "//": "Last: the check files and npm-upload.test.mjs time waits, so they run behind the rehearsal and the compiles beside it. Four at once, because waiting is most of what they do: one at a time they held test-linux's nearly idle cores for four minutes at its end (docs/linux-cold-cache-timing.md). Then, alone, tools.test.mjs, which recreates the venv and .tools copies the others run.",
+      "command": "node --test --test-concurrency=4 tests/release/check-deadline.test.mjs tests/release/check-late.test.mjs tests/release/check-unserved.test.mjs tests/release/check.test.mjs tests/release/npm-upload.test.mjs && node --test tests/release/tools.test.mjs",
       "dependsOn": [
         {
           "projects": ["dag-ui"],
           "target": "build"
         },
         "tools",
+        "compare-images",
         "rehearse",
         "test-staged",
         "test-standalone"
@@ -118,15 +125,16 @@
       "inputs": ["releaseMachinery", "platform"]
     },
     "prioritize": {
-      "//": "Gives `test-standalone`, `compile-release-server`, `rehearse` and `test-staged` another direct dependent each, so Nx starts the release chain with the tiers instead of after them (docs/linux-cold-cache-timing.md). test-linux's affected targets name it; `check` names them all for the broader tier.",
+      "//": "Gives `test-standalone`, `compile-release-server`, `rehearse`, `test-staged` and `test` another direct dependent each, so Nx starts the release chain with the tiers instead of after them (docs/linux-cold-cache-timing.md). test-linux names it on either tier.",
       "executor": "nx:noop",
       "dependsOn": [
+        "test",
         "test-standalone",
         "test-staged",
         "rehearse",
         {
           "projects": ["dag-ui-read-latency"],
-          "target": "compile-release-server"
+          "target": "stage-corpus-writer"
         }
       ]
     },
@@ -135,6 +143,7 @@
       "dependsOn": [
         "lint",
         "test",
+        "compare-images",
         "rehearse",
         "test-standalone",
         "test-staged",

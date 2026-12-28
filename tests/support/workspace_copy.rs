@@ -10,9 +10,10 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use serde_json::Value;
 use tempfile::TempDir;
 
 fn repo_root() -> PathBuf {
@@ -21,6 +22,44 @@ fn repo_root() -> PathBuf {
 
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Drop every `{"runtime": ...}` input below `value`, and say whether one was there.
+fn drop_runtime_inputs(value: &mut Value) -> bool {
+    let mut dropped = false;
+    match value {
+        Value::Array(entries) => {
+            let before = entries.len();
+            entries.retain(|entry| {
+                !entry
+                    .as_object()
+                    .is_some_and(|input| input.len() == 1 && input.contains_key("runtime"))
+            });
+            dropped = entries.len() != before;
+            for entry in entries {
+                dropped |= drop_runtime_inputs(entry);
+            }
+        }
+        Value::Object(fields) => {
+            for field in fields.values_mut() {
+                dropped |= drop_runtime_inputs(field);
+            }
+        }
+        _ => {}
+    }
+    dropped
+}
+
+/// Drop the runtime inputs one Nx declaration names, leaving any other file alone.
+fn without_runtime_inputs(declaration: &Path) {
+    let text = fs::read_to_string(declaration)
+        .unwrap_or_else(|error| panic!("read {}: {error}", declaration.display()));
+    let mut document: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", declaration.display()));
+    if drop_runtime_inputs(&mut document) {
+        fs::write(declaration, document.to_string())
+            .unwrap_or_else(|error| panic!("write {}: {error}", declaration.display()));
+    }
 }
 
 /// A scratch copy of this workspace, committed once as the base a change is
@@ -32,7 +71,21 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// The whole workspace, its declarations as they are: for a journey that runs
+    /// a task or asks whether one replays.
     pub fn new() -> Self {
+        Self::copied(false)
+    }
+
+    /// The workspace for a journey that asks only what a change selects, its Nx
+    /// declarations without their `runtime` inputs. Those key a task's cache entry
+    /// and never decide what a change reaches, but Nx runs every one of them to
+    /// print a task graph: two of the three CPU-seconds of each such question.
+    pub fn for_selection() -> Self {
+        Self::copied(true)
+    }
+
+    fn copied(selection_only: bool) -> Self {
         let dir = TempDir::new().expect("temp dir");
         let workspace = dir.path().join("workspace");
         // Every file a checkout of this branch carries, tracked or about to be,
@@ -62,6 +115,10 @@ impl Workspace {
                 .expect("create the copy's directory");
             fs::copy(&source, &destination)
                 .unwrap_or_else(|error| panic!("copy {name} into the scratch workspace: {error}"));
+            let file = destination.file_name().and_then(|name| name.to_str());
+            if selection_only && matches!(file, Some("nx.json" | "project.json")) {
+                without_runtime_inputs(&destination);
+            }
         }
         // The orchestrator, borrowed: `scripts/workspace-install.sh` sees its
         // shim and installs nothing, as it does in a bootstrapped clone.

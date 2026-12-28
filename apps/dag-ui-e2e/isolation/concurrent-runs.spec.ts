@@ -89,20 +89,20 @@ test("two runs of the browser tier at once stay out of each other's way", async 
   for (const run of [first, second]) {
     expect(run.ok, run.output).toBe(true);
   }
-  // Each run built, served, and then removed a fixture directory of its own. Both runs
+  // Each run built, served, and then removed two fixture directories of its own. Both runs
   // getting here at all is the port half: a shared port fails the run outright.
   const directories = [workspacesOf(first), workspacesOf(second)];
-  expect(directories.map((found) => found.length)).toEqual([1, 1]);
-  expect(directories[0]).not.toEqual(directories[1]);
+  expect(directories.map((found) => found.length)).toEqual([2, 2]);
+  expect(new Set(directories.flat()).size).toBe(4);
   for (const found of directories.flat()) {
     expect(existsSync(found)).toBe(false);
   }
   // And each wrote its artifacts to a directory of its own, which the other's start
   // left standing: Playwright empties a run's output directory as the run begins, so
   // a shared one is deleted under whichever run started first.
-  const outputs = directories
-    .flat()
-    .map((found) => join(TIER_DIR, "test-results", basename(found)));
+  const outputs = directories.map(([served]) =>
+    join(TIER_DIR, "test-results", basename(String(served))),
+  );
   try {
     for (const output of outputs) {
       expect(existsSync(join(output, ".last-run.json")), output).toBe(true);
@@ -126,7 +126,7 @@ function artifactsOf(output: string): string[] {
     .sort();
 }
 
-test("a run that fails still gives its fixture directory back", async () => {
+test("a run that fails still gives its fixture directories back", async () => {
   // A journey that fails after its page drew, run as a first attempt and as a re-run
   // at once: the two runs share nothing (the test above), and a failed run is the
   // one a reader has to diagnose, from what CI kept, once the runner is gone. What
@@ -146,10 +146,12 @@ test("a run that fails still gives its fixture directory back", async () => {
       // The run's own output rides every assertion: a run that never reached its
       // teardown says why only there.
       expect(failed.ok, failed.output).toBe(false);
-      const [directory, ...extra] = workspacesOf(failed);
+      const [directory, changed, ...extra] = workspacesOf(failed);
       expect(extra, failed.output).toEqual([]);
       expect(directory, failed.output).toBeDefined();
+      expect(changed, failed.output).toBe(`${directory}-changed`);
       expect(existsSync(String(directory)), failed.output).toBe(false);
+      expect(existsSync(String(changed)), failed.output).toBe(false);
       const output = join(
         TIER_DIR,
         "test-results",

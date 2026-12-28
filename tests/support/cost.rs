@@ -288,7 +288,7 @@ impl Traced {
     ) -> Self {
         require_strace();
         let traces = tempfile::tempdir().expect("temp dir");
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         let runs = workspace.path().join(fixture_run::RUNS_DIR);
         let mut child = Command::new("strace")
             // The tracer runs as a grandchild, so the process this journey

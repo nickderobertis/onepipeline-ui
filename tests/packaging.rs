@@ -983,6 +983,57 @@ const ARTIFACT_FILES: &[&str] = &[
     "bun.lock",
 ];
 
+/// Every package of this crate's graph over `edges`, as the features one build of it is
+/// compiled with.
+#[cfg(target_os = "linux")]
+fn compiled_features(edges: &str) -> Vec<(String, String)> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let listed = std::process::Command::new(cargo)
+        .args(["tree", "--offline", "--locked", "--no-dedupe", "--prefix"])
+        .args(["none", "--format", "{p}|{f}", "--edges", edges])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo tree runs");
+    assert!(
+        listed.status.success(),
+        "cargo tree --edges {edges}: {}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    let mut packages: Vec<(String, String)> = String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('|'))
+        .map(|(package, features)| (package.to_owned(), features.to_owned()))
+        .collect();
+    packages.sort();
+    packages.dedup();
+    packages
+}
+
+/// Cargo unifies features over what it builds together, so a dev-dependency that turns on
+/// a feature the server's own build leaves off has the tests compile that crate, and every
+/// crate above it, a second time. `assert_cmd` alone did that to the engine: with two more
+/// like it, 283 CPU-seconds of every cold `test-linux` (docs/linux-cold-cache-timing.md).
+#[cfg(target_os = "linux")]
+#[test]
+fn the_tests_link_the_crates_the_server_compiled_but_for_the_budget_generator() {
+    let server = compiled_features("normal,build");
+    let recompiled: Vec<(String, String)> = compiled_features("normal,build,dev")
+        .into_iter()
+        .filter(|built| !server.contains(built))
+        .filter(|(package, _)| server.iter().any(|(held, _)| held == package))
+        .map(|(package, features)| {
+            let name = package.split(' ').next().unwrap_or_default().to_owned();
+            (name, features)
+        })
+        .collect();
+    assert_eq!(
+        recompiled,
+        [("onebudgetspec-core".to_owned(), "testing".to_owned())],
+        "a dev-dependency changes the features these crates compile with; drop the feature, \
+         or the dependency that asks for it"
+    );
+}
+
 /// The files `cargo package` would upload, which is exactly the set release-plz
 /// diffs to decide a release is due — spelled the way `files_under` spells one.
 fn packaged_files() -> Vec<String> {

@@ -2359,9 +2359,13 @@ fn a_run_that_never_goes_quiet_still_has_its_telemetry_folded_again() {
 fn a_view_a_switch_left_behind_is_no_longer_kept_current() {
     let run = fixture_run::RUN_ID;
     let live = Live::start(|root| growing_run(root, run));
-    let overall =
-        live.subscribe(&json!({ "view": { "type": "timeline", "run_id": run, "scope": "run" } }));
-    let overall = overall["subscription"].as_str().expect("an id").to_owned();
+    // Opened until the run is read whole: a record appended before that reaches the
+    // tab in the rest of its opening, and no refresh is traced for it.
+    let overall = Tab::open(
+        &live,
+        &json!({ "type": "timeline", "run_id": run, "scope": "run" }),
+    )
+    .subscription;
     let journal = live.journal(run);
     let mut seen = live.refreshes().len();
     live_journal::append_lines(
@@ -2780,29 +2784,25 @@ fn a_stream_asked_for_gzip_sends_each_frame_encoded_as_it_happens() {
         );
         // The record's patch decodes from what has arrived, with no frame
         // after it: the encoder flushed it rather than holding it for the
-        // next. Its run's sidebar row may come first.
+        // next. Its run's sidebar row may come first, and so may a patch of the
+        // detail's clocks alone, from a poll that met the journal mid-append.
         let deadline = Instant::now() + PATIENCE;
         let frame = loop {
             let frame = stream
                 .frame_within(deadline.saturating_duration_since(Instant::now()))
                 .unwrap_or_else(|| panic!("record {marker}'s patch was held back"));
             decoded += frame.id.len() + frame.event.len() + frame.data.len();
-            if frame.event == "detail.patch" {
+            let patch = frame.event == "detail.patch";
+            if patch && frame.data.contains(&format!("encoded {marker}")) {
                 break frame;
             }
             assert!(
-                matches!(frame.event.as_str(), "run.changed" | "sidebar.snapshot"),
-                "only a sidebar frame may come first: {}",
+                patch || matches!(frame.event.as_str(), "run.changed" | "sidebar.snapshot"),
+                "only a sidebar frame or the detail's own may come first: {}",
                 frame.event
             );
         };
-        let data = frame.json();
-        assert_eq!(data["subscription"], subscription);
-        assert!(
-            frame.data.contains(&format!("encoded {marker}")),
-            "the frame carries record {marker}: {}",
-            frame.data
-        );
+        assert_eq!(frame.json()["subscription"], subscription);
         while let Some(frame) = stream.frame_within(QUIET) {
             decoded += frame.id.len() + frame.event.len() + frame.data.len();
         }
@@ -3769,7 +3769,12 @@ fn a_held_nodes_queued_id_is_counted_over_the_whole_store_before_the_rest() {
 #[test]
 fn a_run_still_appending_is_patched_from_the_selective_read_and_publishing_moves_nothing_back() {
     let run = fixture_run::RUN_ID;
-    let live = Live::start_with(|root| growing_run(root, run), &[HOLD]);
+    // Long enough that the append and its patch land before the rest on a loaded
+    // runner: at `HOLD` the rest came first on Windows (CI job 161444128695).
+    let live = Live::start_with(
+        |root| growing_run(root, run),
+        &[(onepipeline_ui::live::COMPLETE_READ_HOLD_ENV, "6000")],
+    );
     let mut tab = Tab::first(&live, &json!({ "type": "detail", "run_id": run }));
     let journal = live.journal(run);
     let seq = |tab: &Tab| {

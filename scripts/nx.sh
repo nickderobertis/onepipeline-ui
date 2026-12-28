@@ -31,6 +31,10 @@ cd "$ROOT" || {
 # about a tenth of a second here; it is not worth a resident process the gate
 # never reaps. `NX_DAEMON=true` still turns it back on for anyone who wants it.
 export NX_DAEMON="${NX_DAEMON-false}"
+# Load Nx's graph plugins in its own process. Isolated, each plugin is a Node
+# process of its own that every invocation starts and stops: planning this
+# workspace's graph took 1.74 CPU-seconds that way and 0.63 without.
+export NX_ISOLATE_PLUGINS="${NX_ISOLATE_PLUGINS-false}"
 # Keep a daemon that *is* turned back on from fetching its own private `nx@latest`
 # for housekeeping: this workspace's pinned Nx is the only one that may run.
 export NX_USE_LOCAL=true

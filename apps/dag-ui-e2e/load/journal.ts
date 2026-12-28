@@ -28,6 +28,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
@@ -190,19 +191,30 @@ const appendsSchema = z.record(
   ),
 );
 
+/** One line of `serve`'s standard input. */
+const requestSchema = z.union([
+  z.strictObject({ append: appendsSchema }),
+  z.strictObject({ receipt: z.array(z.string().endsWith(".jsonl")).min(1) }),
+]);
+
 /**
  * The command the crate's journeys append through, so a record they append is
  * written by this module and no other:
  *
  *     node journal.ts append    < {"JOURNAL": ["line", …], …}
  *     node journal.ts receipt JOURNAL…
+ *     node journal.ts serve     < {"append": {"JOURNAL": ["line", …], …}}
+ *                                 {"receipt": ["JOURNAL", …]}
  *
  * `append` takes one JSON object on standard input naming each journal and the
  * lines to append to it, in order, each journal in one write. It first prints
  * `ready` on a line of standard output, once node has loaded this module and
  * all it imports, so a caller can start it ahead of the moment it appends and
  * know the append will not wait on node starting. `receipt` leaves
- * a fresh receipt for journals written whole. The script is recognised as run
+ * a fresh receipt for journals written whole. `serve` does either once per line of
+ * standard input, for as long as that stays open, and prints `done` when each is on
+ * disk: a journey that appends a hundred records starts node once for them, not a
+ * hundred times. The script is recognised as run
  * by comparing URLs, because a Windows path prefixed with `file://` is not how
  * `import.meta.url` spells it, and a command that never ran exits `0`.
  */
@@ -213,22 +225,33 @@ if (
   const [verb, ...journals] = process.argv.slice(2);
   const usage = (why: string): never => {
     console.error(
-      `journal.ts: ${why}\nusage: journal.ts append < {journal: [lines]} | receipt JOURNAL…`,
+      `journal.ts: ${why}\nusage: journal.ts append < {journal: [lines]} | receipt JOURNAL… | serve < one {append} or {receipt} per line`,
     );
     process.exit(2);
   };
-  if (verb === "receipt" && journals.length > 0) {
+  const parsed = (text: string): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return usage("standard input is not JSON");
+    }
+  };
+  if (verb === "serve" && journals.length === 0) {
+    for await (const line of createInterface({ input: process.stdin })) {
+      const request = requestSchema.safeParse(parsed(line));
+      if (!request.success) usage(request.error.message);
+      else if ("append" in request.data)
+        for (const [journal, lines] of Object.entries(request.data.append))
+          appendLines(journal, lines);
+      else for (const journal of request.data.receipt) receiptFor(journal);
+      writeSync(1, "done\n");
+    }
+  } else if (verb === "receipt" && journals.length > 0) {
     for (const journal of journals) receiptFor(journal);
   } else if (verb === "append" && journals.length === 0) {
     // Written synchronously: on a pipe, node's own stdout is not, everywhere.
     writeSync(1, "ready\n");
-    let input: unknown;
-    try {
-      input = JSON.parse(readFileSync(0, "utf8"));
-    } catch {
-      usage("standard input is not JSON");
-    }
-    const appends = appendsSchema.safeParse(input);
+    const appends = appendsSchema.safeParse(parsed(readFileSync(0, "utf8")));
     if (!appends.success) usage(appends.error.message);
     else
       for (const [journal, lines] of Object.entries(appends.data))

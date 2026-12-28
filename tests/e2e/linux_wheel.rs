@@ -128,7 +128,7 @@ fn container_double_for(dir: &Path, fail_at: Option<&str>, arch: &str) {
     // ([`configured_repositories`]). The glob is expanded here rather than taken
     // as given, because the host's bash expands it against the host's own
     // `/etc`, which is not the image's. The copies are held to each image itself
-    // by tests/release/journeys.test.mjs.
+    // by tests/release/images.test.mjs.
     let repos = dir.join("image/etc/yum.repos.d");
     fs::create_dir_all(&repos).expect("the image's repository directory");
     for entry in
@@ -375,6 +375,17 @@ fn every_linux_target_the_release_builds_is_handed_to_its_own_manylinux_image() 
                 "{target}: docker got {expected}; it got {args:?}"
             );
         }
+        // jemalloc's build script stops on an archive that is not there. `/io` is
+        // the checkout, as the container mounts it.
+        let archive = args
+            .iter()
+            .find_map(|arg| arg.strip_prefix("JEMALLOC_OVERRIDE=/io/"))
+            .unwrap_or_else(|| panic!("{target}: no jemalloc archive is named: {args:?}"));
+        assert_eq!(
+            fs::read(repo_root().join(archive)).expect("the archive is checked in"),
+            b"!<arch>\n",
+            "{target}: the archive is empty"
+        );
         let calls = container_calls(&dir);
         let cargo_target = format!("target/wheel-{target}");
         for expected in [
@@ -542,8 +553,8 @@ fn the_pull_request_check_builds_the_release_x86_64_linux_leg_through_the_recipe
     let affected = job
         .lines()
         .map(str::trim)
-        .find(|line| line.starts_with("targets=\"build,test,"))
-        .expect("test-linux's affected targets");
+        .find(|line| line.starts_with("targets=\"$targets,wheel"))
+        .expect("test-linux's affected tier adds its wheel to the targets both tiers run");
     assert!(
         affected
             .split([',', '"'])

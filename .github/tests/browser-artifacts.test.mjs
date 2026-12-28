@@ -9,7 +9,7 @@
 // workflow side to the same directory, read from the config itself rather than
 // restated, so moving one without the other fails here.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
@@ -42,6 +42,8 @@ async function browserResultsRoot() {
     offlineUi: 4,
     stalledApi: 5,
     stalledUi: 6,
+    changedApi: 7,
+    changedUi: 8,
     workspace: join(tmpdir(), "dag-ui-e2e-fixture-workflow-test"),
   });
   const { default: config } = await import(
@@ -87,6 +89,23 @@ export function uploadProblems(workflow, resultsRoot) {
 
 test("the browser tier's config writes beneath dag-ui-e2e's test-results", async () => {
   assert.equal(await browserResultsRoot(), "apps/dag-ui-e2e/test-results");
+});
+
+// Playwright's CI default fetches the pull request's base with `--depth=1`, which makes
+// the job's checkout shallow at that commit while other tasks read its merge base.
+test("no Playwright config lets a run fetch into the job's checkout", async () => {
+  const configs = globSync("apps/dag-ui-e2e/**/*.config.ts", {
+    exclude: ["**/node_modules/**"],
+  });
+  // One that spreads another takes its setting from there.
+  const own = configs.filter(
+    (file) => !/^ {2}\.\.\.\w+,$/m.test(readFileSync(file, "utf8")),
+  );
+  assert.ok(own.length > 1, `found only ${own}`);
+  for (const file of own) {
+    const { default: config } = await import(resolve(file));
+    assert.equal(config.captureGitInfo?.diff, false, file);
+  }
 });
 
 test("test-linux uploads the browser tier's results when it fails", async () => {

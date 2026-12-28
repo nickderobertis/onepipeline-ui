@@ -38,7 +38,7 @@ process.env.DAG_UI_FIXTURE_NOW = CAPTURE_INSTANT;
 
 export default defineConfig({
   ...e2eConfig,
-  // The journeys' two lanes select the journeys, and would override `testMatch` here.
+  // The journeys' lanes select the journeys, and would override `testMatch` here.
   projects: undefined,
   testMatch: "**/*.screens.spec.ts",
   testIgnore: [],

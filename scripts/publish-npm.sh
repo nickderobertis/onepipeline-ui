@@ -22,6 +22,10 @@
 # ships: it is never sent again, and this exits 3, naming each such version and
 # any stage id it waits on, for the caller to wait until npm serves it
 # (scripts/release.mjs does). Every other failure exits 1.
+#
+# PUBLISH_NPM_READ_SECONDS  seconds one `npm pack --dry-run` may take to read a
+#                           package before it is ended and asked again
+#                           (default 60, three times over)
 set -euo pipefail
 
 fail() {
@@ -30,6 +34,8 @@ fail() {
 }
 
 [ "$#" -gt 0 ] || fail "pass at least one package directory or tarball"
+read_seconds="${PUBLISH_NPM_READ_SECONDS:-60}"
+[[ "$read_seconds" =~ ^[1-9][0-9]*$ ]] || fail "PUBLISH_NPM_READ_SECONDS must be a whole number of seconds, not '$read_seconds'; unset it for 60"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -37,6 +43,32 @@ trap 'rm -rf "$work"' EXIT
 published=""
 skipped=""
 held=""
+
+# What npm reads of a package, on stdout. About one `npm pack` in a few hundred prints
+# its whole answer and then never exits: Node deadlocks ending its worker threads, which
+# held two CI jobs until their time limit cancelled them. Reading a package again changes
+# nothing, so one still running past its time is ended and asked again. Polled because
+# macOS has no `timeout`.
+package_metadata() {
+  local package="$1" pid waited
+  for _ in 1 2 3; do
+    npm pack --dry-run --json "$package" >"$work/pack" 2>"$work/pack-error" &
+    pid=$!
+    for ((waited = 0; waited < read_seconds * 5; waited++)); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    if ! kill -0 "$pid" 2>/dev/null; then
+      wait "$pid" || return 1
+      cat "$work/pack"
+      return
+    fi
+    kill -9 "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  printf "npm had not finished reading '%s' after %s s, 3 times over\n" "$package" "$read_seconds" >"$work/pack-error"
+  return 1
+}
 
 # The stage id npm holds `name@version` under, or nothing when it staged none.
 # Returns 1 when the stage queue cannot be read and 2 when what it answers is
@@ -63,7 +95,7 @@ stage_of() {
 }
 
 for package in "$@"; do
-  if ! metadata="$(npm pack --dry-run --json "$package" 2>"$work/pack-error")"; then
+  if ! metadata="$(package_metadata "$package")"; then
     cat "$work/pack-error" >&2
     fail "cannot read package metadata from '$package'; rebuild the npm artifact with scripts/npm-build.mjs"
   fi

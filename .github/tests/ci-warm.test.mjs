@@ -24,7 +24,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import {
@@ -350,6 +350,9 @@ export function compileSignature(tokens) {
     return [...env, ...rest].join(" ");
   if (rest[0] === "maturin" && rest[1] === "build")
     return [...env, ...rest].join(" ");
+  // Two `cargo install`s of another repository's programs, spelled in the script alone.
+  if (rest[0] === "bash" && rest[1] === "scripts/llmlint-histories.sh")
+    return [...env, ...rest].join(" ");
   if (rest[0] !== "cargo") return null;
   let at = 1;
   if ((rest[at] ?? "").startsWith("+")) at += 1;
@@ -504,23 +507,19 @@ function jobTargets() {
   };
 }
 
-const projects = new Map();
+// Every project as Nx resolves it, from one read of the whole graph: a process for each
+// was most of this suite's CPU on a cold test-linux (docs/linux-cold-cache-timing.md).
+let nodes;
 function project(name) {
-  if (!projects.has(name))
-    projects.set(
-      name,
-      JSON.parse(
-        execFileSync(
-          "bash",
-          ["scripts/nx.sh", "show", "project", name, "--json"],
-          {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "ignore"],
-          },
-        ),
-      ),
-    );
-  return projects.get(name);
+  nodes ??= JSON.parse(
+    execFileSync("bash", ["scripts/nx.sh", "graph", "--print"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 64 * 1024 * 1024,
+    }),
+  ).graph.nodes;
+  assert.ok(nodes[name], `Nx reads no project ${name}`);
+  return nodes[name].data;
 }
 
 function tasksOf(targets) {
@@ -1222,6 +1221,15 @@ test("the jobs and the warm build compile under one environment", () => {
     { encoding: "utf8", env: { PATH: process.env.PATH } },
   );
   assert.equal(seen, "1\n");
+  // jemalloc's build script takes the archive at an absolute path that is there, and
+  // refuses the build otherwise; empty, so nothing can be linked from it unnoticed.
+  const archive = execFileSync(
+    "bash",
+    ["-c", `source ${COMPILE_ENV_FILE} && printenv JEMALLOC_OVERRIDE`],
+    { encoding: "utf8", env: { PATH: process.env.PATH } },
+  ).trimEnd();
+  assert.equal(archive, resolve("scripts/no-jemalloc/libjemalloc.a"));
+  assert.equal(readFileSync(archive, "utf8"), "!<arch>\n");
 });
 
 test("a script that skips, or sources late, the compile environment is refused", () => {

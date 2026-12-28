@@ -79,15 +79,17 @@ const sessionSchema = z.object({
   offlineUi: port,
   stalledApi: port,
   stalledUi: port,
+  changedApi: port,
+  changedUi: port,
   workspace: fixtureWorkspace,
 });
 type Session = z.infer<typeof sessionSchema>;
 
 /**
  * The program that asks the kernel which ports are free; running it is what produces
- * the six numbers.
+ * the eight numbers.
  *
- * It binds all six at once so they come back distinct, then releases them together —
+ * It binds all eight at once so they come back distinct, then releases them together —
  * nothing here reserves anything, because a port has to be free for a server to take
  * it. So the answer is "what was free at that instant", and a run choosing at the same
  * instant could in principle be handed the same number; what that produces is a
@@ -100,7 +102,7 @@ type Session = z.infer<typeof sessionSchema>;
  */
 const FREE_PORTS_SCRIPT = `
 const { createServer } = require("node:net");
-const held = Array.from({ length: 6 }, () => createServer());
+const held = Array.from({ length: 8 }, () => createServer());
 let bound = 0;
 for (const server of held) {
   server.listen(0, "${LOOPBACK}", () => {
@@ -133,15 +135,22 @@ function makeWorkspace(): string {
 }
 
 function chooseSession(): Session {
-  const [api, ui, offlineApi, offlineUi, stalledApi, stalledUi] = z
-    .tuple([port, port, port, port, port, port])
-    .parse(
-      JSON.parse(
-        execFileSync(process.execPath, ["-e", FREE_PORTS_SCRIPT], {
-          encoding: "utf8",
-        }),
-      ),
-    );
+  const [
+    api,
+    ui,
+    offlineApi,
+    offlineUi,
+    stalledApi,
+    stalledUi,
+    changedApi,
+    changedUi,
+  ] = z.tuple([port, port, port, port, port, port, port, port]).parse(
+    JSON.parse(
+      execFileSync(process.execPath, ["-e", FREE_PORTS_SCRIPT], {
+        encoding: "utf8",
+      }),
+    ),
+  );
   return {
     api,
     ui,
@@ -149,6 +158,8 @@ function chooseSession(): Session {
     offlineUi,
     stalledApi,
     stalledUi,
+    changedApi,
+    changedUi,
     workspace: makeWorkspace(),
   };
 }
@@ -191,11 +202,17 @@ export const OFFLINE_UI_URL = `http://${LOOPBACK}:${session.offlineUi}`;
 export const STALLED_UI_URL = `http://${LOOPBACK}:${session.stalledUi}`;
 /**
  * Where the fixture server writes the run directory it serves, rebuilt on every start.
- * A journey needs to name it to change what the server is serving; it is this run's
- * own directory, and it sits outside the checkout, so no tool has to be told to ignore
- * it. `e2e/global-teardown.ts` removes it when the run ends.
+ * It is this run's own directory, and it sits outside the checkout, so no tool has to
+ * be told to ignore it. `e2e/global-teardown.ts` removes it when the run ends. Many
+ * journeys read it at once, so none changes it: that is what `CHANGED_WORKSPACE` is for.
  */
 export const FIXTURE_WORKSPACE = session.workspace;
+/**
+ * The same corpus again, behind a server and an origin of its own, for the one spec
+ * whose journeys change what the server is serving (`CHANGES_ITS_SERVER`). Named after
+ * the run's fixture directory, and removed with it.
+ */
+export const CHANGED_WORKSPACE = `${session.workspace}-changed`;
 /**
  * Where this run writes its artifacts: a directory of its own under `test-results/`,
  * named after its fixture workspace. Playwright empties its output directory as a run
@@ -227,7 +244,16 @@ const NOT_THIS_TIER = [
   "read-latency/**",
 ];
 
-/** Specs whose every journey starts its own server (see `workers` below). */
+/**
+ * The spec whose journeys change what their server is serving: records appended to a
+ * run, a run taken away. They run one at a time, against a server nothing else reads.
+ */
+const CHANGES_ITS_SERVER = ["**/dag-ui.spec.ts"];
+
+/**
+ * Specs that read only servers they start themselves, each over a directory of its
+ * own, so any of them may run beside any other (see `workers` below).
+ */
 const OWN_SERVERS = [
   "**/dag-ui-human-items.spec.ts",
   "**/dag-ui-update-settings.spec.ts",
@@ -237,16 +263,6 @@ const OWN_SERVERS = [
   "**/dag-ui-event-details.spec.ts",
   "**/dag-ui-sealed.spec.ts",
   "**/dag-ui-skill-links.spec.ts",
-];
-
-/**
- * More specs that read only servers they start themselves, never the shared server,
- * in a lane of their own. Each lane is one worker and the tier ends on its longest,
- * so a spec belongs in whichever of these two lanes keeps the three even. The specs
- * from `dag-ui-header` on left the shared-server lane, which the tier had come to
- * end on (docs/linux-cold-cache-timing.md).
- */
-const OWN_SERVERS_SECOND = [
   "**/dag-ui-budget-*.spec.ts",
   "**/dag-ui-conversation-focus.spec.ts",
   "**/dag-ui-judge-events.spec.ts",
@@ -278,6 +294,13 @@ export default defineConfig({
   globalTeardown: "./global-teardown.ts",
   outputDir: OUTPUT_DIR,
   /**
+   * On a pull request Playwright otherwise fetches the base commit with `--depth=1`
+   * to put the diff in its report. That marks the commit shallow in the checkout every
+   * other task of the job is reading, so `git merge-base` finds no common ancestor
+   * once the base has moved on, and the tiers that compare against it fail.
+   */
+  captureGitInfo: { diff: false },
+  /**
    * Budgeted for this host rather than inherited. Every wait here crosses the browser,
    * the dev server, the axum server and a disk read, and this host runs live agent dispatches
    * beside its own tests, which roughly doubles a journey. Playwright's 5 s / 30 s
@@ -289,26 +312,25 @@ export default defineConfig({
    */
   expect: { timeout: 15_000 },
   timeout: 120_000,
-  // Three lanes, each one worker. One server serves one run directory, and the
-  // live-update journeys change what it is serving, so every journey against that
-  // server shares that state and must not run against another. The specs in
-  // `OWN_SERVERS` start a server per journey over a directory of their own, so they
-  // share nothing with that lane and take their own, and `OWN_SERVERS_SECOND` start
-  // theirs too and take a third (docs/linux-cold-cache-timing.md).
-  workers: 3,
+  // The tier ends on its longest lane, and its journeys wait on pages far more than
+  // they compute: 667 CPU-seconds in 594 s of wall at three workers
+  // (docs/linux-cold-cache-timing.md). A lane is one worker where its journeys share a
+  // server, and the specs that share nothing take a file each from three.
+  workers: 5,
   fullyParallel: false,
   projects: [
     {
       name: "shared-server",
-      testIgnore: [...NOT_THIS_TIER, ...OWN_SERVERS, ...OWN_SERVERS_SECOND],
+      testIgnore: [...NOT_THIS_TIER, ...CHANGES_ITS_SERVER, ...OWN_SERVERS],
       workers: 1,
     },
-    { name: "own-servers", testMatch: OWN_SERVERS, workers: 1 },
     {
-      name: "own-servers-second",
-      testMatch: OWN_SERVERS_SECOND,
+      name: "changed-server",
+      testMatch: CHANGES_ITS_SERVER,
+      use: { baseURL: `http://${LOOPBACK}:${session.changedUi}` },
       workers: 1,
     },
+    { name: "own-servers", testMatch: OWN_SERVERS, workers: 3 },
   ],
   use: {
     baseURL: `http://${LOOPBACK}:${session.ui}`,
@@ -330,7 +352,7 @@ export default defineConfig({
   /**
    * Every timeout below is a *readiness* budget: how long a process may take to bind
    * its port, not how long it may take to exist. So no command here may build
-   * anything. That is why the three UI origins are `vite preview` over a bundle
+   * anything. That is why the UI origins are `vite preview` over a bundle
    * `dag-ui:build` already produced rather than a `vite build` of their own, and
    * why the read API the fixture server serves through is built by
    * `dag-ui:build-api-server`. `dag-ui-e2e:test` depends on both of them, and
@@ -343,7 +365,7 @@ export default defineConfig({
    * reports when one of them does not become ready is `Timed out waiting 120000ms
    * from config.webServer` — which names neither the server nor the reason. It
    * starts them one at a time, so on a host where that happens the run ends with no
-   * record of which of the five it was waiting for, and none of what the four that
+   * record of which of them it was waiting for, and none of what the ones that
    * did start had said. `name` puts that on every line; `stdout: "pipe"` keeps the
    * line each server prints when it binds, which is the one that answers whether it
    * ever did. Playwright discards stdout by default, and here it is the evidence.
@@ -364,6 +386,25 @@ export default defineConfig({
       command: `npx vite preview --config vite.config.ts --host ${LOOPBACK} --port ${session.ui} --strictPort`,
       url: `http://${LOOPBACK}:${session.ui}`,
       env: { DAG_UI_API_URL: `http://${LOOPBACK}:${session.api}` },
+      reuseExistingServer: false,
+      stdout: "pipe",
+      timeout: 120_000,
+    },
+    {
+      name: "changed-api",
+      cwd: APP,
+      command: `node ${SERVE_FIXTURE} --workspace ${CHANGED_WORKSPACE} --port ${session.changedApi} --ui`,
+      url: `http://${LOOPBACK}:${session.changedApi}/healthz`,
+      reuseExistingServer: false,
+      stdout: "pipe",
+      timeout: 120_000,
+    },
+    {
+      name: "changed-ui",
+      cwd: APP,
+      command: `npx vite preview --config vite.config.ts --host ${LOOPBACK} --port ${session.changedUi} --strictPort`,
+      url: `http://${LOOPBACK}:${session.changedUi}`,
+      env: { DAG_UI_API_URL: `http://${LOOPBACK}:${session.changedApi}` },
       reuseExistingServer: false,
       stdout: "pipe",
       timeout: 120_000,

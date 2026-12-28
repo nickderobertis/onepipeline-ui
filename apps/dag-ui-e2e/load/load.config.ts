@@ -14,6 +14,8 @@ export default defineConfig({
   testDir: import.meta.dirname,
   testMatch: "load.spec.ts",
   outputDir: join(import.meta.dirname, "../test-results/load"),
+  // As in `../playwright.config.ts`: no fetch may cut the history short.
+  captureGitInfo: { diff: false },
   workers: 1,
   fullyParallel: false,
   timeout: 0,

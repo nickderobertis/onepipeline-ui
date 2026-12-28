@@ -38,7 +38,7 @@ import {
   test,
 } from "@playwright/test";
 import { axisTicks, CLOCK, lines, OFFSET, readAxis } from "./axis-readings";
-import { fixture, runs } from "./fixture-facts";
+import { type FixtureFacts, fixtureIn } from "./fixture-facts";
 import { SERVED_FROM_NAME } from "./fixtures/facts-file";
 import {
   expandProjects,
@@ -52,11 +52,24 @@ import {
   unfoldTurnsIfAny,
 } from "./observatory-locators";
 import {
-  FIXTURE_WORKSPACE,
+  CHANGED_WORKSPACE,
   OFFLINE_UI_URL,
   STALLED_UI_URL,
 } from "./playwright.config";
 import { DESKTOP, PHONE } from "./viewports";
+
+let published: FixtureFacts | undefined;
+
+/** What this spec's own server published: the corpus its journeys may change. */
+function fixture(): FixtureFacts {
+  published ??= fixtureIn(CHANGED_WORKSPACE);
+  return published;
+}
+
+/** Every run that server was started over. */
+function runs(): FixtureFacts["runs"] {
+  return fixture().runs;
+}
 
 /**
  * The DAG Observatory driven end to end against a real `onepipeline-api serve`
@@ -340,7 +353,7 @@ function churnLiveRun(seconds: number): { stop: () => void } {
     [
       FIXTURE_COMMAND,
       "--workspace",
-      FIXTURE_WORKSPACE,
+      CHANGED_WORKSPACE,
       "--churn-live",
       String(Math.ceil((seconds * 1000) / interval)),
       "--churn-interval",
@@ -360,7 +373,7 @@ function churnLiveRun(seconds: number): { stop: () => void } {
  */
 function invokeFixture(
   args: string[],
-  workspace = FIXTURE_WORKSPACE,
+  workspace = CHANGED_WORKSPACE,
   env: NodeJS.ProcessEnv = {},
 ): void {
   execFileSync(
@@ -374,7 +387,7 @@ function invokeFixture(
  * Change what the server is serving — record progress, or take a run away — through
  * the fixture module that wrote the run directory in the first place.
  */
-function changeServedRuns(args: string[], workspace = FIXTURE_WORKSPACE): void {
+function changeServedRuns(args: string[], workspace = CHANGED_WORKSPACE): void {
   invokeFixture(args, workspace);
 }
 
@@ -385,7 +398,7 @@ function changeServedRuns(args: string[], workspace = FIXTURE_WORKSPACE): void {
  */
 function refusedInvocation(
   args: string[],
-  workspace = FIXTURE_WORKSPACE,
+  workspace = CHANGED_WORKSPACE,
   env: NodeJS.ProcessEnv = {},
 ): { status: number; stderr: string } {
   try {
@@ -4200,7 +4213,7 @@ test("refuses a change no recorded run could have held", () => {
   expect(outsider.stderr).toContain("dag-ui-e2e-");
   expect(existsSync(join(somebodyElses, "theirs.txt"))).toBe(true);
 
-  const nested = join(FIXTURE_WORKSPACE, "runs");
+  const nested = join(CHANGED_WORKSPACE, "runs");
   const under = refusedInvocation(["--settle-dashboard"], nested);
   expect(under.status).toBe(2);
   expect(existsSync(nested)).toBe(true);
@@ -4259,7 +4272,7 @@ test("refuses to serve when the read API has not been built", () => {
  */
 function retainedApiBinary(): string {
   const binary = ["onepipeline-api", "onepipeline-api.exe"]
-    .map((name) => join(FIXTURE_WORKSPACE, "debug", name))
+    .map((name) => join(CHANGED_WORKSPACE, "debug", name))
     .find(existsSync);
   if (binary === undefined)
     throw new Error("the main fixture retained no read API binary");
@@ -4274,7 +4287,7 @@ function retainedApiBinary(): string {
 test("the main fixture serves the binary its own build step staged", () => {
   const staged = resolve(import.meta.dirname, "../../target/dag-ui-api/debug");
   const servedFrom = readFileSync(
-    join(FIXTURE_WORKSPACE, SERVED_FROM_NAME),
+    join(CHANGED_WORKSPACE, SERVED_FROM_NAME),
     "utf8",
   ).trim();
   expect(dirname(servedFrom)).toBe(staged);
@@ -4782,12 +4795,19 @@ test("drops a run the server stops serving", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: RegExp(runs().history) }),
   ).toHaveCount(0);
-  const absent = parseRunList(
-    await (
-      await page.request.get(`/api/v2/runs?select=${runs().history}`)
-    ).json(),
-  );
-  expect(absent.missing).toContain(runs().history);
+  // Asked until it says so, removing the run again before each ask: a read under way
+  // as it went writes its summary back, which brings the directory back holding that
+  // file alone, and the server then names a run it cannot read rather than one that
+  // is gone, for as long as it stands (CI runs 52135042888 and 52269468601).
+  await expect
+    .poll(async () => {
+      changeServedRuns(["--remove-run", runs().history]);
+      const answer = await page.request.get(
+        `/api/v2/runs?select=${runs().history}`,
+      );
+      return parseRunList(await answer.json()).missing;
+    })
+    .toContain(runs().history);
   await expect(
     page.getByRole("button", { name: RegExp(runs().live) }),
   ).toBeVisible();

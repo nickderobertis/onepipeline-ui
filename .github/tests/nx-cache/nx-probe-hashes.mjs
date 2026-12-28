@@ -1,6 +1,11 @@
 // Read how each declared file input rule's probe moves the tasks that read it, in one
-// process: starting Node and Nx for each of the 150-odd probes was most of this reader's
+// process: starting Node and Nx for each of the 180-odd probes was most of this reader's
 // cost, and a CI job ran past its cap on it (docs/linux-cold-cache-timing.md).
+//
+// Each probe is read with the tasks' runtime inputs left out. They are commands Nx starts
+// anew for every read, a dozen tools' versions among them, and were most of what remained;
+// and one that digests the whole checkout moves a hash whatever the file rule does. WHOLE
+// names the probes read with them as well, which the caller holds to a process of its own.
 import {
   readFileSync,
   realpathSync,
@@ -11,7 +16,17 @@ import {
 import { createRequire } from "node:module";
 import { isAbsolute, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { probeEdit } from "./nx-fixture.mjs";
+import { probeEdit, WHOLE } from "./nx-fixture.mjs";
+
+const withoutRuntime = (value) => {
+  if (Array.isArray(value))
+    return value.filter((item) => !item?.runtime).map(withoutRuntime);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, withoutRuntime(item)]),
+    );
+  return value;
+};
 
 // Exit 2 is invalid usage; exit 1 is an Nx/configuration failure.
 function usage(message) {
@@ -75,10 +90,19 @@ async function main() {
     "nx/src/utils/workspace-context.js",
   );
 
-  const hashes = async (ids) => {
+  const hashes = async (ids, { runtime }) => {
     // A new context, graph and hasher read each edit as a separate Nx process would.
     resetWorkspaceContext();
     const graph = await createProjectGraphAsync({ exitOnError: true });
+    let nx = readNxJson(process.cwd());
+    if (!runtime) {
+      nx = withoutRuntime(nx);
+      for (const node of Object.values(graph.nodes)) {
+        node.data.namedInputs = withoutRuntime(node.data.namedInputs);
+        for (const target of Object.values(node.data.targets ?? {}))
+          target.inputs = withoutRuntime(target.inputs);
+      }
+    }
     const tasks = createTaskGraph(
       graph,
       {},
@@ -87,7 +111,7 @@ async function main() {
       undefined,
       {},
     );
-    const hasher = createTaskHasher(graph, readNxJson(process.cwd()));
+    const hasher = createTaskHasher(graph, nx);
     const hashed = await hasher.hashTasks(
       ids.map((id) => tasks.tasks[id]),
       tasks,
@@ -106,7 +130,9 @@ async function main() {
       ),
     ),
   ];
+  const rules = await hashes(ids, { runtime: false });
   const moved = {};
+  const whole = {};
   for (const [at, file] of probes.entries()) {
     const original = readFileSync(file);
     const { atime, mtime } = statSync(file);
@@ -119,14 +145,16 @@ async function main() {
     const later = new Date(Date.now() + (at + 1) * 2000);
     utimesSync(file, later, later);
     try {
-      moved[file] = await hashes(readers);
+      moved[file] = await hashes(readers, { runtime: false });
+      if (WHOLE.includes(file))
+        whole[file] = await hashes(readers, { runtime: true });
     } finally {
       writeFileSync(file, original);
       utimesSync(file, atime, mtime);
     }
   }
   process.stdout.write(
-    `${JSON.stringify({ moved, restored: await hashes(ids) })}\n`,
+    `${JSON.stringify({ rules, moved, whole, restored: await hashes(ids, { runtime: true }) })}\n`,
   );
 }
 

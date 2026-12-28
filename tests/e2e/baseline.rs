@@ -1098,7 +1098,7 @@ fn a_span_or_event_served_differently_from_the_base_fails_the_comparison() {
     // a file the store keeps beside it by its absolute path, which a second store
     // written alike would name elsewhere.
     let same = ForeignServing::start(
-        &assert_cmd::cargo::cargo_bin("onepipeline-api"),
+        &crate::answered::server_binary(),
         &unchanged.runs_root(),
         &[],
     );

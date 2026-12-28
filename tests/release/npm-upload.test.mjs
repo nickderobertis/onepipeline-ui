@@ -192,6 +192,78 @@ test("a publish npm stages instead of publishing fails the upload, naming the pa
   }
 });
 
+// The real npm, but for `npm pack --dry-run`: its first `times` runs print their whole
+// answer and then never exit, as Node leaves one in a few hundred of them.
+function npmThatHangs(name, times, env) {
+  const bin = join(dir, name);
+  mkdirSync(bin);
+  const npm = execFileSync("bash", ["-c", "command -v npm"], {
+    env,
+    encoding: "utf8",
+  }).trim();
+  writeFileSync(
+    join(bin, "npm"),
+    `#!/usr/bin/env bash
+if [ "$1 $2" = "pack --dry-run" ] && [ "$(cat "${bin}/hung" 2>/dev/null | wc -l)" -lt ${times} ]; then
+  "${npm}" "$@"
+  echo hung >>"${bin}/hung"
+  exec sleep 600
+fi
+exec "${npm}" "$@"
+`,
+    { mode: 0o755 },
+  );
+  return {
+    env: { ...env, PATH: `${bin}:${env.PATH}` },
+    hung: () => readFileSync(join(bin, "hung"), "utf8").trim().split("\n"),
+  };
+}
+
+test("an npm that reads the package and never exits is ended and asked again, and the package is published", async () => {
+  const { artifact, out, id } = stagedPackage("linux", "hangs");
+  const own = await ownRegistries();
+  try {
+    const npm = npmThatHangs("npm-hangs-once", 1, own.env);
+    const published = upload(
+      "linux",
+      out,
+      { PUBLISH_NPM_READ_SECONDS: "10" },
+      npm.env,
+    );
+    assert.equal(published.status, 0, published.output);
+    assert.match(
+      published.stdout,
+      new RegExp(`npm published ${escapeRegExp(artifact.file)}`),
+    );
+    assert.equal(npm.hung().length, 1);
+    assert.equal(npmServes(id, own.env), true);
+  } finally {
+    await own.close();
+  }
+});
+
+test("an npm that never exits however often it is asked fails the upload, naming the package, and publishes nothing", async () => {
+  const { out, id } = stagedPackage("linux-arm64", "hangs");
+  const own = await ownRegistries();
+  try {
+    const npm = npmThatHangs("npm-hangs", 99, own.env);
+    const refused = upload(
+      "linux-arm64",
+      out,
+      { PUBLISH_NPM_READ_SECONDS: "3" },
+      npm.env,
+    );
+    assert.notEqual(refused.status, 0, refused.output);
+    assert.match(
+      refused.stderr,
+      /npm had not finished reading '.+\.tgz' after 3 s, 3 times over/,
+    );
+    assert.equal(npmServes(id, own.env), false, "nothing was published");
+  } finally {
+    await own.close();
+  }
+});
+
 test("a publish npm takes is reported published, and npm serves it, beside another version and another package npm has staged", () => {
   const { artifact, out, id } = stagedPackage("macos");
   // Only this package at this version is held to the stage queue.

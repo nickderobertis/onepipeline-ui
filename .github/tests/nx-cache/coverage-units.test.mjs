@@ -239,7 +239,9 @@ const edit = (cwd, file, change) => {
 const appendLine = (text) => `${text}\n`;
 const REUSED = [];
 
-// Edit `file`, assert exactly `executed` re-run, restore, and assert every tier replays.
+// Edit `file`, assert exactly `executed` re-run, and restore it. That every tier then
+// replays is asserted once, after the last probe: whatever any of them left behind would
+// still be in the keys then, and a run after each was half of what this suite costs.
 function probeFile(fixture, file, change, executed) {
   const restore = edit(fixture.cwd, file, change);
   try {
@@ -247,7 +249,6 @@ function probeFile(fixture, file, change, executed) {
   } finally {
     restore();
   }
-  assertRun(runCoverage(fixture), { executed: REUSED }, `restoring ${file}`);
 }
 
 test("a tier replays until something its run reads changes, and only those tiers re-run", () => {
@@ -302,7 +303,7 @@ test("a tier replays until something its run reads changes, and only those tiers
     assertRun(
       runCoverage(fixture),
       { executed: REUSED },
-      "restoring the version",
+      "restoring every probed file and the version",
     );
   } finally {
     fixture.remove();
@@ -417,19 +418,14 @@ exec "${process.execPath}" "$@"
   ];
 }
 
-function assertNonFileInputMoves(fixture, label, env, baseEnv = {}) {
-  const changed = runCoverage(fixture, { ...baseEnv, ...env });
+function assertNonFileInputMoves(fixture, label, env) {
+  const changed = runCoverage(fixture, env);
   assert.equal(changed.status, 0, changed.output);
   const replayed = changed.replayed;
   if (replayed.length)
     throw new Error(
       `${replayed.join(", ")} replayed from the cache after ${label} changed, so ${label} is not in their key`,
     );
-  assertRun(
-    runCoverage(fixture, baseEnv),
-    { executed: REUSED },
-    `restoring ${label}`,
-  );
 }
 
 test("every non-file input moves the tiers whose keys name it", () => {
@@ -445,6 +441,11 @@ test("every non-file input moves the tiers whose keys name it", () => {
       assertNonFileInputMoves(fixture, label, onPath);
       for (const name of readdirSync(wrapDir)) rmSync(join(wrapDir, name));
     }
+    assertRun(
+      runCoverage(fixture),
+      { executed: REUSED },
+      "restoring every non-file input",
+    );
     // Negative control: with one input out of the key, the same change replays.
     const nx = readFileSync(join(fixture.cwd, "nx.json"), "utf8");
     writeFileSync(
@@ -716,6 +717,7 @@ test("every workspace file a tier can read is covered by its task hash", () => {
     // Back in its key, editing it re-runs that tier and replays the rest.
     assertRun(runCoverage(fixture), { executed: NAMES }, "the first run");
     probeFile(fixture, fixturePath, appendLine, ["repo-tooling"]);
+    assertRun(runCoverage(fixture), { executed: REUSED }, "it is restored");
   } finally {
     fixture.remove();
   }

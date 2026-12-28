@@ -11,9 +11,9 @@
 #
 # Every job is scoped by `scripts/nx-affected.sh` — a pull request against its
 # merge base, a push against the commit before it — and fails closed the way that
-# script does. `test-linux` on the broader tier (the release pull request,
-# `scripts/ci-tier.sh`) runs every project instead, which is the sweep: the
-# released tree meets the whole graph once, with the host-labelled budgets.
+# script does. On the broader tier (the release pull request, `scripts/ci-tier.sh`)
+# `lint` and `test-linux` run every project instead, which between them is the
+# sweep: the released tree meets the whole graph once, with the host-labelled budgets.
 #
 # Usage:
 #   ci-job.sh lint|test-linux|test-windows|test-macos|read-latency [--tier affected|broader] [--plan]
@@ -82,24 +82,23 @@ esac
 case "$job" in
   lint) targets="format-check,lint,typecheck,msrv,deps-check,doc" ;;
   test-linux)
+    # `check`'s own tiers, less the formatting, lint, type-check and doc targets
+    # `lint` runs over the same projects on either tier, so this job does not compile
+    # the crate a second time to lint or document it. Listed rather than reached
+    # through `check`, which would pull them back in; `tests/e2e/ci_jobs.rs` holds the
+    # list to `check`'s selection. Browser-bundle tests run here too, so their
+    # result is proven before the broader release tier needs it. `prioritize`
+    # runs nothing: it is the edge that has Nx start a long suite with the tiers.
+    targets="build,test,test-baseline,test-cost,test-isolation,coverage,budgets,test-ci-jobs,install-smoke,prioritize"
     if [ "$tier" = "broader" ]; then
-      # `just check`'s tiers and its aggregate, then `just budgets`: the sweep.
-      # No `wheel-smoke`: every project's `test` includes the release journeys
+      # The sweep adds the host-labelled budgets. No `wheel-smoke`: every
+      # project's `test` includes the release journeys
       # (`onepipeline-ui-release:test`), whose rehearsal builds that same wheel
       # through `just wheel-linux` and installs and runs it, beside the archive
-      # and npm package packed from its binary. Both compiled into one target
-      # directory, one waiting on the other's lock, so the second only set up a
-      # container and installed the wheel again.
-      targets="format-check,lint,typecheck,build,test,test-baseline,test-cost,doc,check,budgets,budgets-host,install-smoke"
+      # and npm package packed from its binary.
+      targets="$targets,budgets-host"
     else
-      # `check`'s own tiers, less the formatting, lint, type-check and doc targets
-      # `lint` runs over the same affected set, so this job does not compile the
-      # crate a second time to lint or document it. Listed rather than reached through
-      # `check`, which would pull them back in; `tests/e2e/ci_jobs.rs` holds the
-      # list to `check`'s selection. Browser-bundle tests run here too, so their
-      # result is proven before the broader release tier needs it. `prioritize`
-      # runs nothing: it is the edge that has Nx start a long suite with the tiers.
-      targets="build,test,test-baseline,test-cost,test-isolation,coverage,budgets,test-ci-jobs,install-smoke,wheel-smoke,prioritize"
+      targets="$targets,wheel-smoke"
     fi
     ;;
   test-windows) targets="format-check,lint,test-quick,build,install-smoke" ;;
@@ -107,8 +106,11 @@ case "$job" in
   read-latency) ;;
   *) usage "'$job' is not one of ci.yml's jobs" ;;
 esac
-if [ "$tier" = "broader" ] && [ "$job" != "test-linux" ] && [ "$job" != "read-latency" ]; then
-  usage "only test-linux and read-latency have a broader tier; $job runs the affected one"
+if [ "$tier" = "broader" ]; then
+  case "$job" in
+    lint | test-linux | read-latency) ;;
+    *) usage "only lint, test-linux and read-latency have a broader tier; $job runs the affected one" ;;
+  esac
 fi
 
 # dag-ui-read-latency times reads on a release build with nothing beside it, and
@@ -151,7 +153,7 @@ if [ "$job" = "read-latency" ]; then
   server="target/wheel-x86_64-unknown-linux-gnu/x86_64-unknown-linux-gnu/release/onepipeline-api"
   [ -x "$server" ] || {
     echo "ci-job: no release server at $server, which these timings read" >&2
-    echo "ACTION: download test-linux's read-latency-release-server artifact there, or run 'npx nx run $READ_LATENCY:compile-release-server'" >&2
+    echo "ACTION: download test-linux's read-latency-release-server artifact there, or run 'npx nx run $READ_LATENCY:stage-corpus-writer'" >&2
     exit 1
   }
   # The browser the journeys and timings drive, with what it needs of the host
@@ -168,16 +170,16 @@ if [ "$job" = "read-latency" ]; then
   exit 0
 fi
 
-# The release's Linux build heads test-linux's longest chain: the rehearsal, the
-# journeys over what it staged and the release journeys after them wait on it,
-# about eleven minutes of work once it is done. It starts first (`prioritize`),
-# but compiles in a container whose CPU weight is Docker's default, while every
-# other tier of the job shares the same four cores, and it took 30 minutes there
-# against 9 on four idle cores. At this weight (cgroup v2's cpu.weight 312, about
-# three times the default) it takes most of the CPU while it compiles and the
-# shorter tiers fill the rest, then theirs once it is done
+# The release's Linux build heads one of test-linux's two longest chains, and the
+# debug server the browser tier waits on heads the other. It compiles in a container,
+# whose CPU weight is set against the runner's one cgroup holding every other task.
+# At Docker's default it got a third of their share and took 30 minutes against 9
+# alone; at three times their weight it was done first while the server's compile got
+# one core for 20 minutes and, on a warm cache, a page's read took 10.3 s rather than
+# 0.3 and was refused (docs/linux-cold-cache-timing.md). These shares are cgroup v2's
+# cpu.weight 101 beside the runner's 100, so while both chains compile each gets half
 # (scripts/build-linux-wheel.sh).
-if [ "$job" = "test-linux" ]; then export WHEEL_BUILD_CPU_SHARES=8192; fi
+if [ "$job" = "test-linux" ]; then export WHEEL_BUILD_CPU_SHARES=2621; fi
 
 # The selection, as Nx's own task graph rather than a reading of its output.
 # No arrays: macOS runs this under bash 3.2, where an empty one is unbound.
@@ -202,11 +204,11 @@ tasks="$(printf '%s' "$graph" | node scripts/ci-job-tasks.mjs)" || {
   echo "ACTION: run 'just nx run-many -t $targets --graph=stdout' and fix what it reports" >&2
   exit 1
 }
-# The release build the `budgets` job's read-latency timings serve. The pool
-# reaches it through the rehearsal on any change to the crate, the view or the
-# release; a change that reaches the timings alone compiles it after the pool,
-# which such a change keeps small.
-COMPILE="$READ_LATENCY:compile-release-server"
+# The release build the `budgets` job's read-latency timings serve, and the history
+# writers staged beside it. The pool reaches them through the release project on any
+# change to the crate, the view or the release; a change that reaches the timings
+# alone compiles them after the pool, which such a change keeps small.
+COMPILE="$READ_LATENCY:stage-corpus-writer"
 compile_after=""
 if [ "$job" = "test-linux" ] && ! printf '%s\n' $tasks | grep -qx "$COMPILE"; then
   reached="$(bash scripts/nx-affected.sh --affects "$READ_LATENCY")" || {
@@ -216,7 +218,9 @@ if [ "$job" = "test-linux" ] && ! printf '%s\n' $tasks | grep -qx "$COMPILE"; th
   }
   if [ "$reached" = "true" ]; then
     compile_after="yes"
-    tasks="${tasks:+$tasks }$COMPILE"
+    for task in dag-ui:build-api-server "$READ_LATENCY:compile-release-server" "$READ_LATENCY:compile-llmlint-histories" "$COMPILE"; do
+      printf '%s\n' $tasks | grep -qx "$task" || tasks="${tasks:+$tasks }$task"
+    done
   fi
 fi
 count=0

@@ -21,6 +21,10 @@
         {
           "projects": ["dag-ui"],
           "target": "build"
+        },
+        {
+          "projects": ["dag-ui"],
+          "target": "build-api-server"
         }
       ],
       "inputs": [
@@ -31,6 +35,7 @@
         "{workspaceRoot}/tests/e2e/cost.rs",
         "{workspaceRoot}/tests/e2e/judge_conversation.rs",
         "{workspaceRoot}/tests/support/cost.rs",
+        "{workspaceRoot}/tests/support/answered.rs",
         "{workspaceRoot}/tests/support/fixture_run.rs",
         "{workspaceRoot}/tests/support/harness_history.rs",
         "{workspaceRoot}/tests/support/http.rs",

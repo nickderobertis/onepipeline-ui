@@ -21,13 +21,10 @@
       "executor": "nx:noop",
       "dependsOn": ["test"]
     },
-    "budgets-host": {
-      "//parallelism": "Never beside another task: measure.sh seeds its private tree by copying target/debug, which the sweep's crate tiers, lints and builds write, and a copy taken while one writes it reads a half-built tree (release #910's sweep failed on a codegen unit removed mid-copy). Nx starts this only once no other task runs, and nothing beside it.",
-      "parallelism": false,
-      "command": "node_modules/.bin/onebudgetspec check pool-maintenance/budgets.yaml --label host --save-results target/budget-results/pool-maintenance.json",
-      "outputs": [
-        "{workspaceRoot}/target/budget-results/pool-maintenance.json"
-      ],
+    "prepare-budgets-host": {
+      "//": "The builds behind `budgets-host`, about a minute that otherwise ran alone at the end of the release sweep. Safe beside a task compiling into target/debug, which it copies: measure.sh takes cargo's own lock on it. After `onepipeline-ui-baseline-reuse:test`, the quickest tier that leaves this crate's test binaries there.",
+      "command": "pool-maintenance/measure.sh --prepare",
+      "cache": false,
       "dependsOn": [
         "bootstrap",
         {
@@ -37,8 +34,21 @@
         {
           "projects": ["dag-ui"],
           "target": "build"
+        },
+        {
+          "projects": ["onepipeline-ui-baseline-reuse"],
+          "target": "test"
         }
       ]
+    },
+    "budgets-host": {
+      "//parallelism": "Never beside another task: it times a pass over a build tree. Nx starts this only once no other task runs, and nothing beside it, so what takes long is in `prepare-budgets-host`.",
+      "parallelism": false,
+      "command": "node_modules/.bin/onebudgetspec check pool-maintenance/budgets.yaml --label host --save-results target/budget-results/pool-maintenance.json",
+      "outputs": [
+        "{workspaceRoot}/target/budget-results/pool-maintenance.json"
+      ],
+      "dependsOn": ["prepare-budgets-host"]
     }
   }
 }

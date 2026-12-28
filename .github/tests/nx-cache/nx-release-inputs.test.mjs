@@ -7,6 +7,7 @@ import {
   probeEdit,
   probeHashes,
   taskHashes,
+  WHOLE,
   workspaceFixture,
 } from "./nx-fixture.mjs";
 
@@ -271,25 +272,26 @@ test("each declared file input rule moves every task that reads its probe", () =
   const cwd = workspaceFixture();
   try {
     const before = taskHashes(cwd);
-    const { moved, restored } = probeHashes(cwd, before);
+    const { rules, moved, whole, restored } = probeHashes(cwd, before);
     const probes = Object.keys(moved);
     assert.ok(probes.length >= 100, `only ${probes.length} probes were read`);
     for (const file of probes)
       for (const id of Object.keys(moved[file]))
         assert.notEqual(
           moved[file][id],
-          before[id].hash,
+          rules[id],
           `${id}: declared input ${file} did not move its hash`,
         );
     // The one reader sees what the reader each edit once started its own process for sees,
     // so its hashes are Nx's: a graph file and a plain source, and the tree as restored.
-    for (const file of ["nx.json", "README.md"]) {
+    for (const file of WHOLE) {
+      assert.ok(whole[file], `${file} is no longer a probe`);
       const original = readFileSync(join(cwd, file));
       writeFileSync(join(cwd, file), probeEdit(file, original));
       try {
         const isolated = taskHashes(cwd, Object.keys(moved[file]));
         for (const id of Object.keys(moved[file]))
-          assert.equal(moved[file][id], isolated[id].hash, `${file}: ${id}`);
+          assert.equal(whole[file][id], isolated[id].hash, `${file}: ${id}`);
       } finally {
         writeFileSync(join(cwd, file), original);
       }

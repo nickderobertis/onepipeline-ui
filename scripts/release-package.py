@@ -116,7 +116,9 @@ def stage(target: str, wheel: Path, out: Path, tag: str, sbom: Path) -> Path:
         separator = ' *'
     else:
         archive_path = assets / f'{stem}.tar.gz'
-        with tarfile.open(archive_path, 'w:gz') as archive:
+        # Level 6, as the zip above is: Python's default of 9 spends two and a half times
+        # the CPU on a release binary for an archive 0.6% smaller.
+        with tarfile.open(archive_path, 'w:gz', compresslevel=6) as archive:
             for filename in members:
                 archive.add(root / filename, arcname=filename)
         with tarfile.open(archive_path) as archive:

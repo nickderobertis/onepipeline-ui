@@ -123,18 +123,19 @@ test("publish's build names the path and the re-run when the filesystem refuses 
   assert.deepEqual(gh.uploads(), []);
 });
 
-// Two publish builds run at once in the release journeys — registries.test.mjs
-// stages into target/release-journey/publish while publication.test.mjs stages
-// into target/local-publication/whole-publish — and cargo-cyclonedx can write
-// only at the checkout root, so each build's SBOM must have a name there of its
+// Three publish builds run at once in the release journeys — publish-registries.test.mjs
+// stages into target/release-journey/publish while whole-release.mjs's two callers
+// stage into target/local-publication/{whole,resumed}/publish — and cargo-cyclonedx can
+// write only at the checkout root, so each build's SBOM must have a name there of its
 // own, and the same one every time it builds that tree.
 test("publish builds into different staging trees write their SBOMs to different files", () => {
   const registriesOut = join(ROOT, "target/release-journey/publish");
-  const publicationOut = join(ROOT, "target/local-publication/whole-publish");
-  const named = [registriesOut, publicationOut].map((tree) =>
-    sbomScratch(tree),
-  );
-  assert.notEqual(named[0], named[1]);
+  const named = [
+    registriesOut,
+    join(ROOT, "target/local-publication/whole/publish"),
+    join(ROOT, "target/local-publication/resumed/publish"),
+  ].map((tree) => sbomScratch(tree));
+  assert.equal(new Set(named).size, named.length);
   for (const file of named) {
     assert.equal(
       dirname(file),

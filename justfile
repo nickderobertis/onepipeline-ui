@@ -85,9 +85,11 @@ default:
 # Every project's `bootstrap` target, so one clean-clone command provisions the
 # whole graph rather than the crate alone. Serialized: projects share installers,
 # and two of them recreating the same tool directory at once race each other.
+# Arguments go to Nx, as `--exclude` does for a job whose tasks provision a tool themselves.
 # Set up the project from a clean clone.
-bootstrap:
-    @bash scripts/nx.sh run-many -t bootstrap --parallel=1
+[positional-arguments]
+bootstrap *args:
+    @bash scripts/nx.sh run-many -t bootstrap --parallel=1 "$@"
 
 # The Rust crate's own provisioning (the `onepipeline-ui:bootstrap` target).
 _crate-bootstrap:
@@ -146,9 +148,13 @@ _ensure-tool tool:
 # pinned pruner, onto PATH, where onevcs's maintenance of an idle slot runs it.
 # Skipped when that release is already the one on PATH, so a second bootstrap
 # installs nothing.
+# Its dependencies are unoptimized: they read its arguments and write its report, a pass
+# takes as long without, and they were two thirds of 111 CPU-seconds
+# (docs/linux-cold-cache-timing.md). Its own crate, which walks and removes, is not.
 _ensure-pruner:
     @[ "$(cargo-prune-superseded --version 2>/dev/null)" = "cargo-prune-superseded {{prune-superseded-version}}" ] \
       || cargo install --locked cargo-prune-superseded --version {{prune-superseded-version}} --quiet \
+        --config 'profile.release.package."*".opt-level=0' \
       || { echo "cannot install cargo-prune-superseded {{prune-superseded-version}}, which 'just pool-maintenance' runs — fix the cargo error above (crates.io reachable, toolchain installed), then re-run 'just bootstrap'" >&2; exit 1; }
 
 # What onevcs runs in each idle warm-pool slot of this repository (`onevcs.toml`).
@@ -199,13 +205,14 @@ check-cross: fmt-check lint test-quick
 # invocation. All four are scoped to the projects this branch's diff can reach,
 # failing closed as `check-affected` does; `--plan` prints the selection and runs
 # nothing, which is how a Linux host reads what the Windows and macOS jobs select.
+# `--tier broader`, `scripts/ci-tier.sh`'s answer on the release pull request, has
+# `ci-lint` and `ci-test-linux` sweep every project instead, the latter with the
+# host-labelled budgets.
 # The platform-independent checks: formatting, lints, type checks, MSRV, audit.
 [positional-arguments]
 ci-lint *args:
     @bash scripts/ci-job.sh lint "$@"
 
-# `--tier broader`, `scripts/ci-tier.sh`'s answer on the release pull request,
-# sweeps every project with the host-labelled budgets instead.
 # The Linux gate with its packaging alongside: `check`, install, the x86_64 wheel.
 [positional-arguments]
 ci-test-linux *args:
@@ -259,7 +266,7 @@ ci-warm-macos:
 # The bin directory is resolved by `cd`, so a root cargo did not write is named
 # rather than read as a command missing from PATH, and the binary is handed to
 # the smoke test by its path: the Windows leg's PATH lookup did not find it there.
-# Compiled, when it has to be, at low priority: see `packaging-priority`.
+# Compiled, when it has to be, at the priority `packaging-priority` gives it.
 # Its units go to this clone's build directory, `target` (cargo's
 # `build.build-dir`), so the dependency graph is still shared, and its binary to a
 # target directory of its own: `cargo install --path .` otherwise re-links
@@ -313,12 +320,16 @@ _crate-wheel-smoke:
       --expect-version "$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)" \
       --label "onepipeline-api-cli wheel on ${RUNNER_OS:-$(uname -s)}/${RUNNER_ARCH:-$(uname -m)}"
 
-# An install whose units nothing has compiled yet is a long batch compile that
-# `ci-test-linux` runs beside the test tiers, and the cost journeys count a
-# subscriber's poll ticks, which a starved server misses: at a lower priority it
+# An install whose units nothing has compiled yet is a long batch compile that a
+# CI job runs beside the test tiers, and a starved server misses what its journeys
+# count, so where it builds in a directory of its own (`_crate-install-build`) it
 # takes only the CPU the tiers leave, and every core once they are done. `nice`
 # where the host has it; where it does not, the command runs as it is.
-packaging-priority := `command -v nice >/dev/null 2>&1 && echo "nice -n 10" || true`
+# Not on Linux: there the install shares `target`, whose lock cargo holds for the
+# whole build, so an install that took it first had the browser tier's server and
+# every Rust tier wait on a compile at low priority (docs/linux-cold-cache-timing.md).
+# Those tiers compile the same units, so at their priority it costs them nothing.
+packaging-priority := if os() == "linux" { "" } else { `command -v nice >/dev/null 2>&1 && echo "nice -n 10" || true` }
 
 # The complete pre-push bar: the deterministic gate, then the LLM-judge tier
 # scoped to this branch's diff. `check` stays deterministic and credential-free
@@ -494,9 +505,8 @@ test-cost:
 # `check` or `gate`, and no per-change run reaches it: the host budgets measure
 # this machine rather than a diff — `pool-maintenance:budgets-host` builds the
 # crate twice to time one pool-maintenance pass — so only `test-linux`'s sweep
-# runs them, on the release pull request alone. Nx runs that measurement with no
-# other task beside it (`parallelism: false`): it seeds its private target
-# directory from `target/debug`, which the sweep's other tasks write.
+# runs them, on the release pull request alone. Nx runs the timed pass with no
+# other task beside it (`parallelism: false`), and the builds before it with the rest.
 # Check every project's budgets, host-labelled ones included.
 budgets:
     @bash scripts/nx.sh run-many -t budgets budgets-host
@@ -534,9 +544,23 @@ _crate-lint:
 # from the cache and runs nothing. `_crate-coverage` merges every tier's report and
 # holds the union to the floor. A tier replayed from the cache and one that just
 # ran are the same input to it, so its result does not depend on which were which.
+# The compiler forwarder every instrumented build runs through, compiled once.
+# `scripts/coverage-unit.sh` compiles it when it is missing, under a name rustc cuts
+# to the same object files in every copy, and all the tiers start together once the
+# server they wait on is built: two compiling at once lost each other's objects
+# ("undefined symbol: main", CI run 52129834980). So one compiles it and the rest
+# wait. `-o` keeps the lock out of what the compile starts: a compiler cache's server
+# outlives it, and would hold the lock for as long as it ran. Without `flock` nothing
+# here is instrumented (scripts/coverage-unit.sh).
+_coverage-forwarder:
+    @mkdir -p target
+    @if [ -x target/llvm-cov-target/coverage-rustc ] || ! command -v flock >/dev/null 2>&1; then exit 0; fi; \
+      flock -o target/coverage-forwarder.lock bash scripts/coverage-unit.sh --cargo -- --version >/dev/null
+
 # One instrumented tier of the crate's suite, its LCOV report left for `coverage`.
 [positional-arguments]
 _tier-test-covered profile:
+    @just _coverage-forwarder
     @NEXTEST_PROFILE="$1" bash scripts/coverage-unit.sh "$1" -- nextest --locked \
       || { echo "the $1 tier failed — the failing tests are listed above" >&2; exit 1; }
 
@@ -554,12 +578,15 @@ _crate-coverage:
 # A tier without instrumentation: the baseline comparison, the cost journeys and
 # the linked-report journeys, which ask what two binaries serve, what a read asks
 # the kernel for and what a build links rather than which lines ran, and `test-quick` on the platforms coverage is not measured
-# on.
+# on. Every profile but `unit` selects from the `e2e` and `packaging` binaries alone
+# (tests/e2e/ensure_baseline.rs holds each to that), so only those are built for it: a
+# bare run also links the crate's own tests, the contract and plan suites and the
+# example, half as much again as these two, and runs none of them.
 # One tier of the crate's suite, uninstrumented.
 # llmlint: ignore-block[diagnostics_error_or_absent] the compiler's diagnostics over these tests are denied by `_crate-lint` — `clippy --all-targets --locked -- -D warnings`, which compiles this very test target and denies rustc's own lints as well as its own. `RUSTFLAGS` here would deny them a second time at the price of rebuilding the shared `target/debug` under a second flag set every time a test recipe alternates with `build`, `lint` or `msrv`, which is minutes per alternation and buys no diagnostic the gate does not already fail on. The cross-platform legs this recipe serves run `_crate-lint` beside it, so the deny reaches these tests on every platform the gate rules on.
 [positional-arguments]
 _tier-test profile:
-    @NEXTEST_PROFILE="$1" cargo nextest run --locked
+    @NEXTEST_PROFILE="$1" cargo nextest run --locked {{ if profile == "unit" { "" } else { "--test e2e --test packaging" } }}
 # llmlint: ignore-end[diagnostics_error_or_absent]
 
 # Build the docs with warnings denied (kept in the gate so doc links don't rot).

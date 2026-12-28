@@ -25,6 +25,10 @@
         {
           "projects": ["dag-ui"],
           "target": "build"
+        },
+        {
+          "projects": ["dag-ui"],
+          "target": "build-api-server"
         }
       ],
       "inputs": ["e2eJourneys", "coverageTierNoCiScripts"],
@@ -99,6 +103,7 @@
       "{workspaceRoot}/tests/e2e/transcripts.rs",
       "{workspaceRoot}/tests/fixtures/history/**",
       "{workspaceRoot}/tests/e2e/ui.rs",
+      "{workspaceRoot}/tests/support/answered.rs",
       "{workspaceRoot}/tests/support/fixture_run.rs",
       "{workspaceRoot}/tests/support/harness_history.rs",
       "{workspaceRoot}/tests/support/http.rs",

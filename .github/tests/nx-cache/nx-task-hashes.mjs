@@ -106,6 +106,16 @@ async function main() {
     process.cwd(),
     true,
   );
+  // Nx compiles its matcher again for each file it is handed, so it is asked about one at
+  // a time and no further than the first that matches: over every file of every task that
+  // was two thirds of this reader's CPU. A path with no glob in it matches only itself.
+  const firstMatch = (projectRoot, files, pattern) =>
+    /[*?[\]{}()!]/.test(pattern)
+      ? files.find(
+          (file) =>
+            filterUsingGlobPatterns(projectRoot, [{ file }], [pattern]).length,
+        )
+      : files.find((file) => file === pattern);
   const result = {};
   for (const [index, id] of ids.entries()) {
     const [project, target] = id.split(":");
@@ -117,11 +127,11 @@ async function main() {
       )
       .map((input) => ({
         rule: input.fileset,
-        file: filterUsingGlobPatterns(
+        file: firstMatch(
           node.data.root,
-          hash.inputs.files.map((file) => ({ file })),
-          [input.fileset.replace("{workspaceRoot}/", "")],
-        )[0]?.file,
+          hash.inputs.files,
+          input.fileset.replace("{workspaceRoot}/", ""),
+        ),
       }))
       .filter((probe) => probe.file);
     result[id] = {

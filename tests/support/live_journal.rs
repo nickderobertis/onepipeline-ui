@@ -11,9 +11,10 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 /// The receipt beside one journal.
 pub fn receipt_path(journal: &Path) -> PathBuf {
@@ -34,16 +35,51 @@ fn node() -> Command {
 /// Leave a receipt for a journal written whole, as a writer that has just
 /// appended its last record leaves one.
 pub fn receipt_for(journal: &Path) {
-    let status = node()
-        .arg("receipt")
-        .arg(journal)
-        .status()
-        .expect("node runs the fixture writer");
+    ask(&json!({ "receipt": [journal] }));
+}
+
+/// This test process's one long-lived writer, and what it is asked and answers
+/// through. Starting node cost more than the append it was started for, and a journey
+/// appends up to a hundred times. It ends when this process does, whose end of the
+/// pipe it reads closes with it.
+struct Served {
+    child: Child,
+    stdout: BufReader<ChildStdout>,
+}
+static SERVED: Mutex<Option<Served>> = Mutex::new(None);
+
+/// Have the long-lived writer carry out one request, on disk once this returns.
+fn ask(request: &Value) {
+    let mut held = SERVED.lock().unwrap_or_else(PoisonError::into_inner);
+    let served = held.get_or_insert_with(|| {
+        let mut child = node()
+            .arg("serve")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("node runs the fixture writer");
+        let stdout = BufReader::new(child.stdout.take().expect("a pipe"));
+        Served { child, stdout }
+    });
+    let mut answer = String::new();
+    let sent = writeln!(served.child.stdin.as_mut().expect("a pipe"), "{request}");
+    let read = served.stdout.read_line(&mut answer);
     assert!(
-        status.success(),
-        "the fixture writer refused {}",
-        journal.display()
+        sent.is_ok() && read.is_ok() && answer == "done\n",
+        "the fixture writer refused {request}: it says why above ({sent:?}, {read:?}, {answer:?})"
     );
+}
+
+/// What one append asks of a writer: each journal and its lines, in order.
+fn requested(appends: &[(&Path, &[String])]) -> Value {
+    let mut input = Map::new();
+    for (journal, lines) in appends {
+        input.insert(
+            journal.to_str().expect("a utf-8 journal path").to_owned(),
+            Value::Array(lines.iter().cloned().map(Value::String).collect()),
+        );
+    }
+    Value::Object(input)
 }
 
 /// Append `lines` to `journal` in one write and publish the receipt the
@@ -52,10 +88,10 @@ pub fn append_lines(journal: &Path, lines: &[String]) {
     append_many(&[(journal, lines)]);
 }
 
-/// [`append_lines`] for several journals in one invocation of the writer —
+/// [`append_lines`] for several journals in one request to the writer —
 /// each journal still in one write of its own, in the order given.
 pub fn append_many(appends: &[(&Path, &[String])]) {
-    Writer::start().append_many(appends);
+    ask(&json!({ "append": requested(appends) }));
 }
 
 /// A fixture writer started ahead of its append, for a journey that must
@@ -105,18 +141,11 @@ impl Writer {
 
     /// [`append_many`], through this writer.
     pub fn append_many(mut self, appends: &[(&Path, &[String])]) {
-        let mut input = Map::new();
-        for (journal, lines) in appends {
-            input.insert(
-                journal.to_str().expect("a utf-8 journal path").to_owned(),
-                Value::Array(lines.iter().cloned().map(Value::String).collect()),
-            );
-        }
         self.0
             .stdin
             .take()
             .expect("a pipe")
-            .write_all(Value::Object(input).to_string().as_bytes())
+            .write_all(requested(appends).to_string().as_bytes())
             .expect("hand the writer its lines");
         assert!(
             self.0.wait().expect("the writer exits").success(),

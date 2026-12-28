@@ -2,8 +2,8 @@
 // rehearsal's own files, from ./journeys.test.mjs, broken one way at a time,
 // and a host on which the test-install cannot make its environment. A target of
 // its own (`onepipeline-ui-release:test-staged`), after the
-// rehearsal and beside ./registries.test.mjs, because neither reads what the
-// other writes.
+// rehearsal and beside the journeys that publish its files, because none reads
+// what another writes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,6 +40,17 @@ describe("the build-linux recipe, over staged files that do not install", () => 
       `#!/usr/bin/env bash\nif [ "$1 $2" = "-m venv" ]; then echo "venv: no ensurepip on this host" >&2; exit 1; fi\nexec ${python} "$@"\n`,
       { mode: 0o755 },
     );
+    // The build ahead of the test-install is the rehearsal's own, which has just run
+    // whole: its wheel is handed over here rather than built in a third container,
+    // and every other recipe is the real one.
+    const just = execFileSync("bash", ["-c", "command -v just"], {
+      encoding: "utf8",
+    }).trim();
+    writeFileSync(
+      join(shim, "just"),
+      `#!/usr/bin/env bash\nif [ "$1" = "wheel-linux" ]; then mkdir -p "$3" && exec cp "$REHEARSED_WHEEL" "$3/"; fi\nexec ${just} "$@"\n`,
+      { mode: 0o755 },
+    );
     const env = releaseEnv({
       gh,
       registries: { base: "http://127.0.0.1:9", npm: "http://127.0.0.1:9/" },
@@ -53,7 +64,11 @@ describe("the build-linux recipe, over staged files that do not install", () => 
         "--out",
         join(ROOT, "target/release-journey/linux-failing"),
       ],
-      { ...env, PATH: `${shim}:${env.PATH}` },
+      {
+        ...env,
+        PATH: `${shim}:${env.PATH}`,
+        REHEARSED_WHEEL: staged(fileOf("wheel")),
+      },
     );
     assert.notEqual(failed.status, 0, failed.output);
     assert.match(

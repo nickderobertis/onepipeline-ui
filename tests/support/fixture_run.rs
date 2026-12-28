@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use onepipeline::event::Envelope;
@@ -1965,7 +1966,18 @@ pub fn append(dir: &Path, kind: &str, payload: Value) {
         "payload": payload,
         "artifacts": [],
     });
-    fs::write(&journal, format!("{existing}{line}\n")).expect("append to the journal");
+    append_line(&journal, &line);
+}
+
+/// Add one record to the end of a journal, as its writer does: a journal rewritten
+/// whole is empty for a moment, which a server polling it reads as a run that moved.
+fn append_line(journal: &Path, line: &Value) {
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(journal)
+        .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()))
+        .expect("append to the journal");
 }
 
 /// Append one event a *sibling* relayed, with labels of its own.
@@ -2007,7 +2019,7 @@ pub fn append_relayed_as(
         "payload": payload,
         "artifacts": [],
     });
-    fs::write(&journal, format!("{existing}{line}\n")).expect("append to the journal");
+    append_line(&journal, &line);
 }
 
 /// Append one event a sibling relayed at a **phase**, which is the agent
@@ -2045,7 +2057,7 @@ pub fn append_relayed_at_phase(
     // phase the engine does not spell fails here rather than being served as a
     // record the producing library never wrote.
     let _: Envelope = serde_json::from_value(line.clone()).expect("the phased envelope");
-    fs::write(&journal, format!("{existing}{line}\n")).expect("append to the journal");
+    append_line(&journal, &line);
 }
 
 /// Stamp the first `source` record of `kind` already in a run's journal with the
@@ -2187,7 +2199,7 @@ pub fn settle_member(dir: &Path, member: &SettledMember, produced: Produced) {
         }],
     });
     let settlement: Envelope = serde_json::from_value(line.clone()).expect("the settled envelope");
-    fs::write(&journal, format!("{existing}{line}\n")).expect("append to the journal");
+    append_line(&journal, &line);
     // A settlement is stamped when the member settled, which can be before what
     // a fixture's journal already holds, and a driver appends each record as it
     // happens: a summary folds the journal in the order it was appended, so the
@@ -2414,7 +2426,7 @@ fn append_produced(dir: &Path, stream: &str, mut line: Value) {
     // this fixture shaped wrongly fails here rather than being served as one the
     // producing library never wrote.
     let _: Envelope = serde_json::from_value(line.clone()).expect("the relayed envelope");
-    fs::write(&journal, format!("{existing}{line}\n")).expect("append to the journal");
+    append_line(&journal, &line);
 }
 
 /// The link `Produced::SymlinkToReport` leaves where the report should be.

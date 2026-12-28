@@ -252,7 +252,15 @@ test.describe("on a phone", () => {
     const fold = row.getByRole("button", { name: /still-worse/u });
     await expect(fold).toContainText(/\+\d+\.\d ms \(\+\d+%\)/u);
     await expect(fold).toContainText(/worse · \d+\.\dσ/u);
-    await fold.tap();
+    // The explorer's page can settle by a row's height between the touch and its click,
+    // which then opens the row above; a reader taps the one they meant again.
+    await expect(async () => {
+      if ((await fold.getAttribute("aria-expanded")) !== "true")
+        await fold.tap();
+      await expect(fold).toHaveAttribute("aria-expanded", "true", {
+        timeout: 1_000,
+      });
+    }).toPass();
     await row.getByRole("link", { name: "Open history" }).tap();
     await expect(
       history(page).getByRole("heading", { name: "still-worse" }),

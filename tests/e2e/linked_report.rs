@@ -1,7 +1,7 @@
 //! The server's own report of the libraries it links: the dependency record
-//! `cargo auditable` embeds in the executable it builds, read back with the
-//! `auditable-info` reader an auditor's tooling uses, beside the engine release
-//! the same server answers over `/healthz`.
+//! `cargo auditable` embeds in the executable it builds, found by the
+//! `auditable-extract` an auditor's tooling finds it with, beside the engine
+//! release the same server answers over `/healthz`.
 //!
 //! The read API copies no plans itself, so what a host can prove about the plan
 //! store behind it is which release that is. Both reports are read off one
@@ -135,18 +135,30 @@ fn an_auditable_build() -> PathBuf {
 }
 
 fn reported_releases(binary: &Path) -> BTreeSet<Release> {
-    let report = auditable_info::audit_info_from_file(binary, auditable_info::Limits::default())
-        .unwrap_or_else(|err| {
-            panic!(
-                "{} carries no readable dependency record: {err}",
-                binary.display()
-            )
-        });
-    report
-        .packages
+    let bytes = fs::read(binary).expect("the built server is read");
+    let section = auditable_extract::raw_auditable_data(&bytes).unwrap_or_else(|err| {
+        panic!(
+            "{} carries no readable dependency record: {err}",
+            binary.display()
+        )
+    });
+    // The record is zlib-compressed JSON, which is what `auditable-info` reads too. Not
+    // through that crate: it turns on features of `semver` and `miniz_oxide` the server
+    // leaves off, and cargo then compiles the engine again for the tests.
+    let report: Value = serde_json::from_reader(flate2::read::ZlibDecoder::new(section))
+        .expect("the dependency record is JSON");
+    let field = |package: &Value, name: &str| {
+        package[name]
+            .as_str()
+            .unwrap_or_else(|| panic!("a recorded package names its {name}: {package}"))
+            .to_owned()
+    };
+    report["packages"]
+        .as_array()
+        .expect("the record lists packages")
         .iter()
-        .filter(|package| in_family(&package.name))
-        .map(|package| (package.name.clone(), package.version.to_string()))
+        .map(|package| (field(package, "name"), field(package, "version")))
+        .filter(|(name, _)| in_family(name))
         .collect()
 }
 

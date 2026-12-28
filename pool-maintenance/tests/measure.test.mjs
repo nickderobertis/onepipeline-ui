@@ -8,6 +8,7 @@
 // the workload, the report's shape and the refusals, never a threshold.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   copyFileSync,
   existsSync,
@@ -20,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const PROJECT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -108,9 +110,9 @@ function fixture({ feature = true, view = true } = {}) {
 }
 
 /** Run the script as onebudgetspec would, reporting to a file of the fixture's. */
-function measure(root, args = []) {
+function measure(root, args = [], variables = {}) {
   const result = join(root, "result.json");
-  const env = { ...process.env, ONEBUDGETSPEC_RESULT: result };
+  const env = { ...process.env, ONEBUDGETSPEC_RESULT: result, ...variables };
   delete env.CARGO_TARGET_DIR;
   const run = spawnSync(join(root, "pool-maintenance", "measure.sh"), args, {
     cwd: tmpdir(),
@@ -241,6 +243,60 @@ function execute(command, args, options) {
     child.on("close", (status) => resolve({ status, stderr }));
   });
 }
+
+test("a prepared state is timed without another build, once", () => {
+  const root = fixture();
+  const log = join(root, "rustc.log");
+  const wrapper = join(root, "rustc-wrapper.sh");
+  writeFileSync(wrapper, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec "$@"\n`, { mode: 0o755 });
+  const compiled = (args) => {
+    writeFileSync(log, "");
+    const run = measure(root, args, { RUSTC_WRAPPER: wrapper });
+    assert.equal(run.status, 0, run.stderr);
+    return readFileSync(log, "utf8").split("\n").filter((line) => line.includes("--crate-name fixture_unit")).length;
+  };
+  assert.ok(compiled(["--prepare"]) > 0, "the preparation built nothing");
+  assert.equal(existsSync(join(root, "result.json")), false, "the preparation reported a figure");
+  assert.equal(compiled([]), 0, "the timed run built what the preparation had");
+  assert.deepEqual(lines(root, "removed"), lines(root, "alternative"));
+  assert.ok(lines(root, "removed").length > 0);
+  const { detail } = JSON.parse(readFileSync(join(root, "result.json"), "utf8"));
+  assert.match(detail, /; untimed backlog pass seconds \(evidence, not the figure\): \d+\.\d{3}$/);
+  // That pass removed what was prepared, so the next one has to build its own.
+  assert.ok(compiled([]) > 0, "a second run took up a state the first had used");
+  assert.deepEqual(lines(root, "removed"), lines(root, "alternative"));
+});
+
+test("the checkout's build is copied only once cargo is done writing it", async () => {
+  const root = fixture();
+  const env = { ...process.env };
+  delete env.CARGO_TARGET_DIR;
+  const ordinary = spawnSync("cargo", ["nextest", "run", "--locked", "--no-run"], { cwd: root, env, encoding: "utf8" });
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+  // The lock a build holds, held as long as this test keeps the holder's input open.
+  const holder = spawn("flock", [join(root, "target", "debug", ".cargo-build-lock"), "sh", "-c", "echo held; read done"], {
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  await once(holder.stdout, "data");
+  const measured = execute(join(root, "pool-maintenance", "measure.sh"), ["--prepare"], {
+    cwd: root, env, stdio: ["ignore", "ignore", "pipe"],
+  });
+  const own = join(root, "target", "pool-maintenance");
+  try {
+    const copied = () => existsSync(join(own, "target", "debug", ".fingerprint"));
+    const reached = () => copied() || existsSync(join(own, "seeded"));
+    for (let waited = 0; !reached() && waited < 30_000; waited += 50) await setTimeout(50);
+    assert.ok(reached(), "the measurement never came to copy the build");
+    await setTimeout(500);
+    assert.equal(copied(), false, "the build was copied while cargo wrote it");
+  } finally {
+    holder.stdin.end();
+    await measured;
+  }
+  const run = await measured;
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(existsSync(join(own, "prepared")));
+});
 
 test("another cargo build in the ordinary target survives the measurement", async () => {
   const root = fixture();
