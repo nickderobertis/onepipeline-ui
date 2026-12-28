@@ -753,19 +753,20 @@ fn the_broader_tier_sweeps_every_project_with_the_budgets() {
         "the release pull request's sweep runs none of {missed:?}, which `just check` runs"
     );
 
-    // The measurement seeds its private build tree by copying `target/debug`,
-    // which every crate tier, lint and build of this sweep writes. Nx starts a
-    // task whose `parallelism` is false only once no other task is running, and
-    // starts nothing beside it, so no task of the job is writing that tree while
-    // the measurement reads it. Release #910's sweep failed when one was: its
-    // copy met a codegen unit the concurrent build had just removed (job
-    // 142653245423).
+    // The timed pass is never beside another task, which Nx holds for a task whose
+    // `parallelism` is false; the builds it needs are a task of their own, which may be.
     let graph = task_graph(&workspace, &["run", "pool-maintenance:budgets-host"]);
     assert_eq!(
         graph["tasks"]["tasks"]["pool-maintenance:budgets-host"]["parallelism"],
         serde_json::Value::Bool(false),
-        "Nx may run the pool-maintenance measurement beside a build writing the tree it seeds from: {}",
+        "Nx may time the pool-maintenance pass beside another task: {}",
         graph["tasks"]["tasks"]["pool-maintenance:budgets-host"]
+    );
+    let builds = "pool-maintenance:prepare-budgets-host";
+    assert!(
+        waits_on(&graph, "pool-maintenance:budgets-host").contains(builds)
+            && graph["tasks"]["tasks"][builds]["parallelism"] != serde_json::Value::Bool(false),
+        "the builds behind the timed pass run alone at the end of the sweep: {graph}"
     );
 }
 

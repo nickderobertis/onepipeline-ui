@@ -56,11 +56,10 @@
       ]
     },
     "test-isolation": {
-      "//": "After `test`, so the browser tier has a dependent and Nx starts it before the crate tasks it queued behind (docs/linux-cold-cache-timing.md).",
+      "//": "Beside `test` rather than after it: its runs choose ports and directories of their own, which is what it asserts, and after the tier it ran alone at the end of the job (docs/linux-cold-cache-timing.md). `budgets` and `prioritize` are what have Nx start the tier early.",
       "command": "npx playwright test --config apps/dag-ui-e2e/isolation.config.ts",
       "inputs": ["default", "apiServerSurface", "platform"],
       "dependsOn": [
-        "test",
         {
           "projects": ["dag-ui"],
           "target": "build"

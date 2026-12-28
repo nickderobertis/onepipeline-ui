@@ -24,8 +24,15 @@
 # describes, and a figure from it would measure something else. The lists it
 # compares are left in `target/pool-maintenance/` for a reader to check.
 #
+# Usage: measure.sh [--prepare] [VIEW]
+#
+# `--prepare` does (a) to (c) and stops, so those builds can run beside a job's other
+# tasks and only the pass that is timed has to run alone
+# (`pool-maintenance:prepare-budgets-host`). The next run takes that state up, once, and
+# does (d) alone; with none waiting it does all four.
+#
 # It builds the crate twice, so nothing per-change runs it: only the
-# `pool-maintenance:budgets-host` target does (AGENTS.md, "Command surface").
+# `pool-maintenance` targets behind `budgets-host` do (AGENTS.md, "Command surface").
 # `pool-maintenance/tests/measure.test.mjs` drives it over a one-crate fixture.
 set -Eeuo pipefail
 
@@ -37,6 +44,12 @@ on_error() {
   echo "ACTION: fix that error, then re-run 'just budgets' (or this script); 'just bootstrap' provisions cargo-nextest and cargo-prune-superseded" >&2
 }
 trap 'on_error $?' ERR
+
+prepare_only=""
+if [ "${1:-}" = "--prepare" ]; then
+  prepare_only="yes"
+  shift
+fi
 
 # The browser view the alternative build compiles in, relative to this script. The
 # budget's command names it, so a checkout without one reads as lacking that input
@@ -57,6 +70,8 @@ UNIT_DIRS=(deps .fingerprint build incremental)
 # date past the 2-day window selects the same builds. `touch -t` form.
 BACKDATE="200001010000"
 EVIDENCE="target/pool-maintenance"
+# Written by `--prepare` once its state is whole, holding the backlog pass's seconds.
+PREPARED="$EVIDENCE/prepared"
 
 if [ ! -f "$view" ]; then
   echo "measure.sh: apps/dag-ui/dist holds no browser view, and the alternative build (--features bundled-ui) refuses to compile without one" >&2
@@ -87,60 +102,85 @@ list_entries() {
 # cache leave in `target/debug` — rather than compiling it again: the same units
 # the ordinary build below would write, so that build only fills in what the copy
 # lacks, and the alternative build and the timed pass face exactly the workload
-# they did. Nothing writes `target/debug` while this copies it: the
-# `budgets-host` target that runs this is `parallelism: false`, so Nx runs no
-# other task beside it (release #910's sweep failed copying a tree another task
-# was compiling into). Fingerprints are still copied first, as a fingerprint
-# follows its unit's output. `incremental` comes too, so the
-# ordinary build's entries there supersede the alternative's as a build here
-# would have. Every copied entry is stamped one
-# instant, so none of them can age past the maintenance window between the
-# untimed pass and the timed one: the timed pass can select only what the
-# alternative build creates, as before.
+# they did. The copy holds the lock cargo takes on a build directory it writes, shared,
+# so it waits for a build under way there and one that starts waits for it: a copy taken
+# while another task compiled met a codegen unit rustc had just removed (release #910's
+# sweep). Without that lock file, or `flock` to take it, nothing is copied and the
+# ordinary build below compiles the tree instead. Fingerprints are still copied first,
+# as a fingerprint follows its unit's output. `incremental` comes too, so the ordinary
+# build's entries there supersede the alternative's as a build here would have. Every
+# copied entry is stamped one instant, so none of them can age past the maintenance
+# window between the untimed pass and the timed one: the timed pass can select only
+# what the alternative build creates, as before.
 SEED="$PWD/target/debug"
-if [ ! -d "$PROFILE/.fingerprint" ] && [ -d "$SEED/.fingerprint" ]; then
+SEED_LOCK="$SEED/.cargo-build-lock"
+seed() {
+  if [ -d "$PROFILE/.fingerprint" ] || [ ! -d "$SEED/.fingerprint" ]; then return; fi
+  if [ ! -f "$SEED_LOCK" ] || ! command -v flock >/dev/null; then return; fi
   step="seeding the private tree from $SEED"
   mkdir -p "$PROFILE"
   # The instant, at the filesystem's own precision rather than a whole second:
   # stamped to a second that a source was written later in, a copied
   # fingerprint reads older than its source and cargo compiles the unit again.
-  seeded="$MEASURED/seeded"
+  local seeded="$MEASURED/seeded" dir lock
   touch "$seeded"
+  exec {lock}<"$SEED_LOCK"
+  flock --shared "$lock"
   for dir in .fingerprint build deps incremental; do
     if [ -d "$SEED/$dir" ]; then
       cp -a "$SEED/$dir" "$PROFILE/"
     fi
   done
+  exec {lock}<&-
   find "$PROFILE" -exec touch -h -r "$seeded" {} +
   rm -f "$seeded"
+}
+
+# (a) to (c): the state the timed pass faces.
+prepare() {
+  seed
+  step="the untimed backlog pass ('just pool-maintenance')"
+  started="$EPOCHREALTIME"
+  prune
+  backlog_seconds="$(awk -v a="$started" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.3f", b - a }')"
+
+  step="the ordinary build before the alternative one ('cargo nextest run --no-run')"
+  cargo nextest run --locked --no-run
+  list_entries >"$EVIDENCE/before-alternative"
+  step="the alternative build ('cargo nextest run --no-run --features bundled-ui')"
+  cargo nextest run --locked --no-run --features bundled-ui
+  list_entries >"$EVIDENCE/after-alternative"
+  LC_ALL=C comm -13 "$EVIDENCE/before-alternative" "$EVIDENCE/after-alternative" >"$EVIDENCE/alternative"
+  if [ ! -s "$EVIDENCE/alternative" ]; then
+    echo "measure.sh: the alternative build created no entry under $PROFILE, so the timed pass would have nothing to supersede" >&2
+    echo "ACTION: make the alternative configuration change this crate's metadata hash (its feature selection), then re-run" >&2
+    exit 1
+  fi
+  # `-h` stamps a symlink itself rather than what it points at, as the pruner
+  # never follows one.
+  step="backdating the alternative build's entries"
+  while IFS= read -r entry; do
+    find "$entry" -exec touch -h -t "$BACKDATE" {} +
+  done <"$EVIDENCE/alternative"
+
+  step="the ordinary gate build ('cargo nextest run --no-run')"
+  cargo nextest run --locked --no-run
+}
+
+# A state is taken up once: the pass that reads it removes what it was made of.
+if [ -z "$prepare_only" ] && [ -f "$PREPARED" ]; then
+  step="reading the prepared state's record ($PREPARED)"
+  backlog_seconds="$(cat "$PREPARED")"
+  rm -f "$PREPARED"
+else
+  rm -f "$PREPARED"
+  prepare
 fi
-
-step="the untimed backlog pass ('just pool-maintenance')"
-started="$EPOCHREALTIME"
-prune
-backlog_seconds="$(awk -v a="$started" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.3f", b - a }')"
-
-step="the ordinary build before the alternative one ('cargo nextest run --no-run')"
-cargo nextest run --locked --no-run
-list_entries >"$EVIDENCE/before-alternative"
-step="the alternative build ('cargo nextest run --no-run --features bundled-ui')"
-cargo nextest run --locked --no-run --features bundled-ui
-list_entries >"$EVIDENCE/after-alternative"
-LC_ALL=C comm -13 "$EVIDENCE/before-alternative" "$EVIDENCE/after-alternative" >"$EVIDENCE/alternative"
-if [ ! -s "$EVIDENCE/alternative" ]; then
-  echo "measure.sh: the alternative build created no entry under $PROFILE, so the timed pass would have nothing to supersede" >&2
-  echo "ACTION: make the alternative configuration change this crate's metadata hash (its feature selection), then re-run" >&2
-  exit 1
+if [ -n "$prepare_only" ]; then
+  step="recording the prepared state ($PREPARED)"
+  printf '%s\n' "$backlog_seconds" >"$PREPARED"
+  exit 0
 fi
-# `-h` stamps a symlink itself rather than what it points at, as the pruner
-# never follows one.
-step="backdating the alternative build's entries"
-while IFS= read -r entry; do
-  find "$entry" -exec touch -h -t "$BACKDATE" {} +
-done <"$EVIDENCE/alternative"
-
-step="the ordinary gate build ('cargo nextest run --no-run')"
-cargo nextest run --locked --no-run
 
 step="the timed pass ('just pool-maintenance')"
 list_entries >"$EVIDENCE/before-timed"

@@ -85,9 +85,11 @@ default:
 # Every project's `bootstrap` target, so one clean-clone command provisions the
 # whole graph rather than the crate alone. Serialized: projects share installers,
 # and two of them recreating the same tool directory at once race each other.
+# Arguments go to Nx, as `--exclude` does for a job whose tasks provision a tool themselves.
 # Set up the project from a clean clone.
-bootstrap:
-    @bash scripts/nx.sh run-many -t bootstrap --parallel=1
+[positional-arguments]
+bootstrap *args:
+    @bash scripts/nx.sh run-many -t bootstrap --parallel=1 "$@"
 
 # The Rust crate's own provisioning (the `onepipeline-ui:bootstrap` target).
 _crate-bootstrap:
@@ -499,9 +501,8 @@ test-cost:
 # `check` or `gate`, and no per-change run reaches it: the host budgets measure
 # this machine rather than a diff — `pool-maintenance:budgets-host` builds the
 # crate twice to time one pool-maintenance pass — so only `test-linux`'s sweep
-# runs them, on the release pull request alone. Nx runs that measurement with no
-# other task beside it (`parallelism: false`): it seeds its private target
-# directory from `target/debug`, which the sweep's other tasks write.
+# runs them, on the release pull request alone. Nx runs the timed pass with no
+# other task beside it (`parallelism: false`), and the builds before it with the rest.
 # Check every project's budgets, host-labelled ones included.
 budgets:
     @bash scripts/nx.sh run-many -t budgets budgets-host
