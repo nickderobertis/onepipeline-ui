@@ -493,8 +493,10 @@ jobs:
             .tools/bin/onepipeline-api-baseline
             .tools/bin/onepipeline-api-baseline.commit
           key: onepipeline-api-baseline-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.base }}-${{ hashFiles('rust-toolchain.toml', 'scripts/ensure-baseline-api.sh') }}
+      # Less the pruner, which pool-maintenance's own tasks provision when the gate
+      # selects them: its compile is one core's work for 22 s, and here nothing else runs.
       - name: Bootstrap
-        run: just bootstrap
+        run: just bootstrap --exclude pool-maintenance
       - name: Which tier of the gate this build owes
         id: tier
         run: echo "tier=$(bash scripts/ci-tier.sh)" >> "$GITHUB_OUTPUT"
