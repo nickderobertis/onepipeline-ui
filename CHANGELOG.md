@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.2](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.1...v0.102.2) - 2026-12-28
+
+### Added
+
+- *(deps)* link the engine release that adds the held-send event and preserves released sealed retries ([#1005](https://github.com/nickderobertis/onepipeline-ui/pull/1005))
+
 ## [0.102.1](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.0...v0.102.1) - 2026-12-28
 
 ### Added
