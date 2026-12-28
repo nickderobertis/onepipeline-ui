@@ -384,16 +384,19 @@ journey(
 journey(
   "at the deadline a build still cold, or a read that never answers, warns and lets the update go ahead",
   async () => {
-    for (const [answers, reason] of [
-      [[warm.cold], /\(warm-linux was 'in_progress'\)/],
+    // Each deadline runs from before the script starts, which a loaded runner has taken
+    // over two seconds to do: a case that needs its first read answered leaves it longer.
+    for (const [answers, room, interval, reason] of [
+      // The wait to a second read would pass the deadline, so it stops after one.
+      [[warm.cold], 30, "40", /\(warm-linux was 'in_progress'\)/],
       // The deadline cuts the second read short, which leaves what the first one read.
-      [[warm.cold, "hang"], /\(warm-linux was 'in_progress'\)/],
-      [["hang"], /\(the last read failed: .+\)/],
+      [[warm.cold, "hang"], 8, "0.2", /\(warm-linux was 'in_progress'\)/],
+      [["hang"], 2, "0.2", /\(the last read failed: .+\)/],
     ]) {
       const host = await github(answers);
       try {
         const started = Date.now();
-        const result = await script(host.api, polled(seconds(2), "0.2"));
+        const result = await script(host.api, polled(seconds(room), interval));
         assert.equal(result.code, 0, result.stderr);
         assert.match(
           result.stderr,
@@ -404,7 +407,10 @@ journey(
           result.stderr,
           /ACTION: if that attempt is cancelled, rerun its test-linux/,
         );
-        assert.ok(Date.now() - started < 5000, "it stopped at the deadline");
+        assert.ok(
+          Date.now() - started < (room + 3) * 1000,
+          "it stopped at the deadline",
+        );
       } finally {
         await host.close();
       }
