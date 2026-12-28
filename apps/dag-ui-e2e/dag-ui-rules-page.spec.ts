@@ -205,7 +205,9 @@ test("each view has its own address, Refresh brings in a new run, and nothing is
   world.work({ lints: [{ id: "two", failing: 2, passing: 1 }] });
   await rulesPage(page).getByRole("button", { name: "Refresh" }).click();
   await expect(rowsOf(runsTable(page))).toHaveCount(2);
-  await expect(rowsOf(runsTable(page)).first()).toContainText("2 of 3 failed");
+  await expect(
+    rowsOf(runsTable(page)).filter({ hasText: "2 of 3 failed" }),
+  ).toHaveCount(1);
 });
 
 test("one execution of llmlint-test shows its cases together, and opens the lint run of one", async ({

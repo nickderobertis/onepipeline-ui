@@ -503,13 +503,14 @@ test("a result arriving late opens the panel at its top, and leaves a reader who
   await held();
   release();
   await expect(run.getByRole("link", { name: "Open run" })).toBeInViewport();
-  // At its very top: scrolling up from there finds nothing above.
-  const opened = await boxOf(resultOf(page));
-  const within = await boxOf(detailPanel(page));
-  await page.mouse.move(within.x + within.width / 2, within.y + 300);
-  await page.mouse.wheel(0, -5_000);
-  await page.waitForTimeout(250);
-  expect((await boxOf(resultOf(page))).y).toBe(opened.y);
+  // At its very top: nothing around it has scrolled away what stands above it.
+  const scrolledAway = await resultOf(page).evaluate((result) => {
+    let past = 0;
+    for (let box = result.parentElement; box; box = box.parentElement)
+      past += box.scrollTop;
+    return past;
+  });
+  expect(scrolledAway).toBe(0);
 
   await page.unroute(/\/llmlint\?session=/u);
   await held();
