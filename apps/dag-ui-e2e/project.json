@@ -41,6 +41,7 @@
         "platform"
       ],
       "dependsOn": [
+        "bootstrap",
         {
           "projects": ["dag-ui"],
           "target": "build"
@@ -60,6 +61,7 @@
       "command": "npx playwright test --config apps/dag-ui-e2e/isolation.config.ts",
       "inputs": ["default", "apiServerSurface", "platform"],
       "dependsOn": [
+        "bootstrap",
         {
           "projects": ["dag-ui"],
           "target": "build"
@@ -127,7 +129,7 @@
       "inputs": ["manifestText"]
     },
     "bootstrap": {
-      "//": "Provision only the browser here. test and test-isolation build the API through dag-ui:build-api-server, so compilation can overlap the other test tiers.",
+      "//": "Provision only the browser here, which test and test-isolation wait on, so test-linux fetches it beside its compiles. They build the API through dag-ui:build-api-server, so compilation can overlap the other test tiers.",
       "command": "npx playwright install chromium"
     },
     "prioritize": {
