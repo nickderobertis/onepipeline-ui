@@ -394,6 +394,7 @@ the remote Nx cache off. Times are the job's own, runner setup included.
 | [52238530945](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52238530945/job/161542420280) | 7b58cc31, with #993 merged | 1.05 | cancelled at 36m | |
 | [52251384263](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52251384263/job/161583231188) | 54648c86 | 1.00 | cancelled at 36m, every task ended, one journey red | 34m42s |
 | [52261273847](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52261273847/job/161615465394) | a9a77115 | 1.01 | **33m38s** | 32m21s, 0 of 64 replayed |
+| [52269478944](https://github.com/nickderobertis/onepipeline-ui/actions/runs/52269478944/job/161642600419) | 33db69e8 | 1.87 | cancelled at 36m | |
 #993 added llmlint's history writers and its journeys, which put the cold job back over
 its cap; the section after this list says what took it under again. The two at 635a71ce had a CPU sampler and a 60-minute cap, and
 failed only the two tasks that refuse that cap. The base run ended with three tasks failed
@@ -500,3 +501,9 @@ Tried on the wheel and left out, each a cold build against the same tree's (loca
 `opt-level = 2` 4% less CPU, `opt-level = 1` for forty crates no read runs through 5%,
 `lto = "off"` 14% with reads 15 to 20% dearer, and size-optimized dependencies 17% with a
 run's read about 40% dearer. Nearly half of that build is one thin-LTO pass over the binary.
+
+A slow runner also failed three journeys on this change's own run 52269468601, each a race
+the load exposed: a run directory deleted while the server wrote back into it, a key pressed
+on the first screen as the app replaced it, and `check-deadline.test.mjs` judging a wait by
+subtracting two timings. The last now reads the waits `retry-install.sh` reports, so it runs
+beside the other waiting journeys rather than after them, 20 s of `onepipeline-ui-release:test`.
