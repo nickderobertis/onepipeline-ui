@@ -290,3 +290,122 @@ pub fn write_sealed_run(workspace: &Path, runs: &Path) -> (String, PathBuf) {
     .expect("the journal");
     (key, domain_root)
 }
+
+/// The producer stream the held exports' records are written under.
+const HELD_STREAM: &str = "a-recording-host-held-exports";
+
+/// One record a sealed process's held export leaves on the run's journal.
+pub struct HeldExport {
+    seq: usize,
+    pub kind: &'static str,
+    /// The sending dispatch's node, or `None` where no dispatch sent it.
+    pub node: Option<&'static str>,
+    payload: Value,
+}
+
+/// A held export as a response lists it: its record's id, kind and fields.
+pub type Shown = (String, String, Value);
+
+impl HeldExport {
+    /// The journal line, its payload held to the schema the linked engine
+    /// publishes for its kind.
+    pub fn line(&self) -> String {
+        let declared = onepipeline::event::PipelineKind::from_wire(&onepipeline::event::EventKind(
+            self.kind.to_owned(),
+        ))
+        .expect("a kind the linked engine journals");
+        onepipeline::payload::registry()
+            .check(&onepipeline::payload::schema_of(declared), &self.payload)
+            .expect("the payload the linked engine publishes for the kind");
+        let mut labels = json!({ "run_id": SEALED_RUN });
+        if let Some(node) = self.node {
+            labels["node"] = json!(node);
+        }
+        json!({
+            "v": 2, "ts": format!("2026-12-01T12:01:{:02}.000Z", self.seq), "stream": HELD_STREAM,
+            "seq": self.seq, "source": "pipeline", "kind": self.kind, "labels": labels,
+            "payload": self.payload, "artifacts": [],
+        })
+        .to_string()
+    }
+
+    pub fn shown(&self) -> Shown {
+        (
+            format!("{HELD_STREAM}.{}", self.seq),
+            self.kind.to_owned(),
+            self.payload.clone(),
+        )
+    }
+}
+
+/// Every record [`SEALED_NODE`]'s held exports leave: a `send-held` per kind of
+/// send and per check that can hold one — the reply under no node, its sender
+/// being no dispatch — and the node's settlement naming the check that held its
+/// branch.
+pub fn held_exports() -> Vec<HeldExport> {
+    let node = Some(SEALED_NODE);
+    [
+        (
+            "send-held",
+            node,
+            json!({"export": "question", "held_by": [
+                {"check": "deidentify", "kinds": [{"kind": "SSN", "count": 1}, {"kind": "PATIENT", "count": 2}]},
+                {"check": "export-judge", "decision": "protected", "category": "person-name"},
+            ]}),
+        ),
+        // The engine refused this one itself, so no check is named.
+        ("send-held", node, json!({"export": "proposal"})),
+        (
+            "send-held",
+            None,
+            json!({"export": "reply", "held_by": [{"check": "other"}]}),
+        ),
+        (
+            "node-settled",
+            node,
+            json!({"status": "waiting", "outcome": "export-held", "held_by": [
+                {"check": "deidentify", "kinds": []},
+            ]}),
+        ),
+        (
+            "send-held",
+            node,
+            json!({"export": "follow-up", "held_by": [
+                {"check": "export-judge", "decision": "unreported", "category": "unreported"},
+            ]}),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(seq, (kind, node, payload))| HeldExport {
+        seq,
+        kind,
+        node,
+        payload,
+    })
+    .collect()
+}
+
+/// The held exports `body` lists, each distinct listing once, in journal order.
+pub fn shown_exports(body: &Value) -> Vec<Shown> {
+    fn collect(value: &Value, into: &mut Vec<Shown>) {
+        match value {
+            Value::Object(map) => {
+                if let (Some(id), Some(kind)) = (map.get("record_id"), map.get("kind")) {
+                    let (id, kind) = (id.as_str().expect("an id"), kind.as_str().expect("a kind"));
+                    if id.starts_with(HELD_STREAM) {
+                        into.push((id.to_owned(), kind.to_owned(), value["fields"].clone()));
+                    }
+                }
+                map.values().for_each(|child| collect(child, into));
+            }
+            Value::Array(items) => items.iter().for_each(|child| collect(child, into)),
+            _ => {}
+        }
+    }
+    let mut shown = Vec::new();
+    collect(body, &mut shown);
+    shown.sort_by(|left, right| left.0.cmp(&right.0));
+    shown.dedup();
+    shown
+}

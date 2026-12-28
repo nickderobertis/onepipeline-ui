@@ -19,8 +19,8 @@ use crate::fixture_run;
 use crate::harness_history;
 use crate::http;
 use crate::sealed_run::{
-    write_sealed_run, CANARIES, DOMAIN, OPEN_NODE, OPEN_STREAM, OPEN_WORDS, SEALED_HISTORY,
-    SEALED_NODE, SEALED_RUN, SEALED_STREAM,
+    held_exports, shown_exports, write_sealed_run, HeldExport, Shown, CANARIES, DOMAIN, OPEN_NODE,
+    OPEN_STREAM, OPEN_WORDS, SEALED_HISTORY, SEALED_NODE, SEALED_RUN, SEALED_STREAM,
 };
 use crate::serving::Serving;
 
@@ -1273,6 +1273,99 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
     let mut sealed_anywhere = Vec::new();
     holding(&open_timeline, "sealed", &mut sealed_anywhere);
     assert!(sealed_anywhere.is_empty(), "{open_timeline}");
+}
+
+/// Every export a sealed process's domain held is served as the engine journalled
+/// it, on every route that shows a run's records: the run's timeline and event
+/// pages, and the sending node's timeline, event page and stream. The run and the
+/// run list name it as the run's latest event. One sent by no dispatch is on the run's routes alone. A
+/// filter hides the records it excludes and changes nothing about how the node
+/// stands, and one naming no known field is refused.
+#[test]
+fn every_held_export_is_served_as_the_engine_journalled_it_on_every_route_showing_records() {
+    use std::io::Write as _;
+
+    let (workspace, runs) = fixture_run::workspace();
+    write_sealed_run(workspace.path(), &runs);
+    let exports = held_exports();
+    let mut journal = fs::OpenOptions::new()
+        .append(true)
+        .open(runs.join(SEALED_RUN).join("events.jsonl"))
+        .expect("the journal opens");
+    for export in &exports {
+        writeln!(journal, "{}", export.line()).expect("the record is appended");
+    }
+    drop(journal);
+    let on = |wanted: fn(&HeldExport) -> bool| -> Vec<Shown> {
+        exports
+            .iter()
+            .filter(|export| wanted(export))
+            .map(HeldExport::shown)
+            .collect()
+    };
+    let on_run = on(|_| true);
+    let on_node = on(|export| export.node.is_some());
+    let on_no_node = on(|export| export.node.is_none());
+    let serving = Serving::start_in(workspace, &[]);
+
+    let base = format!("/api/v2/runs/{SEALED_RUN}");
+    let node_scope = format!("scope=node&node={SEALED_NODE}");
+    for (route, expected) in [
+        (format!("{base}/timeline?scope=run"), &on_run),
+        (format!("{base}/timeline/events?scope=run"), &on_no_node),
+        (
+            format!("{base}/timeline/events?scope=run&node={SEALED_NODE}"),
+            &on_node,
+        ),
+        (format!("{base}/timeline?{node_scope}"), &on_node),
+        (format!("{base}/timeline/events?{node_scope}"), &on_node),
+    ] {
+        assert_eq!(&shown_exports(&get(&serving, &route)), expected, "{route}");
+    }
+    let streamed = http::get(
+        serving.address,
+        &format!("{base}/timeline/node-stream?{node_scope}"),
+    );
+    assert_eq!(streamed.status, 200, "{}", streamed.body);
+    let lines: Vec<Value> = streamed
+        .body
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a line of the stream"))
+        .collect();
+    assert_eq!(shown_exports(&json!(lines)), on_node, "{}", streamed.body);
+
+    let run = get(&serving, &base);
+    assert_eq!(run["run"]["last_event"], "send-held", "{run}");
+    let listed = get(&serving, "/api/v2/runs");
+    let mut summaries = Vec::new();
+    holding(&listed, "last_event", &mut summaries);
+    assert!(
+        summaries
+            .iter()
+            .any(|row| row["run_id"] == SEALED_RUN && row["last_event"] == "send-held"),
+        "{listed}"
+    );
+    let result = &run["graph"]["node_results"][SEALED_NODE];
+    assert_eq!(result["outcome"], "export-held", "{run}");
+
+    let hidden = "filter=%7B%22exclude%22%3A%5B%7B%22kind%22%3A%22send-held%22%7D%5D%7D";
+    let narrowed = get(&serving, &format!("{base}/timeline?scope=run&{hidden}"));
+    let settlement = on(|export| export.kind == "node-settled");
+    assert_eq!(shown_exports(&narrowed), settlement, "{narrowed}");
+    let narrowed = get(&serving, &format!("{base}?{hidden}"));
+    assert_eq!(
+        narrowed["graph"]["node_status"],
+        run["graph"]["node_status"]
+    );
+    assert_eq!(
+        narrowed["graph"]["node_results"],
+        run["graph"]["node_results"]
+    );
+    let refused = http::get(
+        serving.address,
+        &format!("{base}/timeline?scope=run&filter=%7B%22held%22%3A%5B%5D%7D"),
+    );
+    assert_eq!(refused.status, 422, "{}", refused.body);
 }
 
 /// The unseal route answers the sealed node's whole conversation, every string

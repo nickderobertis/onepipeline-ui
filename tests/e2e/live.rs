@@ -26,6 +26,9 @@ use serde_json::{json, Value};
 use crate::fixture_run;
 use crate::http;
 use crate::live_journal;
+use crate::sealed_run::{
+    held_exports, shown_exports, write_sealed_run, HeldExport, Shown, SEALED_NODE, SEALED_RUN,
+};
 use crate::serving::{self, Serving};
 use crate::surface_records;
 
@@ -611,6 +614,58 @@ fn every_appended_record_patches_each_view_into_what_a_fresh_read_serves() {
         "most appends were read as appends, not re-reads: {appended_refreshes} of {}",
         held_back.len()
     );
+}
+
+/// An export a sealed process's domain holds while a tab is open reaches it over
+/// the event stream: the sending node's timeline lists each as the engine
+/// journalled it, and the run's — which holds no rows — counts every one, the
+/// reply no dispatch sent among them, beside a run whose latest event it is.
+#[test]
+fn an_export_held_while_a_tab_is_open_is_sent_to_the_run_and_node_timelines() {
+    let live = Live::start(|root| {
+        write_sealed_run(root.parent().expect("the workspace"), root);
+        live_journal::receipt_for(&root.join(SEALED_RUN).join("events.jsonl"));
+    });
+    let mut run = Tab::open(
+        &live,
+        &json!({ "type": "timeline", "run_id": SEALED_RUN, "scope": "run" }),
+    );
+    let mut node = Tab::open(
+        &live,
+        &json!({ "type": "timeline", "run_id": SEALED_RUN, "scope": "node", "node": SEALED_NODE }),
+    );
+    let counted = |tab: &Tab| -> u64 {
+        tab.state["visible"]["timeline"]["spans"]
+            .as_array()
+            .expect("spans")
+            .iter()
+            .map(|span| span["events_total"].as_u64().expect("a count"))
+            .sum()
+    };
+    let before = counted(&run);
+    let exports = held_exports();
+    let lines: Vec<String> = exports.iter().map(HeldExport::line).collect();
+    live_journal::append_lines(&live.journal(SEALED_RUN), &lines);
+
+    let sent_by_node: Vec<Shown> = exports
+        .iter()
+        .filter(|export| export.node.is_some())
+        .map(HeldExport::shown)
+        .collect();
+    node.until_listed("every export the node sent", |tab| {
+        shown_exports(&tab.state["visible"]["timeline"]).len() >= sent_by_node.len()
+    });
+    assert_eq!(
+        shown_exports(&node.state["visible"]["timeline"]),
+        sent_by_node,
+        "{:#}",
+        node.state["visible"]["timeline"]
+    );
+    let after = before + exports.len() as u64;
+    run.until_listed("every held export's count", |tab| {
+        counted(tab) >= after && tab.state["visible"]["detail"]["run"]["last_event"] == "send-held"
+    });
+    assert_eq!(counted(&run), after, "{:#}", run.state["visible"]);
 }
 
 /// A run of the load corpus's shape, small: one live node appending activity.

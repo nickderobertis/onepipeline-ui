@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.1](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.0...v0.102.1) - 2026-12-28
+
+### Added
+
+- *(dag-ui)* show the rules, results and rule history of every llmlint run above its transcript ([#993](https://github.com/nickderobertis/onepipeline-ui/pull/993))
+
 ## [0.102.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.101.0...v0.102.0) - 2026-12-27
 
 ### Added
