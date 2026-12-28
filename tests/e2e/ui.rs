@@ -10,11 +10,11 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use assert_cmd::Command;
-use predicates::str::contains;
 use serde_json::Value;
 
+use crate::answered::{answer, server_binary};
 use crate::fixture_run;
 use crate::http;
 use crate::serving::Serving;
@@ -532,43 +532,42 @@ fn a_view_whose_index_goes_while_it_is_served_says_so_and_recovers() {
 }
 
 fn cli() -> Command {
-    Command::cargo_bin("onepipeline-api").expect("the binary is built")
+    Command::new(server_binary())
 }
 
 #[test]
 fn serve_help_documents_the_view_flags() {
-    cli()
-        .args(["serve", "--help"])
-        .assert()
+    answer(cli().args(["serve", "--help"]))
         .success()
-        .stdout(contains("--ui"))
-        .stdout(contains("--ui-dist <DIR>"))
-        .stdout(contains("browser view"));
+        .stdout_has("--ui")
+        .stdout_has("--ui-dist <DIR>")
+        .stdout_has("browser view");
 }
 
 #[test]
 fn a_ui_dist_with_no_index_is_a_usage_error_that_names_it() {
     let runs = tempfile::tempdir().expect("temp dir");
     let empty = tempfile::tempdir().expect("temp dir");
-    cli()
-        .args(["serve", "--runs-root"])
-        .arg(runs.path())
-        .arg("--ui")
-        .arg("--ui-dist")
-        .arg(empty.path())
-        .assert()
-        .code(2)
-        .stderr(contains(format!(
-            "{} holds no built browser view: it has no index.html",
-            empty.path().display()
-        )));
-    cli()
-        .args(["serve", "--runs-root"])
-        .arg(runs.path())
-        .args(["--ui", "--ui-dist", "/no/such/view"])
-        .assert()
-        .code(2)
-        .stderr(contains("/no/such/view holds no built browser view"));
+    answer(
+        cli()
+            .args(["serve", "--runs-root"])
+            .arg(runs.path())
+            .arg("--ui")
+            .arg("--ui-dist")
+            .arg(empty.path()),
+    )
+    .code(2)
+    .stderr_has(format!(
+        "{} holds no built browser view: it has no index.html",
+        empty.path().display()
+    ));
+    answer(cli().args(["serve", "--runs-root"]).arg(runs.path()).args([
+        "--ui",
+        "--ui-dist",
+        "/no/such/view",
+    ]))
+    .code(2)
+    .stderr_has("/no/such/view holds no built browser view");
 }
 
 /// `--ui-dist` qualifies `--ui`; on its own it names a view nothing would serve.
@@ -576,15 +575,16 @@ fn a_ui_dist_with_no_index_is_a_usage_error_that_names_it() {
 fn ui_dist_without_ui_is_a_usage_error() {
     let runs = tempfile::tempdir().expect("temp dir");
     let dist = a_view_on_disk();
-    cli()
-        .args(["serve", "--runs-root"])
-        .arg(runs.path())
-        .arg("--ui-dist")
-        .arg(dist.path())
-        .assert()
-        .code(2)
-        .stderr(contains("--ui-dist"))
-        .stderr(contains("--ui"));
+    answer(
+        cli()
+            .args(["serve", "--runs-root"])
+            .arg(runs.path())
+            .arg("--ui-dist")
+            .arg(dist.path()),
+    )
+    .code(2)
+    .stderr_has("--ui-dist")
+    .stderr_has("--ui");
 }
 
 /// Where the build of this crate from its own packaged tree goes: under this
@@ -620,7 +620,7 @@ fn shared_build_dir() -> PathBuf {
 const FORWARDER: &str = "fn main() {
     let mut args = std::env::args_os().skip(1);
     let compiler = args.next().expect(\"Cargo passes the compiler\");
-    let status = std::process::Command::new(compiler).args(args).status()
+    let status = Command::new(compiler).args(args).status()
         .expect(\"run the compiler\");
     std::process::exit(status.code().unwrap_or(1));
 }
@@ -647,7 +647,7 @@ fn workspace_wrapper(target: &Path) -> PathBuf {
         "no-bundle-rustc.partial{}",
         std::env::consts::EXE_SUFFIX
     ));
-    let output = std::process::Command::new("rustc")
+    let output = Command::new("rustc")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(["--edition=2021", "-D", "warnings"])
         .arg(&source)
@@ -684,7 +684,7 @@ fn a_build_without_the_bundle() -> PathBuf {
     // — coverage instrumentation above all — is not what a host installing the
     // crate compiles it with, and the target directory is this one alone.
     let cargo_in = |dir: &Path| {
-        let mut command = std::process::Command::new(&cargo);
+        let mut command = Command::new(&cargo);
         command.current_dir(dir);
         for variable in [
             "RUSTFLAGS",
@@ -756,7 +756,7 @@ fn a_build_without_the_bundle() -> PathBuf {
     if tree.exists() {
         fs::remove_dir_all(&tree).expect("clear the last unpacked tree");
     }
-    let mut unpack = std::process::Command::new("tar");
+    let mut unpack = Command::new("tar");
     unpack
         .current_dir(&packages)
         .args(["-xzf", &format!("{crate_dir}.crate")]);
@@ -816,25 +816,23 @@ fn a_build_without_the_bundle_refuses_ui_naming_what_is_missing() {
     let (_workspace, runs) = fixture_run::workspace();
     fixture_run::write(&runs, fixture_run::RUN_ID);
 
-    Command::new(&binary)
-        .args(["serve", "--runs-root"])
-        .arg(&runs)
-        .args(["--bind", "127.0.0.1:0", "--ui"])
-        .env_remove(onepipeline_ui::cli::SESSION_ENV)
-        // A binary that did not refuse would serve until killed; this bound
-        // turns that into a failed assertion rather than a hung suite.
-        .timeout(std::time::Duration::from_secs(30))
-        .assert()
-        .code(i32::from(onepipeline_ui::cli::EXIT_SOFTWARE))
-        .stdout("")
-        .stderr(contains(
-            "this build carries no browser view: it was built without the bundle at \
+    answer(
+        Command::new(&binary)
+            .args(["serve", "--runs-root"])
+            .arg(&runs)
+            .args(["--bind", "127.0.0.1:0", "--ui"])
+            .env_remove(onepipeline_ui::cli::SESSION_ENV),
+    )
+    .code(i32::from(onepipeline_ui::cli::EXIT_SOFTWARE))
+    .stdout_is_empty()
+    .stderr_has(
+        "this build carries no browser view: it was built without the bundle at \
              apps/dag-ui/dist",
-        ))
-        .stderr(contains(
-            "ACTION: serve a built view with --ui-dist DIR, or install a prebuilt \
+    )
+    .stderr_has(
+        "ACTION: serve a built view with --ui-dist DIR, or install a prebuilt \
              onepipeline-api of this release",
-        ));
+    );
 
     // Without the flag it is the read API, as every build is.
     let api = Serving::start_binary_with_args(

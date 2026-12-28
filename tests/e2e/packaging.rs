@@ -101,7 +101,7 @@ fn install(root: &Path, with_platform: bool) -> PathBuf {
     let launcher = npm_build(&["launcher", "--out", staging.to_str().expect("utf-8 path")]);
     copy_tree(&launcher, &modules.join("onepipeline-api-cli"));
     if with_platform {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         let sbom = root.join("onepipeline-api.cdx.json");
         fs::write(&sbom, MINIMAL_SBOM).expect("write the SBOM");
         let platform = npm_build(&[

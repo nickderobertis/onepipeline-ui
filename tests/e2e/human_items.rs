@@ -2629,7 +2629,7 @@ fn a_server_started_in_a_removed_directory_refuses_human_items_naming_why() {
     let (workspace, runs) = fixture_run::workspace();
     let gone = workspace.path().join("gone");
     std::fs::create_dir(&gone).expect("a directory to start in");
-    let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+    let binary = crate::answered::server_binary();
     // The shell enters the directory, removes it, and execs the server there,
     // which is the only way a process starts with a working directory that no
     // longer exists.

@@ -88,6 +88,8 @@ mod transcripts;
 mod ui;
 mod workspace_install;
 
+#[path = "../support/answered.rs"]
+mod answered;
 #[path = "../support/budget_corpus.rs"]
 mod budget_corpus;
 #[path = "../support/budget_host.rs"]

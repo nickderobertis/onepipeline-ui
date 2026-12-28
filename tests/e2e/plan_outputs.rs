@@ -389,7 +389,7 @@ fn a_non_text_template_root_is_refused_over_http() {
     fs::write(&wrapper, "#!/bin/sh\nexport ONEPIPELINE_TEMPLATE_ROOT=\"$(printf '\\377')\"\nexec \"$REAL_API\" \"$@\"\n").expect("a launcher passing non-text bytes");
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).expect("executable launcher");
     let (workspace, _runs) = fixture_run::workspace();
-    let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+    let binary = crate::answered::server_binary();
     let serving = Serving::start_binary_in_as_with_env(
         &wrapper,
         workspace,

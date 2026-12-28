@@ -227,7 +227,7 @@ impl Serving {
         environment: &[(&str, &str)],
         removed: &[String],
     ) -> Self {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         Self::spawn_from(
             &binary,
             workspace,
@@ -249,7 +249,7 @@ impl Serving {
         environment: &[(&str, &str)],
         removed: &[String],
     ) -> Self {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         Self::spawn_from(
             &binary,
             workspace,
@@ -271,7 +271,7 @@ impl Serving {
         removed: &[String],
         arguments: &[&str],
     ) -> Self {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         Self::spawn_from(
             &binary,
             workspace,
@@ -291,7 +291,7 @@ impl Serving {
         environment: &[(&str, &str)],
         removed: &[String],
     ) -> Self {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         Self::spawn_from(
             &binary,
             workspace,
@@ -347,7 +347,7 @@ impl Serving {
         session: Option<&str>,
         arguments: &[&str],
     ) -> Self {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         Self::spawn_from(
             &binary,
             workspace,
@@ -369,7 +369,7 @@ impl Serving {
         dir: &Path,
         environment: &[(&str, &str)],
     ) -> Self {
-        let binary = assert_cmd::cargo::cargo_bin("onepipeline-api");
+        let binary = crate::answered::server_binary();
         Self::spawn_in(
             &binary,
             workspace,

@@ -150,7 +150,14 @@ onebudgetspec-core = "0.4.5"
 # library writes, and a requirement string cannot say "the same release" — so
 # `tests/packaging.rs` reconciles the two edges the lockfile records instead.
 # Why the store is linked at all, and read without a lock: `src/AGENTS.md`.
-oneharness-core = "0.44.0"
+#
+# With the schema bundle it publishes for its SDK consumers, which only a test reads: the
+# history record's schema is where `oneharness` closes the two kinds an agent's own words
+# are streamed under, so `tests/contract.rs` holds `payload::graph::MESSAGE` and
+# `REASONING` to it. Turned on here rather than beside the tests because it adds one module
+# and no dependency, and no binary keeps what it does not call, while a feature only the
+# tests turn on has the engine compiled a second time for them.
+oneharness-core = { version = "0.44.0", features = ["sdk-schema"] }
 # The run record `oneagentgraph` writes for every graph it runs, linked rather
 # than re-read by hand: a session's `agent_role` is served only where that
 # record's `declared_members` names the member the session was stamped with, so
@@ -227,12 +234,15 @@ libc = "0.2"
 flate2 = "1.1"
 
 [dev-dependencies]
-assert_cmd = "2"
-# The reader of the dependency record `cargo auditable` embeds in a binary, so
-# the journey that holds the built server to the engine and plan-store
-# releases `Cargo.lock` resolves reads that record the way an auditor's tooling
-# does rather than through a second parser of its format.
-auditable-info = "0.10"
+# None of these may turn on a feature of a crate the server links that the server's own
+# build leaves off: cargo then compiles that crate and everything above it, the engine
+# included, a second time for the tests. `onebudgetspec-core`'s generator is the one
+# that does (docs/linux-cold-cache-timing.md).
+#
+# What finds the dependency record `cargo auditable` embeds in a binary, so the journey
+# that holds the built server to the engine and plan-store releases `Cargo.lock`
+# resolves reads the record an auditor's tooling does.
+auditable-extract = { version = "0.3", default-features = false }
 libc = "0.2"
 # The drift gate on the sibling vocabulary `src/payload.rs` reads from `onevcs`.
 # That library's `event` module is private, but it re-exports `EventKind` from
@@ -245,12 +255,6 @@ libc = "0.2"
 # release the linked engine's lock resolves (0.141.0 requires ^0.78.1); earlier
 # moves are in docs/engine-dependency-history.md.
 onevcs = "=0.78.1"
-# The same library the crate links above, with the schema bundle it publishes
-# for its SDK consumers: the history record's schema is where `oneharness`
-# closes the two kinds an agent's own words are streamed under, so
-# `tests/contract.rs` holds `payload::graph::MESSAGE` and `REASONING` to it.
-# A test-only feature, so the shipped binary compiles none of it.
-oneharness-core = { version = "0.44.0", features = ["sdk-schema"] }
 # The generator the budget journeys' and the read-latency timing's histories come from.
 onebudgetspec-core = { version = "0.4.5", features = ["testing"] }
 # The bus a run's channel lives on, for the journeys that write and read a
@@ -258,7 +262,6 @@ onebudgetspec-core = { version = "0.4.5", features = ["testing"] }
 # at the version the SDK's own requirement resolves to, so the tree links one
 # copy of this library rather than two.
 onemessagebus = "0.11.2"
-predicates = "3"
 # The store a host renders its tasks into, linked for the journey that launches
 # a run from a real rendering: `onetaskgraph task create --template-loader` is a
 # call into `Engine::create_task`, so a journey makes that call rather than
