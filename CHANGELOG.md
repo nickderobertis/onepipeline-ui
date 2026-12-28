@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.3](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.2...v0.102.3) - 2026-12-28
+
+### Performance
+
+- *(ci)* fit the Linux tests in 36 minutes without a build cache and restore that limit ([#988](https://github.com/nickderobertis/onepipeline-ui/pull/988))
+
 ## [0.102.2](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.1...v0.102.2) - 2026-12-28
 
 ### Added

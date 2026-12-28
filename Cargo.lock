@@ -2198,7 +2198,7 @@ dependencies = [
 
 [[package]]
 name = "onepipeline-ui"
-version = "0.102.2"
+version = "0.102.3"
 dependencies = [
  "auditable-extract",
  "axum",
