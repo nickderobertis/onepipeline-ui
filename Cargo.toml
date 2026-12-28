@@ -141,8 +141,9 @@ futures-core = "0.3"
 # pins the release `/healthz` reports off `onepipeline::VERSION`.
 # The budget history documents and the router that serves them, linked rather than
 # read through its program: `src/budgets/mod.rs` mounts the router and asks the same API
-# for each node's change, so this crate decides nothing about a budget.
-onebudgetspec-ui = "0.3.1"
+# for each node's change, so this crate decides nothing about a budget. Its one default
+# feature, `jemalloc`, is the allocator of its own program, which nothing here runs.
+onebudgetspec-ui = { version = "0.6.1", default-features = false }
 # The question and document types that API is made of. Its `testing` generator, a
 # test-only feature below, writes the journeys' histories.
 onebudgetspec-core = "0.4.5"

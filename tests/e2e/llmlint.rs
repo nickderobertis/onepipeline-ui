@@ -678,50 +678,16 @@ fn locked(name: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// What in the lock depends on `name` at `version`, spelled as the lock spells a
-/// dependency on one of several versions.
-fn dependents(name: &str, version: &str) -> Vec<String> {
-    let lock: toml::Table =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"))
-            .expect("Cargo.lock")
-            .parse()
-            .expect("TOML");
-    lock["package"]
-        .as_array()
-        .expect("packages")
-        .iter()
-        .filter(|package| {
-            package
-                .get("dependencies")
-                .and_then(toml::Value::as_array)
-                .is_some_and(|needs| {
-                    needs
-                        .iter()
-                        .any(|need| need.as_str() == Some(&format!("{name} {version}")))
-                })
-        })
-        .map(|package| package["name"].as_str().expect("a name").to_owned())
-        .collect()
-}
-
-/// The router links no onevcs and no llmlint-test: cargo refuses a build with two of
-/// the libgit2 an onevcs carries, so one it brought would keep it out of this server.
-/// The one onevcs beside the engine's was here before it, and is its provider's alone.
+/// One onevcs, the engine's: cargo refuses a build with two of the libgit2 an onevcs
+/// carries, and compiles a second onevcs that shares it whole. The routers bring
+/// neither one, nor an llmlint-test, nor the allocator of onebudgetspec-ui's program.
 #[test]
-fn the_lock_holds_the_engines_onevcs_and_only_onebudgetspecs_provider_brings_another() {
-    let engine = onevcs_the_engine_links();
-    let (engines, others): (Vec<_>, Vec<_>) = locked("onevcs")
-        .into_iter()
-        .partition(|(version, _)| *version == engine);
-    assert_eq!(engines.len(), 1);
-    for (version, _) in &others {
-        assert_eq!(
-            dependents("onevcs", version),
-            ["onebudgetspec-plugin-onevcs"],
-            "onevcs {version}"
-        );
-    }
+fn the_lock_holds_one_onevcs_and_nothing_only_a_routers_program_needs() {
+    assert_eq!(locked("onevcs").len(), 1);
     assert_eq!(locked("libgit2-sys").len(), 1);
+    for allocator in ["tikv-jemallocator", "tikv-jemalloc-sys"] {
+        assert_eq!(locked(allocator), [], "{allocator}");
+    }
     assert_eq!(locked("llmlint-test"), []);
     for released in ["llmlint", "llmlint-ui"] {
         let [(_, source)] = &locked(released)[..] else {
@@ -732,23 +698,6 @@ fn the_lock_holds_the_engines_onevcs_and_only_onebudgetspecs_provider_brings_ano
             "{released}"
         );
     }
-}
-
-/// The onevcs version `onepipeline` depends on in the lock.
-fn onevcs_the_engine_links() -> String {
-    let versions = locked("onevcs");
-    if let [(only, _)] = &versions[..] {
-        return only.clone();
-    }
-    versions
-        .into_iter()
-        .map(|(version, _)| version)
-        .find(|version| {
-            dependents("onevcs", version)
-                .iter()
-                .any(|dependent| dependent == "onepipeline")
-        })
-        .expect("the engine links an onevcs")
 }
 
 #[test]

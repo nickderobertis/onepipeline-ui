@@ -17,9 +17,3 @@
 # container only the variables it names) still vendor OpenSSL, and
 # test-linux's release rehearsal builds that same wheel.
 export OPENSSL_NO_VENDOR=1
-# JEMALLOC_OVERRIDE: take an empty archive for jemalloc rather than compiling it.
-# `onebudgetspec-ui` depends on it for the allocator of its own binary; this
-# repository links that crate's library, which names none, so no binary here holds
-# a symbol of it. Its configure and make were about 115 CPU-seconds a graph. A
-# binary that did come to need it fails to link, on undefined `_rjem_` symbols.
-export JEMALLOC_OVERRIDE="$PWD/scripts/no-jemalloc/libjemalloc.a"
