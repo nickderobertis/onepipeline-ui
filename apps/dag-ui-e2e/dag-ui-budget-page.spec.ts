@@ -1,6 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { budgetRow } from "./budget-locators";
-import { LANDED, LANDS, type Repository, RUN, STORY } from "./budget-story";
+import {
+  LANDED,
+  LANDS,
+  REPOSITORY,
+  type Repository,
+  RUN,
+  STORY,
+} from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
 
 /**
@@ -134,6 +141,120 @@ test("the sidebar opens every changed repository's budgets, each view at its own
   await expect(
     history(page).getByRole("heading", { name: "acme/app", level: 1 }),
   ).toBeVisible();
+});
+
+const STILL_WORSE = "/budgets#/budget/acme%2Fapp/budgets.yaml/still-worse";
+
+test("a point opens its commit, whose title leads to its host and whose node opens its own budgets", async ({
+  page,
+  context,
+}) => {
+  world = await startBudgetWorld("page-commit", { runs: [] });
+  const sha = world.write({
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  })[REPOSITORY]?.[LANDS];
+  if (sha === undefined) throw new Error("the story's change landed nowhere");
+  await page.goto(`${world.server.origin}${STILL_WORSE}`);
+  // llmlint: ignore[e2e_uses_accessible_selectors] a reader clicks a dot of the chart where they see it, and only the shared package's `data-part` says which dot is which commit's.
+  const point = history(page).locator(
+    `[data-part="point"][data-sha="${sha}"] circle`,
+  );
+  await point.click();
+  const popover = history(page).getByRole("dialog", {
+    name: `Commit ${sha.slice(0, 7)}`,
+  });
+  await expect(popover).toContainText(
+    /Committed \d{4}-\d\d-\d\d \d\d:\d\d UTC/u,
+  );
+
+  const title = popover.getByRole("link", { name: `commit ${LANDS}` });
+  const address = `https://example.test/${REPOSITORY}/commit/${sha}`;
+  await expect(title).toHaveAttribute("href", address);
+  const opens = context.waitForEvent("page");
+  const asks = context.waitForEvent("request", (request) =>
+    request.url().startsWith("https://example.test/"),
+  );
+  await title.click();
+  expect((await asks).url()).toBe(address);
+  await (await opens).close();
+  await expect(page).toHaveURL(/\/still-worse$/u);
+
+  // Read again from the keyboard: Escape closes it, and Enter opens the same one.
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await popover
+    .getByRole("link", { name: `Open node lands of ${RUN}` })
+    .click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("run") === RUN &&
+      url.searchParams.get("node") === "lands" &&
+      url.searchParams.get("tab") === "budgets",
+  );
+  await expect(page.getByRole("tab", { name: /^Budgets/u })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("another percentage redraws the expected range, says what it is, and changes no verdict", async ({
+  page,
+}) => {
+  world = await start("page-confidence");
+  await page.goto(`${world.server.origin}/budgets`);
+  const entry = page.getByRole("button", { name: /^Budgets/u });
+  const nav = page.getByRole("navigation", {
+    name: "Budget history navigation",
+  });
+  const open = history(page).getByRole("region", { name: /Open regressions/u });
+  const row = budgetRow(open, "still-worse");
+  await expect(row).toBeVisible();
+  await expect(entry).toContainText(/\d/u);
+  const said = async () => [
+    await entry.innerText(),
+    await nav.innerText(),
+    ...(await open.getByRole("listitem").allInnerTexts()),
+  ];
+  const before = await said();
+  const strip = row.getByRole("img", { name: /Expected range/u });
+  const recorded = await strip.getAttribute("aria-label");
+
+  await row.getByRole("link", { name: "still-worse", exact: true }).click();
+  const chart = history(page).getByRole("figure");
+  const percentage = chart.getByRole("combobox", { name: "Expected range" });
+  const explained = async (percent: string) => {
+    await chart
+      .getByRole("button", { name: "About the expected range" })
+      .focus();
+    await expect(chart.getByRole("tooltip")).toHaveText(
+      `Prediction interval at ${percent}: where the next result should fall ${percent} of the time if nothing changed.`,
+    );
+  };
+  // llmlint: ignore[e2e_uses_accessible_selectors] how tall each range is drawn is the property under test, and only the shared package's `data-part` says which shape is one: the chart is one image to a reader.
+  const bands = chart.locator('[data-part="band"]');
+  const heights = () =>
+    bands.evaluateAll((shapes) =>
+      shapes.map((shape) => shape.getBoundingClientRect().height),
+    );
+  const verdict = history(page).getByRole("list", { name: "Regressions" });
+  await explained("99.7%");
+  const [drawn, regressions] = [await heights(), await verdict.innerText()];
+  expect(drawn).toHaveLength(2);
+
+  await percentage.selectOption("80%");
+  await explained("80%");
+  const redrawn = await heights();
+  expect(redrawn).toHaveLength(drawn.length);
+  for (const [at, height] of redrawn.entries())
+    expect(height).toBeLessThan((drawn[at] ?? 0) * 0.7);
+  expect(await verdict.innerText()).toBe(regressions);
+
+  // The choice holds over the page: the list is drawn by it too, and says what it did.
+  await page.goBack();
+  await expect(strip).not.toHaveAttribute("aria-label", recorded ?? "");
+  expect(await said()).toEqual(before);
 });
 
 test("a repository whose results cannot be read is said on the page, with why", async ({

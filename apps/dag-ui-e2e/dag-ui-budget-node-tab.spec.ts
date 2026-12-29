@@ -7,6 +7,7 @@ import {
   budgetTile,
   cardLine,
   drawing,
+  expectAsRecorded,
   budgetRow as row,
   rowsReading,
 } from "./budget-locators";
@@ -174,6 +175,16 @@ test("every budget is drawn where its own numbers put it, worse always to the ri
   expect(budgets).toContain("still-worse");
   for (const budget of budgets)
     expectOnOneScale(budget, await drawn(list, budget));
+
+  // Each at the range its repository's own setting made, which no choice elsewhere moves.
+  const served = await fetch(
+    `${world.server.origin}/api/v2/runs/${RUN}/nodes/one/budgets`,
+  );
+  const { change } = await served.json();
+  await expectAsRecorded(
+    list,
+    change.rows.filter(({ id }: { id: string }) => budgets.includes(id)),
+  );
 
   // The value drawn is this node's own result, not another node's or the base's.
   expect((await drawn(list, "steady-3")).value).toBe(160);

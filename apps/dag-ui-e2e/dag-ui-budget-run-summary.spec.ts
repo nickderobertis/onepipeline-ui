@@ -4,6 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   cardLine,
   drawing,
+  expectAsRecorded,
   rowsReading,
   budgetTile as tile,
 } from "./budget-locators";
@@ -110,6 +111,12 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
   const list = page.getByRole("list", { name: "Budgets this run changed" });
   await expect(rowsReading(list, "Worse")).toHaveCount(worse);
   await expect(rowsReading(list, "Better")).toHaveCount(better);
+
+  const served = await fetch(
+    `${world.server.origin}/api/v2/runs/${RUN}/budgets`,
+  );
+  const { moved } = await served.json();
+  await expectAsRecorded(list, moved);
 
   // Each row's baseline, value and drawing stand on one line with its change.
   for (const row of await rows(page).all()) {
