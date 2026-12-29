@@ -9,7 +9,7 @@ import e2eConfig from "./playwright.config";
  *
  * It reuses `playwright.config.ts`'s configuration object wholesale rather than
  * describing servers of its own. That is the point — everything two concurrent runs
- * must not share is chosen there, per run, by asking the kernel for free ports and
+ * must not share is chosen there, per run, by finding free ports and
  * making a fixture directory of its own, and a gallery config that restated any of it
  * would reintroduce exactly the fixed ports and shared fixture path that choice
  * replaced. Importing the module runs that choice, so `just dag-ui-screens` twice at
