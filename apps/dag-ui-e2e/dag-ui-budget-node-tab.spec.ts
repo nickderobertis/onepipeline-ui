@@ -275,137 +275,163 @@ test("what became of each regression is said with the commit that ended it", asy
   ).toHaveCount(0);
 });
 
-test("thousands of results open on the largest changes, and any one is found", async ({
-  page,
-}) => {
+test.describe("a node with thousands of results", () => {
   // More than the most one page holds, so that a look reads several again.
   const MOVED = NODE_BUDGETS_PAGE_MAX + 30;
   const TOTAL = 1500;
-  world = await startBudgetWorld("tab-thousands", {
-    repositories: [
-      {
-        repository: REPOSITORY,
-        commits: 12,
-        budgets: [{ id: "steady", mean: 100, noise: 2, count: TOTAL }],
-        changes: [
-          {
-            ref: "work/many",
-            head: head("b"),
-            at: 11,
-            // Every one worse, the higher its number the more.
-            values: Object.fromEntries(
-              Array.from({ length: MOVED }, (_, at) => [
-                `steady-${at}`,
-                130 + at,
-              ]),
-            ),
-            measured: TOTAL - 40,
-          },
-        ],
-      },
-    ],
-    runs: [
-      {
-        run: RUN,
-        nodes: [
-          {
-            id: "many",
-            repository: HOSTED,
-            heads: [head("b")],
-            settled: true,
-            checked: true,
-          },
-        ],
-      },
-    ],
+  // One world for both journeys, which only read it: writing and judging this many
+  // results takes a loaded runner half a minute, which is no journey's to wait out.
+  let thousands: BudgetWorld | undefined;
+  test.beforeAll(async () => {
+    thousands = await startBudgetWorld("tab-thousands", {
+      repositories: [
+        {
+          repository: REPOSITORY,
+          commits: 12,
+          budgets: [{ id: "steady", mean: 100, noise: 2, count: TOTAL }],
+          changes: [
+            {
+              ref: "work/many",
+              head: head("b"),
+              at: 11,
+              // Every one worse, the higher its number the more.
+              values: Object.fromEntries(
+                Array.from({ length: MOVED }, (_, at) => [
+                  `steady-${at}`,
+                  130 + at,
+                ]),
+              ),
+              measured: TOTAL - 40,
+            },
+          ],
+        },
+      ],
+      runs: [
+        {
+          run: RUN,
+          nodes: [
+            {
+              id: "many",
+              repository: HOSTED,
+              heads: [head("b")],
+              settled: true,
+              checked: true,
+            },
+          ],
+        },
+      ],
+    });
+    await thousands.judged();
   });
-  const { origin } = world.server;
-  await world.judged();
-  await page.goto(`${origin}${tabOf("many")}`);
-  const list = changed(page);
-  await expect(list.getByRole("listitem")).toHaveCount(100);
-  await expect(list.getByRole("listitem").first()).toContainText(
-    /^steady-5\d\d/u,
-  );
-  await expect(panel(page)).toContainText(`of ${TOTAL.toLocaleString("en")}`);
-
-  // A look that reads the list again while its next page is on the way takes that
-  // page's place, and leaves the list as long as it was: it still goes on.
-  const isRead = (url: string) =>
-    new URL(url).pathname.endsWith("/nodes/many/budgets");
-  const isNextPage = (url: URL) =>
-    isRead(url.href) && url.searchParams.has("cursor");
-  let arrive = () => {};
-  const arrives = new Promise<void>((resolve) => {
-    arrive = resolve;
+  test.afterAll(async () => {
+    await thousands?.server.stop();
   });
-  // llmlint: ignore[e2e_not_mocked] the server's own answer is what arrives, only later: one page held on the network behind the look, an order no corpus can make two reads of one server take.
-  await page.route(isNextPage, async (route) => {
-    await arrives;
-    await route.continue();
-  });
-  const onItsWay = page.waitForRequest((request) =>
-    isNextPage(new URL(request.url())),
-  );
-  await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
-  await onItsWay;
-  const readAgain = page.waitForResponse(
-    (response) =>
-      isRead(response.url()) && !isNextPage(new URL(response.url())),
-  );
-  await panel(page)
-    .getByRole("button", { name: "Look for newer budget results" })
-    .click();
-  await (await readAgain).finished();
-  arrive();
 
-  // The rest arrives as the end is scrolled near, and then there is no more.
-  for (const held of [100, 200, 300, 400, 500]) {
-    await expect(list.getByRole("listitem")).toHaveCount(held);
-    await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
-  }
-  await expect(list.getByRole("listitem")).toHaveCount(MOVED);
-
-  // A look reads every one of them again, past what one page holds.
-  const rest = page.waitForResponse((response) => {
-    const { pathname, searchParams } = new URL(response.url());
-    return (
-      pathname.endsWith("/nodes/many/budgets") && searchParams.has("cursor")
+  /** The node's tab, open on the first page of its largest changes. */
+  const opened = async (page: Page) => {
+    await page.goto(`${thousands?.server.origin}${tabOf("many")}`);
+    const list = changed(page);
+    await expect(list.getByRole("listitem")).toHaveCount(100);
+    await expect(list.getByRole("listitem").first()).toContainText(
+      /^steady-5\d\d/u,
     );
-  });
-  await panel(page)
-    .getByRole("button", { name: "Look for newer budget results" })
-    .click();
-  expect((await rest).ok()).toBe(true);
-  await expect(list.getByRole("listitem")).toHaveCount(MOVED);
+    await expect(panel(page)).toContainText(`of ${TOTAL.toLocaleString("en")}`);
+    return list;
+  };
 
-  // Any one of them is found by its name, moved or not.
-  await panel(page)
-    .getByRole("searchbox", { name: "Find a budget" })
-    .fill("steady-1417");
-  const matching = panel(page).getByRole("list", { name: "Matching budgets" });
-  await expect(matching.getByRole("listitem")).toHaveCount(1);
-  await expect(matching).toContainText("Normal");
-  await panel(page)
-    .getByRole("searchbox", { name: "Find a budget" })
-    .fill("no-such-budget");
-  await expect(panel(page)).toContainText(
-    "No budget matches “no-such-budget”.",
-  );
-  await panel(page).getByRole("searchbox", { name: "Find a budget" }).fill("");
+  test("thousands of results open on the largest changes, and any one is found", async ({
+    page,
+  }) => {
+    await opened(page);
 
-  // What was not measured is counted, and listed with why once asked for.
-  await panel(page).getByText("40 not measured", { exact: true }).click();
-  const unmeasured = panel(page).getByRole("list", {
-    name: "Budgets not measured",
+    // Any one of them is found by its name, moved or not.
+    await panel(page)
+      .getByRole("searchbox", { name: "Find a budget" })
+      .fill("steady-1417");
+    const matching = panel(page).getByRole("list", {
+      name: "Matching budgets",
+    });
+    await expect(matching.getByRole("listitem")).toHaveCount(1);
+    await expect(matching).toContainText("Normal");
+    await panel(page)
+      .getByRole("searchbox", { name: "Find a budget" })
+      .fill("no-such-budget");
+    await expect(panel(page)).toContainText(
+      "No budget matches “no-such-budget”.",
+    );
+    await panel(page)
+      .getByRole("searchbox", { name: "Find a budget" })
+      .fill("");
+
+    // What was not measured is counted, and listed with why once asked for.
+    await panel(page).getByText("40 not measured", { exact: true }).click();
+    const unmeasured = panel(page).getByRole("list", {
+      name: "Budgets not measured",
+    });
+    await expect(unmeasured.getByRole("listitem")).toHaveCount(40);
+    const first = unmeasured.getByRole("listitem").first();
+    await expect(first).toContainText("No result");
+    await first
+      .getByRole("button", { name: /^Why steady-\d+ is not measured$/u })
+      .focus();
+    await expect(first.getByRole("tooltip")).not.toBeEmpty();
   });
-  await expect(unmeasured.getByRole("listitem")).toHaveCount(40);
-  const first = unmeasured.getByRole("listitem").first();
-  await expect(first).toContainText("No result");
-  await first
-    .getByRole("button", { name: /^Why steady-\d+ is not measured$/u })
-    .focus();
-  await expect(first.getByRole("tooltip")).not.toBeEmpty();
+
+  test("a look reads thousands of results again, past what one page holds", async ({
+    page,
+  }) => {
+    const list = await opened(page);
+
+    // A look that reads the list again while its next page is on the way takes that
+    // page's place, and leaves the list as long as it was: it still goes on.
+    const isRead = (url: string) =>
+      new URL(url).pathname.endsWith("/nodes/many/budgets");
+    const isNextPage = (url: URL) =>
+      isRead(url.href) && url.searchParams.has("cursor");
+    let arrive = () => {};
+    const arrives = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    // llmlint: ignore[e2e_not_mocked] the server's own answer is what arrives, only later: one page held on the network behind the look, an order no corpus can make two reads of one server take.
+    await page.route(isNextPage, async (route) => {
+      await arrives;
+      await route.continue();
+    });
+    const onItsWay = page.waitForRequest((request) =>
+      isNextPage(new URL(request.url())),
+    );
+    await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+    await onItsWay;
+    const readAgain = page.waitForResponse(
+      (response) =>
+        isRead(response.url()) && !isNextPage(new URL(response.url())),
+    );
+    await panel(page)
+      .getByRole("button", { name: "Look for newer budget results" })
+      .click();
+    await (await readAgain).finished();
+    arrive();
+
+    // The rest arrives as the end is scrolled near, and then there is no more.
+    for (const held of [100, 200, 300, 400, 500]) {
+      await expect(list.getByRole("listitem")).toHaveCount(held);
+      await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+    }
+    await expect(list.getByRole("listitem")).toHaveCount(MOVED);
+
+    // A look reads every one of them again, past what one page holds.
+    const rest = page.waitForResponse((response) => {
+      const { pathname, searchParams } = new URL(response.url());
+      return (
+        pathname.endsWith("/nodes/many/budgets") && searchParams.has("cursor")
+      );
+    });
+    await panel(page)
+      .getByRole("button", { name: "Look for newer budget results" })
+      .click();
+    expect((await rest).ok()).toBe(true);
+    await expect(list.getByRole("listitem")).toHaveCount(MOVED);
+  });
 });
 
 test("an answer that arrives after a newer search's does not take its place", async ({
