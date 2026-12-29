@@ -119,6 +119,13 @@ async function checkView(
   return marked;
 }
 
+/**
+ * Leave the view on `page` while its server still answers. A mark is reached before
+ * the rest of the app has loaded, and a page that loses its server then loads itself
+ * again, which would interrupt whatever the journey opened next.
+ */
+const leave = (page: Page) => page.goto("about:blank");
+
 let world: World;
 test.beforeAll(() => {
   world = buildWorld(undefined, "settled");
@@ -140,8 +147,8 @@ test("every first-screen value on a settled run equals its documents, on each vi
   for (const view of ["graph", "overall", "node"] as const) {
     const served = await serve(world);
     try {
-      await page.goto("about:blank");
       await openView(page, served, view);
+      await leave(page);
     } finally {
       await stop(served);
     }
@@ -154,8 +161,8 @@ test("a small settled run's first screens equal its documents", async ({
   for (const view of ["graph", "overall"] as const) {
     const served = await serve(world);
     try {
-      await page.goto("about:blank");
       await checkView(page, served, view, world.facts.smallRun, undefined);
+      await leave(page);
     } finally {
       await stop(served);
     }
@@ -177,9 +184,9 @@ test("real reasons and awaits are drawn on the first screen, and Turns only as l
       card.name?.startsWith(`${world.facts.large.heldNode}:`),
     );
     expect(held?.awaits).toContain("awaits");
+    await leave(page);
     await stop(served);
     served = await serve(world);
-    await page.goto("about:blank");
     const overall = await openView(page, served, "overall");
     expect(overall.state?.turns?.value).toBe("Loading…");
   } finally {
@@ -461,7 +468,6 @@ test("the settled large run's first screens equal its complete documents", async
     for (const view of ["graph", "overall", "node"] as const) {
       const served = await serve(large);
       try {
-        await page.goto("about:blank");
         await checkView(
           page,
           served,
@@ -472,6 +478,7 @@ test("the settled large run's first screens equal its complete documents", async
           // settled run's documents are one reading, compared by all three.
           (on, run, node) => settledDocuments(large, on, run, node),
         );
+        await leave(page);
       } finally {
         await stop(served);
       }
