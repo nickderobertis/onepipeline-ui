@@ -147,11 +147,8 @@ test("the sidebar opens every changed repository's budgets, each view at its own
 
 const STILL_WORSE = "/budgets#/budget/acme%2Fapp/budgets.yaml/still-worse";
 
-test("a point opens its commit, whose title leads to its host and whose node opens its own budgets", async ({
-  page,
-  context,
-}) => {
-  world = await startBudgetWorld("page-commit", { runs: [] });
+async function openLandedPoint(page: Page, name: string) {
+  world = await startBudgetWorld(name, { runs: [] });
   const sha = world.write({
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
@@ -166,6 +163,17 @@ test("a point opens its commit, whose title leads to its host and whose node ope
   const popover = history(page).getByRole("dialog", {
     name: `Commit ${sha.slice(0, 7)}`,
   });
+  const node = popover.getByRole("link", {
+    name: `Open node lands of ${RUN}`,
+  });
+  return { sha, popover, node };
+}
+
+test("a point opens its commit, whose title leads to its host and whose node opens its own budgets", async ({
+  page,
+  context,
+}) => {
+  const { sha, popover, node } = await openLandedPoint(page, "page-commit");
   await expect(popover).toContainText(
     /Committed \d{4}-\d\d-\d\d \d\d:\d\d UTC/u,
   );
@@ -186,9 +194,7 @@ test("a point opens its commit, whose title leads to its host and whose node ope
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
   await page.keyboard.press("Enter");
-  await popover
-    .getByRole("link", { name: `Open node lands of ${RUN}` })
-    .click();
+  await node.click();
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("run") === RUN &&
@@ -204,16 +210,9 @@ test("a point opens its commit, whose title leads to its host and whose node ope
 test("a chart's popover, cursor labels and percentage take the app's colours and stay readable, in light and in dark", async ({
   page,
 }) => {
-  world = await startBudgetWorld("page-themes", {
-    repositories: [STORY],
-    runs: [{ run: RUN, nodes: [LANDED] }],
-  });
-  await page.goto(`${world.server.origin}${STILL_WORSE}`);
+  const { popover, node } = await openLandedPoint(page, "page-themes");
   const chart = history(page).getByRole("figure");
-  // The cursor rests on the newest measurement, whose commit its label names.
-  await chart.getByRole("button", { name: /^Commit /u }).click();
-  const popover = chart.getByRole("dialog", { name: /^Commit /u });
-  await expect(popover.getByText(/^Committed /u)).toBeVisible();
+  await expect(node).toBeVisible();
   // llmlint: ignore[e2e_uses_accessible_selectors] the box a label's words stand in is what is measured, and only the shared package's own mark says which box is a cursor label.
   const labels = chart.locator("[data-cursor-label]");
   await expect(labels).toHaveCount(2);
@@ -224,7 +223,8 @@ test("a chart's popover, cursor labels and percentage take the app's colours and
     percentage: chart.getByRole("combobox", { name: "Expected range" }),
   };
 
-  const app = page.locator("html");
+  // The palette is read outside the library's own elements, which could redefine it.
+  const app = page.getByRole("button", { name: /^Budgets/u });
   const cards: string[] = [];
   for (const theme of ["dark", "light"]) {
     // llmlint: ignore[tests_mirror_real_usage] the page ships no theme control: it is served dark, and the design system's light palette is the document without its `dark` class, which is the palette this criterion names; every colour is then read from what the browser rendered.
@@ -249,16 +249,14 @@ test("a chart's popover, cursor labels and percentage take the app's colours and
       expect(await computedColour(part, "border-top-color"), which).toEqual(
         border,
       );
-      // Each element with words of its own, whatever colour it gives them.
-      const worded =
-        name === "percentage"
-          ? [part]
-          : await part
-              .locator("xpath=descendant-or-self::*[text()[normalize-space()]]")
-              .filter({ visible: true })
-              .all();
-      expect(worded.length, which).toBeGreaterThan(0);
-      for (const words of worded) {
+      // A text locator passes over an element whose words stand beside a child's, as a link's do.
+      const inside = await part
+        .getByText(/\S/u)
+        .or(part.getByRole("link"))
+        .or(part.getByRole("button"))
+        .filter({ visible: true })
+        .all();
+      for (const words of [part, ...inside]) {
         const behind = await backdrop(words);
         expect(
           contrast(over(await computedColour(words, "color"), behind), behind),
@@ -267,7 +265,7 @@ test("a chart's popover, cursor labels and percentage take the app's colours and
       }
     }
     for (const leads of [
-      popover.getByRole("link", { name: /^commit /u }),
+      popover.getByRole("link", { name: `commit ${LANDS}` }),
       parts["time label"].getByRole("button"),
     ])
       expect(await computedColour(leads, "color"), theme).toEqual(link);
