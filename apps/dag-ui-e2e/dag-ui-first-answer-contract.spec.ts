@@ -140,9 +140,9 @@ async function opened(page: Page) {
     if (route.request().method() !== "POST") return route.continue();
     const response = await route.fetch();
     const answer: unknown = await response.json();
-    // Only a page's first answer: the app subscribes again as a person moves.
-    const alter = held.alter;
-    held.alter = undefined;
+    // Every answer until the next pass: a page that lost its code to a dropped
+    // connection loads again, and asks for its first answer again.
+    const { alter } = held;
     held.received ??= answer;
     await route.fulfill({
       response,

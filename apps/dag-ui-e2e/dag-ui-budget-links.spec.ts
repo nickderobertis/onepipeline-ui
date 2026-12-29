@@ -96,6 +96,7 @@ test("a commit's node is asked for again after the question failed", async ({
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await world.judged();
   // llmlint: ignore[e2e_not_mocked] no answer is made up: the connection is dropped, as a network does, and only for this question, which no stopped server can do while the page's other reads succeed.
   await page.route(
     "**/api/v2/commit-nodes*",

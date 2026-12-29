@@ -166,6 +166,7 @@ test("a host that cannot be reached is said on the card, with why", async ({
     "cannot be reached",
   );
   world.reachable(true);
+  await world.judged();
   await page.reload();
   await expect(line(page, "lands")).toContainText("3 worse");
 });

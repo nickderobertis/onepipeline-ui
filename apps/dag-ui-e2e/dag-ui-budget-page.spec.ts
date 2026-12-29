@@ -277,6 +277,7 @@ test("another percentage redraws the expected range, says what it is, and change
   page,
 }) => {
   world = await start("page-confidence");
+  await world.judged();
   await page.goto(`${world.server.origin}/budgets`);
   const entry = page.getByRole("button", { name: /^Budgets/u });
   const nav = page.getByRole("navigation", {
@@ -341,9 +342,15 @@ test("a repository whose results cannot be read is said on the page, with why", 
   // The look reads for the first time what the page could not, so it finds nothing
   // changed; the page reads again what had failed all the same.
   world.reachable(true);
+  // It asks the host about three repositories, seconds on a busy machine, and the page
+  // has nothing to show before it is answered.
+  const looked = page.waitForResponse((response) =>
+    response.url().endsWith("/budgets/refresh"),
+  );
   await history(page)
     .getByRole("button", { name: "Look for newer results" })
     .click();
+  await (await looked).finished();
   await expect(budgetRow(history(page), "still-worse").first()).toBeVisible();
 });
 
@@ -381,6 +388,7 @@ test("the number beside the page's name follows what a look finds, on a run and 
     { quietSeconds: 1 },
   );
   world = served;
+  await served.judged();
   // The server's own quiet time, in which a second look finds what the first did.
   const quietPasses = () => page.waitForTimeout(1_100);
   const entry = page.getByRole("button", { name: /^Budgets/u });
@@ -419,6 +427,7 @@ test("the number beside the page's name follows what a look finds, on a run and 
 
 test("no row reaches past its card beside the sidebar", async ({ page }) => {
   world = await start("page-width");
+  await world.judged();
   await page.goto(`${world.server.origin}/budgets`);
   const rows = history(page)
     .getByRole("listitem")
@@ -442,6 +451,7 @@ test.describe("on a phone", () => {
     page,
   }) => {
     world = await start("page-phone");
+    await world.judged();
     await page.goto(`${world.server.origin}/budgets`);
     const row = budgetRow(history(page), "still-worse").first();
     const fold = row.getByRole("button", { name: /still-worse/u });

@@ -375,6 +375,12 @@ fn every_linux_target_the_release_builds_is_handed_to_its_own_manylinux_image() 
                 "{target}: docker got {expected}; it got {args:?}"
             );
         }
+        // A bridge's interface coming and going has Chromium drop the requests of the
+        // browser journeys test-linux runs beside this build.
+        assert!(
+            args.windows(2).any(|pair| pair == ["--network", "host"]),
+            "{target}: the container adds no interface to its host; docker got {args:?}"
+        );
         let calls = container_calls(&dir);
         let cargo_target = format!("target/wheel-{target}");
         for expected in [
