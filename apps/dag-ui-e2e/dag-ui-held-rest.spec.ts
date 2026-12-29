@@ -301,3 +301,52 @@ test("a node's first screen stamps each transcript row with the moment the app d
     await server.stop();
   }
 });
+
+/** Lose the view's code to a dropped connection `times` times over, and count its page's loads. */
+async function losing(page: Page, times: number) {
+  const seen = { lost: 0, loads: 0 };
+  page.on("load", () => {
+    seen.loads += 1;
+  });
+  // llmlint: ignore-block[e2e_not_mocked] nothing answers in the server's place: the connection carrying one of the view's scripts is dropped, as Chromium drops every one in flight when its machine changes network, and each later request reaches the real server.
+  await page.route("**/assets/mount-*.js", (route) => {
+    if (seen.lost === times) return route.continue();
+    seen.lost += 1;
+    return route.abort("connectionreset");
+  });
+  // llmlint: ignore-end[e2e_not_mocked]
+  return seen;
+}
+
+test("a run whose view's code is lost to a dropped connection opens all the same", async ({
+  page,
+}) => {
+  const server = await startFixtureServer("held-rest", []);
+  try {
+    const seen = await losing(page, 1);
+    await page.goto(`${server.origin}${BOOKMARKS.graph()}`);
+    await expect(page.getByRole("tab", { name: "Graph" })).toBeVisible();
+    expect(seen).toEqual({ lost: 1, loads: 2 });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("a page whose code cannot be fetched loads again once, and a person's own reload tries afresh", async ({
+  page,
+}) => {
+  const server = await startFixtureServer("held-rest", []);
+  try {
+    const seen = await losing(page, 3);
+    const unfetched = page.waitForEvent("pageerror");
+    await page.goto(`${server.origin}${BOOKMARKS.graph()}`);
+    expect((await unfetched).message).toContain("dynamically imported module");
+    expect(seen).toEqual({ lost: 2, loads: 2 });
+    // The next load loses it a third time, and has its one more try to open with.
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Graph" })).toBeVisible();
+    expect(seen).toEqual({ lost: 3, loads: 4 });
+  } finally {
+    await server.stop();
+  }
+});

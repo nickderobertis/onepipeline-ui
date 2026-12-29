@@ -166,6 +166,33 @@ async function firstRead(address: FirstAddress): Promise<FirstRead> {
   }
 }
 
+/** Set while a page loads again for the app's code, so that it does so once. */
+const LOADING_AGAIN = "dag-ui-loading-again";
+
+/**
+ * The rest of the app. Its code can be lost on the way, as every request in flight is
+ * when the reader's machine changes network, and a browser answers a module it failed
+ * to fetch with that failure for as long as the page lives: only loading the page again
+ * asks for it again. It does so once, and a second failure is thrown.
+ */
+async function loadApp(): Promise<typeof import("./app/mount")> {
+  try {
+    const app = await import("./app/mount");
+    window.sessionStorage.removeItem(LOADING_AGAIN);
+    return app;
+  } catch (caught) {
+    const again = window.sessionStorage.getItem(LOADING_AGAIN) === null;
+    if (!again) {
+      window.sessionStorage.removeItem(LOADING_AGAIN);
+      throw caught;
+    }
+    window.sessionStorage.setItem(LOADING_AGAIN, "true");
+    window.location.reload();
+    // The page is on its way out: nothing is to be drawn in it.
+    return new Promise(() => {});
+  }
+}
+
 /**
  * The page's entry. A run's address draws its first screen from one read and then
  * fetches the rest of the app, the canvas and sidebar included, which takes that same
@@ -179,7 +206,7 @@ async function start(): Promise<void> {
     window.location.pathname,
   );
   if (address === undefined) {
-    const { mountApp } = await import("./app/mount");
+    const { mountApp } = await loadApp();
     mountApp(element, undefined, undefined);
     return;
   }
@@ -200,7 +227,7 @@ async function start(): Promise<void> {
       drawn.render(<FirstScreen address={address} answer={checked} />);
     }
   }
-  const { mountApp } = await import("./app/mount");
+  const { mountApp } = await loadApp();
   mountApp(
     element,
     transcript === undefined ? read : { ...read, transcript: transcript() },
