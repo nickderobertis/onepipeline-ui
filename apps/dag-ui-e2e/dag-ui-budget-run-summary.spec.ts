@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { runBudgetsSchema } from "@onepipeline-ui/dag-model";
 import { expect, type Page, test } from "@playwright/test";
 import {
   cardLine,
@@ -115,7 +116,7 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
   const served = await fetch(
     `${world.server.origin}/api/v2/runs/${RUN}/budgets`,
   );
-  const { moved } = await served.json();
+  const { moved } = runBudgetsSchema.parse(await served.json());
   await expectAsRecorded(list, moved);
 
   // Each row's baseline, value and drawing stand on one line with its change.

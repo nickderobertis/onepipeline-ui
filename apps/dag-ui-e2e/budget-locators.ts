@@ -1,3 +1,4 @@
+import type { BudgetRow } from "@onepipeline-ui/dag-model";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -41,18 +42,10 @@ export const budgetsOf = async (rows: Locator): Promise<readonly string[]> =>
 /** Where a budget's value stands in its expected range, drawn. */
 export const drawing = (row: Locator): Locator => row.getByRole("img");
 
-/** A budget's value and expected range, as its document states them. */
-export interface Recorded {
-  readonly id: string;
-  readonly state: string;
-  readonly current?: number | null;
-  readonly baseline?: { readonly low: number; readonly high: number } | null;
-}
-
 /** `list` draws `recorded` in its order, each with the value, range and verdict it states. */
 export async function expectAsRecorded(
   list: Locator,
-  recorded: readonly Recorded[],
+  recorded: readonly BudgetRow[],
 ): Promise<void> {
   const lines = list.getByRole("listitem");
   await expect(lines).toHaveCount(recorded.length);
