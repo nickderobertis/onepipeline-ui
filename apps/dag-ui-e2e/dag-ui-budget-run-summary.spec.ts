@@ -216,6 +216,7 @@ test("a run whose budgets cannot be read says so, and shows them once they can",
   await expect(tile(page)).toContainText("Budgets unavailable");
   await expect(rows(page)).toHaveCount(0);
   world.reachable(true);
+  await world.judged();
   await page
     .getByRole("button", { name: "Look for newer budget results" })
     .click();
@@ -227,6 +228,7 @@ test("what a run did stays on screen when it cannot be read again, which is said
   page,
 }) => {
   world = await start("run-summary-reread");
+  await world.judged();
   const settings = join(
     world.server.workspace,
     "config/onebudgetspec/config.yaml",
@@ -278,6 +280,7 @@ test.describe("on a phone", () => {
     page,
   }) => {
     world = await start("run-summary-phone");
+    await world.judged();
     await page.goto(`${world.server.origin}${OVERALL}`);
     const fold = rows(page)
       .first()

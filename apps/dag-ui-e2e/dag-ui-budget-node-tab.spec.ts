@@ -683,6 +683,7 @@ test("a node is judged by its own result's settings until a variable says otherw
   };
 
   world = await worldOf("tab-settings", {});
+  await world.judged();
   const saved = await read(world);
   for (const text of saved.settings)
     expect(text).toMatch(/Expected range\s+99\.9% \(project/u);
@@ -691,6 +692,7 @@ test("a node is judged by its own result's settings until a variable says otherw
   world = await worldOf("tab-settings-variable", {
     ONEBUDGETSPEC_ANALYSIS__CONFIDENCE: "0.5",
   });
+  await world.judged();
   const told = await read(world);
   for (const text of told.settings)
     expect(text).toMatch(/Expected range\s+50% \(variable/u);
@@ -704,6 +706,7 @@ test("a node with no budgets has no tab for them, unless its address asks for it
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED, { id: "thinking", settled: true }] }],
   });
+  await world.judged();
   const { origin } = world.server;
   const tab = page.getByRole("tab", { name: /^Budgets/u });
   const read = page.waitForResponse((response) =>
@@ -747,6 +750,7 @@ test("a run whose budgets were refused says why on a node's tab, and shows them 
   await expect(panel(page).getByRole("tooltip")).toContainText("repositories");
 
   writeFileSync(settings, working);
+  await world.judged();
   await panel(page)
     .getByRole("button", { name: "Look for newer budget results" })
     .click();
@@ -764,6 +768,7 @@ test("a node whose budgets cannot be read says why on its tab", async ({
   await page.goto(`${world.server.origin}${tabOf("lands")}`);
   await expect(panel(page)).toContainText("Budgets unavailable");
   world.reachable(true);
+  await world.judged();
   await panel(page)
     .getByRole("button", { name: "Look for newer budget results" })
     .click();
