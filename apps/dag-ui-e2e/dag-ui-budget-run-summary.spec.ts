@@ -79,6 +79,7 @@ test("a run's tile and its ranked list say what its nodes did to budgets", async
   page,
 }) => {
   world = await start("run-summary");
+  await world.judged();
   await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
   const line = (node: string) => cardLine(page, node);
   await expect(line("lands")).toContainText("3 worse, 1 better");
@@ -183,6 +184,7 @@ test("a run says it made nothing worse, and one with more than its list holds wh
       { run: "budget-run-many", nodes: [node("many", "d")] },
     ],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}${OVERALL}`);
   await expect(tile(page)).toContainText("None worse");
   const section = page.getByRole("region", { name: "Budgets", exact: true });

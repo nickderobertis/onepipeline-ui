@@ -58,6 +58,12 @@ export interface BudgetWorld {
   readonly write: (
     more: Writing,
   ) => Readonly<Record<string, readonly string[]>>;
+  /**
+   * Have the server judge every run written so far, as an earlier visit would have. A
+   * run's first judging asks the host's program for each result in turn: seconds on a
+   * busy machine, which a page about something else would spend its own waits on.
+   */
+  readonly judged: () => Promise<void>;
   /** Whether the repositories' host can be reached. */
   readonly reachable: (reachable: boolean) => void;
   /** Have the host's every answer take this long to arrive. */
@@ -87,8 +93,10 @@ export async function startBudgetWorld(
     { ONEBUDGETSPEC_UI_QUIET_SECONDS: String(quietSeconds), ...env },
   );
   const { published, runs } = factsSchema.parse(server.facts);
-  const write = (more: Writing) =>
-    commitsSchema.parse(
+  const written = new Set<string>();
+  const write = (more: Writing) => {
+    for (const { run } of more.runs ?? []) written.add(run);
+    return commitsSchema.parse(
       JSON.parse(
         execFileSync(WRITER, {
           input: JSON.stringify({
@@ -108,6 +116,7 @@ export async function startBudgetWorld(
         }),
       ),
     );
+  };
   for (const { repository } of endsAt === undefined
     ? []
     : (world.repositories ?? [])) {
@@ -121,6 +130,15 @@ export async function startBudgetWorld(
     server,
     runs,
     write,
+    judged: async () => {
+      for (const run of written) {
+        const path = `/api/v2/runs/${run}/budgets`;
+        const answer = await fetch(`${server.origin}${path}`);
+        if (!answer.ok)
+          throw new Error(`${path} answered ${answer.status} for ${name}`);
+        await answer.arrayBuffer();
+      }
+    },
     reachable: (reachable) => {
       const down = join(published, "down");
       if (reachable) rmSync(down);

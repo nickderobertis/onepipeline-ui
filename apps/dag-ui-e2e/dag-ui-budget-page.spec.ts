@@ -73,6 +73,7 @@ test("the sidebar opens every changed repository's budgets, each view at its own
   page,
 }) => {
   world = await start("page");
+  await world.judged();
   await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
   const entry = page.getByRole("button", { name: /^Budgets/u });
   await expect(entry).toContainText(/\d/u);

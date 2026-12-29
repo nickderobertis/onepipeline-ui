@@ -287,6 +287,8 @@ test("a run whose nodes changed budgets answers first without them, and asks for
   try {
     const { origin } = world.server;
     for (const view of ["view=graph", "view=overall", "node=lands"]) {
+      // The page before still reads budgets until it is left, and would be counted.
+      await page.goto("about:blank");
       const sent: string[] = [];
       page.on("request", (request) => {
         const { pathname } = new URL(request.url());

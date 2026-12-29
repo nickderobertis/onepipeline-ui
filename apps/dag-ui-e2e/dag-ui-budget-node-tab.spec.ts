@@ -171,6 +171,7 @@ test("every budget is drawn where its own numbers put it, worse always to the ri
       },
     ],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}${tabOf("one")}`);
   const list = changed(page);
   await expect(row(list, "throughput")).toBeVisible();
@@ -218,6 +219,7 @@ test("what became of each regression is said with the commit that ended it", asy
     runs: [{ run: RUN, nodes: [LANDED] }],
   })[REPOSITORY];
   const short = (at: number) => commits?.[at]?.slice(0, 7) ?? "no such commit";
+  await world.judged();
   await page.goto(`${world.server.origin}${tabOf("lands")}`);
   const list = changed(page);
   await expect(row(list, "still-worse")).toContainText(/Worse · \d+\.\dσ/u);
@@ -317,12 +319,8 @@ test("thousands of results open on the largest changes, and any one is found", a
       },
     ],
   });
-  // The tab opens on a host that has read this repository before. Reading and judging
-  // it for the first time is the server's work, seconds of it on a busy machine, and
-  // no part of how the tab draws what is held.
   const { origin } = world.server;
-  const judged = await fetch(`${origin}/api/v2/runs/${RUN}/budgets`);
-  expect(judged.ok, "the repository's first judgement").toBe(true);
+  await world.judged();
   await page.goto(`${origin}${tabOf("many")}`);
   const list = changed(page);
   await expect(list.getByRole("listitem")).toHaveCount(100);
@@ -417,6 +415,7 @@ test("an answer that arrives after a newer search's does not take its place", as
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}${tabOf("lands")}`);
   await expect(row(changed(page), "still-worse")).toBeVisible();
   let arrive = () => {};
@@ -453,6 +452,7 @@ test("budgets as expected are folded away, and read once they are opened", async
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}${tabOf("lands")}`);
   await expect(row(changed(page), "still-worse")).toBeVisible();
   await expect(row(changed(page), "steady-3")).toHaveCount(0);
@@ -509,6 +509,7 @@ test("a regression the change no longer declares is said, and an address no brow
       },
     ],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}${tabOf("drops")}`);
   const undeclared = panel(page).getByRole("list", {
     name: "No longer declared",
@@ -567,6 +568,7 @@ test("rows already read stay, and the tab says so, when more cannot be read", as
       },
     ],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}${tabOf("lands")}`);
   const list = changed(page);
   await expect(list.getByRole("listitem")).toHaveCount(100);
@@ -753,6 +755,7 @@ test.describe("on a phone", () => {
       runs: [{ run: RUN, nodes: [LANDED] }],
     });
     // The card's line is read and its node opened by touch.
+    await world.judged();
     await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
     await expect(cardLine(page, "lands")).toContainText("3 worse");
     await page.goto(`${world.server.origin}${tabOf("lands")}`);
