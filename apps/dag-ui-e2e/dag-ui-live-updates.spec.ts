@@ -344,18 +344,25 @@ async function streamsAnew(
 /** Wait until the page streams the subscription it was answered with last. */
 const streamsSettled = (wire: Wire) => streamsAnew(wire, null);
 
+const named = (requests: Wire["requests"]) =>
+  requests.map(({ method, path }) => `${method} ${path}`);
+
 /** The requests a window of the page made, as `METHOD path`. */
 const requestsSince = (wire: Wire, since: number) =>
-  wire.requests
-    .filter(({ at }) => at >= since)
-    .map(({ method, path }) => `${method} ${path}`);
+  named(wire.requests.filter(({ at }) => at >= since));
 
 /**
  * Budgets are read once the first screen is drawn, which is part of opening a page;
  * from there on nothing asks for them again. Resolves once `run`'s page, `opened`
- * then, has asked for all of them.
+ * then, has asked for all of them, with how many requests the page had made by then:
+ * the last of them can land in the millisecond this resolves in, so only their count
+ * says which came after.
  */
-async function budgetsAsked(wire: Wire, run: string, opened = 0) {
+async function budgetsAsked(
+  wire: Wire,
+  run: string,
+  opened = 0,
+): Promise<number> {
   await expect
     .poll(() => requestsSince(wire, opened))
     .toEqual(
@@ -364,6 +371,7 @@ async function budgetsAsked(wire: Wire, run: string, opened = 0) {
         "GET /api/v2/budgets/list",
       ]),
     );
+  return wire.requests.length;
 }
 
 let server: FixtureServer;
@@ -413,7 +421,7 @@ test("a finished run's pages send no request the page with nothing open does not
         await page.goto(`${server.origin}${address(run, view, "publish")}`);
         await shown(page, view, "publish");
         await streamsAnew(wire, previous, view);
-        await budgetsAsked(wire, run, opening);
+        const asked = await budgetsAsked(wire, run, opening);
         const since = Date.now();
         await frameArrives(
           wire,
@@ -422,7 +430,7 @@ test("a finished run's pages send no request the page with nothing open does not
           since,
         );
         await page.waitForTimeout(QUIET_WINDOW);
-        const sent = requestsSince(wire, since);
+        const sent = named(wire.requests.slice(asked));
         expect(
           sent.filter((request) => !baseline.has(request)),
           `${run} ${view} sent what the page with nothing open does not`,
