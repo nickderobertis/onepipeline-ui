@@ -1,4 +1,5 @@
-import type { Locator, Page } from "@playwright/test";
+import type { BudgetRow } from "@onepipeline-ui/dag-model";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * What the budget journeys look for on a page, by the roles, names and words a
@@ -40,3 +41,24 @@ export const budgetsOf = async (rows: Locator): Promise<readonly string[]> =>
 
 /** Where a budget's value stands in its expected range, drawn. */
 export const drawing = (row: Locator): Locator => row.getByRole("img");
+
+/** `list` draws `recorded` in its order, each with the value, range and verdict it states. */
+export async function expectAsRecorded(
+  list: Locator,
+  recorded: readonly BudgetRow[],
+): Promise<void> {
+  const lines = list.getByRole("listitem");
+  await expect(lines).toHaveCount(recorded.length);
+  for (const [at, { id, state, current, baseline }] of recorded.entries()) {
+    const line = lines.nth(at);
+    await expect(line).toHaveAttribute("data-budget", id);
+    await expect(line).toHaveAttribute("data-state", state);
+    // llmlint: ignore-block[e2e_uses_accessible_selectors] the drawing is one image to a reader, its name rounded; only the shared package's `data-part` marks hold the exact numbers drawn.
+    const value = drawing(line).locator('[data-part="value"]');
+    const range = drawing(line).locator('[data-part="expected"]');
+    // llmlint: ignore-end[e2e_uses_accessible_selectors]
+    await expect(value).toHaveAttribute("data-value", String(current));
+    await expect(range).toHaveAttribute("data-low", String(baseline?.low));
+    await expect(range).toHaveAttribute("data-high", String(baseline?.high));
+  }
+}

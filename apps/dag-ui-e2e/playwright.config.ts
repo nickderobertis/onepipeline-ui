@@ -86,32 +86,41 @@ const sessionSchema = z.object({
 type Session = z.infer<typeof sessionSchema>;
 
 /**
- * The program that asks the kernel which ports are free; running it is what produces
- * the eight numbers.
+ * The program that finds eight ports free together; running it is what produces the
+ * eight numbers.
  *
- * It binds all eight at once so they come back distinct, then releases them together —
- * nothing here reserves anything, because a port has to be free for a server to take
- * it. So the answer is "what was free at that instant", and a run choosing at the same
- * instant could in principle be handed the same number; what that produces is a
- * `--strictPort` Vite or the stall server refusing to start, never a run quietly
- * attached to another run's server. Choosing by arithmetic from a base would not even
- * give that: only the kernel knows what is free.
+ * They are a block below 32768, under every port Linux, macOS and Windows by default
+ * hand to a socket that names none. Nothing here reserves a port, because it has to be
+ * free for a server to take it, and the servers start one at a time: a number from the
+ * kernel's own range could go to any other process first, a server of the
+ * `dag-ui-e2e:test` run beside `test-isolation` included. Binding the whole block is
+ * what says it is free, and a random start is what keeps two runs apart. Should two
+ * choose overlapping blocks at once, a `--strictPort` Vite or the stall server refuses
+ * to start; no run quietly attaches to another run's server.
  *
  * It runs in a child process because the answer has to be produced synchronously,
  * before this module finishes evaluating, and binding a socket in Node is not.
  */
 const FREE_PORTS_SCRIPT = `
+const { randomInt } = require("node:crypto");
+const { once } = require("node:events");
 const { createServer } = require("node:net");
-const held = Array.from({ length: 8 }, () => createServer());
-let bound = 0;
-for (const server of held) {
-  server.listen(0, "${LOOPBACK}", () => {
-    bound += 1;
-    if (bound < held.length) return;
-    console.log(JSON.stringify(held.map((s) => s.address().port)));
-    for (const open of held) open.close();
-  });
-}
+const free = async (ports) => {
+  const held = ports.map(() => createServer());
+  const bound = await Promise.allSettled(
+    held.map((server, at) => once(server.listen(ports[at], "${LOOPBACK}"), "listening")),
+  );
+  for (const server of held) server.close();
+  return bound.every(({ status }) => status === "fulfilled");
+};
+(async () => {
+  for (let tries = 0; tries < 100; tries += 1) {
+    const first = randomInt(20000, 32768 - 7);
+    const ports = Array.from({ length: 8 }, (_, at) => first + at);
+    if (await free(ports)) return console.log(JSON.stringify(ports));
+  }
+  throw new Error("no eight ports together are free between 20000 and 32767");
+})();
 `;
 
 /**

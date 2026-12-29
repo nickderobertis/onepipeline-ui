@@ -40,6 +40,7 @@ test("a node's budget opens its history, and the commit there opens the node aga
     ],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await world.judged();
   await page.goto(
     `${world.server.origin}/?run=${RUN}&node=lands&tab=budgets&hide-kind=example`,
   );
@@ -133,6 +134,7 @@ test("a link of the page opens beside it when a new tab is asked for", async ({
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
   const { origin } = world.server;
+  await world.judged();
   await page.goto(`${origin}/?run=${RUN}&node=lands&tab=budgets`);
   await page
     .getByRole("link", { name: "still-worse: open its history" })

@@ -1,7 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
 import { budgetRow } from "./budget-locators";
-import { LANDED, LANDS, type Repository, RUN, STORY } from "./budget-story";
+import {
+  LANDED,
+  LANDS,
+  REPOSITORY,
+  type Repository,
+  RUN,
+  STORY,
+} from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
+import { backdrop, computedColour, contrast, over } from "./rendered-colour";
 
 /**
  * The budgets page journey: the whole history of every repository this host's
@@ -66,6 +74,7 @@ test("the sidebar opens every changed repository's budgets, each view at its own
   page,
 }) => {
   world = await start("page");
+  await world.judged();
   await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
   const entry = page.getByRole("button", { name: /^Budgets/u });
   await expect(entry).toContainText(/\d/u);
@@ -134,6 +143,192 @@ test("the sidebar opens every changed repository's budgets, each view at its own
   await expect(
     history(page).getByRole("heading", { name: "acme/app", level: 1 }),
   ).toBeVisible();
+});
+
+const STILL_WORSE = "/budgets#/budget/acme%2Fapp/budgets.yaml/still-worse";
+
+async function openLandedPoint(page: Page, name: string) {
+  world = await startBudgetWorld(name, { runs: [] });
+  const sha = world.write({
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  })[REPOSITORY]?.[LANDS];
+  if (sha === undefined) throw new Error("the story's change landed nowhere");
+  await page.goto(`${world.server.origin}${STILL_WORSE}`);
+  // llmlint: ignore[e2e_uses_accessible_selectors] a reader clicks a dot of the chart where they see it, and only the shared package's `data-part` says which dot is which commit's.
+  const point = history(page).locator(
+    `[data-part="point"][data-sha="${sha}"] circle`,
+  );
+  await point.click();
+  const popover = history(page).getByRole("dialog", {
+    name: `Commit ${sha.slice(0, 7)}`,
+  });
+  const node = popover.getByRole("link", {
+    name: `Open node lands of ${RUN}`,
+  });
+  return { sha, popover, node };
+}
+
+test("a point opens its commit, whose title leads to its host and whose node opens its own budgets", async ({
+  page,
+  context,
+}) => {
+  const { sha, popover, node } = await openLandedPoint(page, "page-commit");
+  await expect(popover).toContainText(
+    /Committed \d{4}-\d\d-\d\d \d\d:\d\d UTC/u,
+  );
+
+  const title = popover.getByRole("link", { name: `commit ${LANDS}` });
+  const address = `https://example.test/${REPOSITORY}/commit/${sha}`;
+  await expect(title).toHaveAttribute("href", address);
+  const opens = context.waitForEvent("page");
+  const asks = context.waitForEvent("request", (request) =>
+    request.url().startsWith("https://example.test/"),
+  );
+  await title.click();
+  expect((await asks).url()).toBe(address);
+  await (await opens).close();
+  await expect(page).toHaveURL(/\/still-worse$/u);
+
+  // Read again from the keyboard: Escape closes it, and Enter opens the same one.
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await node.click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("run") === RUN &&
+      url.searchParams.get("node") === "lands" &&
+      url.searchParams.get("tab") === "budgets",
+  );
+  await expect(page.getByRole("tab", { name: /^Budgets/u })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("a chart's popover, cursor labels and percentage take the app's colours and stay readable, in light and in dark", async ({
+  page,
+}) => {
+  const { popover, node } = await openLandedPoint(page, "page-themes");
+  const chart = history(page).getByRole("figure");
+  await expect(node).toBeVisible();
+  // llmlint: ignore[e2e_uses_accessible_selectors] the box a label's words stand in is what is measured, and only the shared package's own mark says which box is a cursor label.
+  const labels = chart.locator("[data-cursor-label]");
+  await expect(labels).toHaveCount(2);
+  const parts = {
+    popover,
+    "value label": labels.first(),
+    "time label": labels.last(),
+    percentage: chart.getByRole("combobox", { name: "Expected range" }),
+  };
+
+  // The palette is read outside the library's own elements, which could redefine it.
+  const app = page.getByRole("button", { name: /^Budgets/u });
+  const cards: string[] = [];
+  for (const theme of ["dark", "light"]) {
+    // llmlint: ignore[tests_mirror_real_usage] the page ships no theme control: it is served dark, and the design system's light palette is the document without its `dark` class, which is the palette this criterion names; every colour is then read from what the browser rendered.
+    await page.evaluate(
+      (dark) => document.documentElement.classList.toggle("dark", dark),
+      theme === "dark",
+    );
+    const [card, foreground, border, link] = [
+      await computedColour(app, "--card"),
+      await computedColour(app, "--foreground"),
+      await computedColour(app, "--border"),
+      await computedColour(app, "--primary"),
+    ];
+    cards.push(JSON.stringify(card));
+    for (const [name, part] of Object.entries(parts)) {
+      const which = `${name} in ${theme}`;
+      await expect(part, which).toBeVisible();
+      expect(await computedColour(part, "background-color"), which).toEqual(
+        card,
+      );
+      expect(await computedColour(part, "color"), which).toEqual(foreground);
+      expect(await computedColour(part, "border-top-color"), which).toEqual(
+        border,
+      );
+      // A text locator passes over an element whose words stand beside a child's, as a link's do.
+      const inside = await part
+        .getByText(/\S/u)
+        .or(part.getByRole("link"))
+        .or(part.getByRole("button"))
+        .filter({ visible: true })
+        .all();
+      for (const words of [part, ...inside]) {
+        const behind = await backdrop(words);
+        expect(
+          contrast(over(await computedColour(words, "color"), behind), behind),
+          `${which}: ${await words.innerText()}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const leads of [
+      popover.getByRole("link", { name: `commit ${LANDS}` }),
+      parts["time label"].getByRole("button"),
+    ])
+      expect(await computedColour(leads, "color"), theme).toEqual(link);
+  }
+  expect(cards[0], "the two themes are two palettes").not.toBe(cards[1]);
+});
+
+test("another percentage redraws the expected range, says what it is, and changes no verdict", async ({
+  page,
+}) => {
+  world = await start("page-confidence");
+  await page.goto(`${world.server.origin}/budgets`);
+  const entry = page.getByRole("button", { name: /^Budgets/u });
+  const nav = page.getByRole("navigation", {
+    name: "Budget history navigation",
+  });
+  const open = history(page).getByRole("region", { name: /Open regressions/u });
+  const row = budgetRow(open, "still-worse");
+  await expect(row).toBeVisible();
+  await expect(entry).toContainText(/\d/u);
+  const said = async () => [
+    await entry.innerText(),
+    await nav.innerText(),
+    ...(await open.getByRole("listitem").allInnerTexts()),
+  ];
+  const before = await said();
+  const strip = row.getByRole("img", { name: /Expected range/u });
+  const recorded = await strip.getAttribute("aria-label");
+
+  await row.getByRole("link", { name: "still-worse", exact: true }).click();
+  const chart = history(page).getByRole("figure");
+  const percentage = chart.getByRole("combobox", { name: "Expected range" });
+  const explained = async (percent: string) => {
+    await chart
+      .getByRole("button", { name: "About the expected range" })
+      .focus();
+    await expect(chart.getByRole("tooltip")).toHaveText(
+      `Prediction interval at ${percent}: where the next result should fall ${percent} of the time if nothing changed.`,
+    );
+  };
+  // llmlint: ignore[e2e_uses_accessible_selectors] how tall each range is drawn is the property under test, and only the shared package's `data-part` says which shape is one: the chart is one image to a reader.
+  const bands = chart.locator('[data-part="band"]');
+  const heights = () =>
+    bands.evaluateAll((shapes) =>
+      shapes.map((shape) => shape.getBoundingClientRect().height),
+    );
+  const verdict = history(page).getByRole("list", { name: "Regressions" });
+  await explained("99.7%");
+  const [drawn, regressions] = [await heights(), await verdict.innerText()];
+  expect(drawn).toHaveLength(2);
+
+  await percentage.selectOption("80%");
+  await explained("80%");
+  const redrawn = await heights();
+  expect(redrawn).toHaveLength(drawn.length);
+  for (const [at, height] of redrawn.entries())
+    expect(height).toBeLessThan((drawn[at] ?? 0) * 0.7);
+  expect(await verdict.innerText()).toBe(regressions);
+
+  // The choice holds over the page: the list is drawn by it too, and says what it did.
+  await page.goBack();
+  await expect(strip).not.toHaveAttribute("aria-label", recorded ?? "");
+  expect(await said()).toEqual(before);
 });
 
 test("a repository whose results cannot be read is said on the page, with why", async ({

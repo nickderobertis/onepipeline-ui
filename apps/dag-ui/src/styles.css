@@ -4755,27 +4755,8 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     white-space: nowrap;
   }
 }
-/* The explorer lays a row out for a whole window; beside this app's sidebar its
- * suspected commit, then its drawing, move under the figures. */
-@container (max-width: 1300px) {
-  .budgets-page .obs-row-desktop {
-    grid-template-columns: minmax(130px, 1fr) minmax(220px, 1.2fr) 160px minmax(
-        140px,
-        1fr
-      );
-  }
-  .budgets-page .obs-row-suspect {
-    flex-flow: row wrap;
-    grid-column: 1 / -1;
-    gap: 0 12px;
-  }
-}
-@container (max-width: 1040px) {
-  .budgets-page .obs-row-desktop {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-/* Its navigation goes above the lists where both do not fit side by side. */
+/* The explorer stacks its navigation by the window's width; beside this app's sidebar it
+ * goes above the lists where both do not fit side by side. */
 @container (max-width: 760px) {
   .budgets-page .obs-explorer-body {
     grid-template-columns: minmax(0, 1fr);

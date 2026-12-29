@@ -143,10 +143,10 @@ futures-core = "0.3"
 # read through its program: `src/budgets/mod.rs` mounts the router and asks the same API
 # for each node's change, so this crate decides nothing about a budget. Its one default
 # feature, `jemalloc`, is the allocator of its own program, which nothing here runs.
-onebudgetspec-ui = { version = "0.6.1", default-features = false }
+onebudgetspec-ui = { version = "0.7.0", default-features = false }
 # The question and document types that API is made of. Its `testing` generator, a
 # test-only feature below, writes the journeys' histories.
-onebudgetspec-core = "0.4.5"
+onebudgetspec-core = "0.4.7"
 # What llmlint decided and the router over everything it recorded: `src/llmlint.rs`
 # mounts the router and asks the same API which run a session was a judge of. It
 # links no onevcs and no llmlint-test. Exact, and the version `@llmlint/ui` is at in
@@ -262,7 +262,7 @@ libc = "0.2"
 # moves are in docs/engine-dependency-history.md.
 onevcs = "=0.80.1"
 # The generator the budget journeys' and the read-latency timing's histories come from.
-onebudgetspec-core = { version = "0.4.5", features = ["testing"] }
+onebudgetspec-core = { version = "0.4.7", features = ["testing"] }
 # The bus a run's channel lives on, for the journeys that write and read a
 # channel's records through the producer's own layout rather than by hand. Held
 # at the version the SDK's own requirement resolves to, so the tree links one

@@ -58,6 +58,7 @@ test("a card says where its node's budgets stand, in a line its height holds", a
     ],
     runs: [{ run: RUN, nodes }],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
 
   await expect(line(page, "measured")).toHaveText(
@@ -141,6 +142,7 @@ test("a card counts as worse only what its node made worse and still is", async 
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await world.judged();
   await page.goto(`${world.server.origin}/?run=${RUN}&view=graph`);
   // Eight of its budgets read worse at first: one was since fixed, two are
   // accepted, two measured differently, one removed and one never confirmed.
@@ -217,6 +219,7 @@ test("a place whose own code cannot be fetched says so, and leaves the rest of t
     repositories: [STORY],
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
+  await world.judged();
   for (const { code, path, place, beside } of UNFETCHED) {
     const script = new RegExp(`/assets/${code}-`, "u");
     // llmlint: ignore[e2e_not_mocked] nothing answers in the server's place: the request's connection is reset, a network condition no corpus can make happen to one script and to nothing else of the page.
@@ -239,6 +242,7 @@ test("a count beside a name is left out where its code cannot be fetched", async
     runs: [{ run: RUN, nodes: [LANDED] }],
   });
   const address = `${world.server.origin}/?run=${RUN}&node=lands`;
+  await world.judged();
   await page.goto(address);
   const tab = page.getByRole("tab", { name: /^Budgets/u });
   await expect(tab).toContainText("3");
