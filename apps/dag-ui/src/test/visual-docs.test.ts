@@ -85,6 +85,18 @@ describe("the visual-docs capture's pinned versions", () => {
     expect(installed).toBe(used);
   });
 
+  it("puts CI's pinned Node on PATH before installing the workspace", () => {
+    // The image's own Node can be below package.json's floor, and this lane first
+    // runs after a merge, so a refused install would fail no pull request.
+    const steps = [
+      `"node@$(sed -n 's/^node=//p' .github/ci-tool-versions | tr -d '\\r')"`,
+      'export PATH="/opt/node/node_modules/.bin:$PATH"',
+      "bash scripts/nx.sh run",
+    ].map((step) => workflow.indexOf(step));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
   it("gates strictly on drift", () => {
     expect(workflow).toContain("fail-on-drift: true");
   });

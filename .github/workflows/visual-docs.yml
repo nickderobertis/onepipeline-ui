@@ -124,6 +124,10 @@ jobs:
           exit 1
         fi
         npm install -g --no-audit --no-fund "bun@$bun_version"
+        # The image's own Node is below package.json's floor, which the install refuses,
+        # so the lane runs the release every CI job does.
+        npm install --prefix /opt/node --no-audit --no-fund "node@$(sed -n 's/^node=//p' .github/ci-tool-versions | tr -d '\r')"
+        export PATH="/opt/node/node_modules/.bin:$PATH"
         curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
           | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
         export PATH="$HOME/.cargo/bin:$PATH"
