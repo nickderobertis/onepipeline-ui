@@ -7,7 +7,10 @@
 # cached target runs, and scripts/setup-llmlint.sh holds llmlint and oneharness.
 # Comments start a line, and every other line is NAME=VERSION.
 just=1.59.0
-node=24.22.2
+# Before 26.15.1 a node process could wait for ever in process.exit on a compile thread of its own
+# (nodejs/node#64274), which held a read-latency run to its job's limit; no 24.x release up to
+# 24.24.0 carries the fix.
+node=26.15.1
 uv=0.13.7
 nextest=0.9.151
 cargo-llvm-cov=0.9.1
