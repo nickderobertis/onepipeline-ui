@@ -166,7 +166,10 @@ async function firstRead(address: FirstAddress): Promise<FirstRead> {
   }
 }
 
-/** Set while a page loads again for the app's code, so that it does so once. */
+/**
+ * The history entry's state while its page loads again for the app's code, so that it
+ * does so once. Kept there and not in storage, which a browser may refuse.
+ */
 const LOADING_AGAIN = "dag-ui-loading-again";
 
 /**
@@ -176,17 +179,13 @@ const LOADING_AGAIN = "dag-ui-loading-again";
  * asks for it again. It does so once, and a second failure is thrown.
  */
 async function loadApp(): Promise<typeof import("./app/mount")> {
+  const again = window.history.state === LOADING_AGAIN;
+  if (again) window.history.replaceState(null, "");
   try {
-    const app = await import("./app/mount");
-    window.sessionStorage.removeItem(LOADING_AGAIN);
-    return app;
+    return await import("./app/mount");
   } catch (caught) {
-    const again = window.sessionStorage.getItem(LOADING_AGAIN) === null;
-    if (!again) {
-      window.sessionStorage.removeItem(LOADING_AGAIN);
-      throw caught;
-    }
-    window.sessionStorage.setItem(LOADING_AGAIN, "true");
+    if (again) throw caught;
+    window.history.replaceState(LOADING_AGAIN, "");
     window.location.reload();
     // The page is on its way out: nothing is to be drawn in it.
     return new Promise(() => {});

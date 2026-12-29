@@ -6,8 +6,12 @@
  * carries it, does not open until the journey lets it. And the app replacing the
  * first screen moves nothing that screen drew.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runDetailSchema } from "@onepipeline-ui/dag-model";
 import {
+  chromium,
   expect,
   type Locator,
   type Page,
@@ -347,6 +351,43 @@ test("a page whose code cannot be fetched loads again once, and a person's own r
     await expect(page.getByRole("tab", { name: "Graph" })).toBeVisible();
     expect(seen).toEqual({ lost: 3, loads: 4 });
   } finally {
+    await server.stop();
+  }
+});
+
+test("a browser that refuses storage opens a run whose view's code was lost all the same", async () => {
+  const server = await startFixtureServer("held-rest", []);
+  // Chromium's own no-site-data setting, which refuses a page its storage outright.
+  const profile = mkdtempSync(join(tmpdir(), "dag-ui-e2e-no-site-data-"));
+  mkdirSync(join(profile, "Default"));
+  writeFileSync(
+    join(profile, "Default", "Preferences"),
+    JSON.stringify({
+      profile: { default_content_setting_values: { cookies: 2 } },
+    }),
+  );
+  const refusing = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: true,
+  });
+  try {
+    const page = await refusing.newPage();
+    const seen = await losing(page, 1);
+    await page.goto(`${server.origin}${BOOKMARKS.graph()}`);
+    await expect(page.getByRole("tab", { name: "Graph" })).toBeVisible();
+    expect(seen).toEqual({ lost: 1, loads: 2 });
+    expect(
+      await page.evaluate(() => {
+        try {
+          return window.sessionStorage.length >= 0;
+        } catch {
+          return false;
+        }
+      }),
+    ).toBe(false);
+  } finally {
+    await refusing.close();
+    rmSync(profile, { recursive: true, force: true });
     await server.stop();
   }
 });
