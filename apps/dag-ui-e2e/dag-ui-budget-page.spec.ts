@@ -381,6 +381,7 @@ test("the number beside the page's name follows what a look finds, on a run and 
     { quietSeconds: 1 },
   );
   world = served;
+  await served.judged();
   // The server's own quiet time, in which a second look finds what the first did.
   const quietPasses = () => page.waitForTimeout(1_100);
   const entry = page.getByRole("button", { name: /^Budgets/u });
