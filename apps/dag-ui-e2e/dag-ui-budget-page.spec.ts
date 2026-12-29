@@ -9,6 +9,7 @@ import {
   STORY,
 } from "./budget-story";
 import { type BudgetWorld, startBudgetWorld } from "./budget-world";
+import { backdrop, computedColour, contrast, over } from "./rendered-colour";
 
 /**
  * The budgets page journey: the whole history of every repository this host's
@@ -198,6 +199,80 @@ test("a point opens its commit, whose title leads to its host and whose node ope
     "aria-selected",
     "true",
   );
+});
+
+test("a chart's popover, cursor labels and percentage take the app's colours and stay readable, in light and in dark", async ({
+  page,
+}) => {
+  world = await startBudgetWorld("page-themes", {
+    repositories: [STORY],
+    runs: [{ run: RUN, nodes: [LANDED] }],
+  });
+  await page.goto(`${world.server.origin}${STILL_WORSE}`);
+  const chart = history(page).getByRole("figure");
+  // The cursor rests on the newest measurement, whose commit its label names.
+  await chart.getByRole("button", { name: /^Commit /u }).click();
+  const popover = chart.getByRole("dialog", { name: /^Commit /u });
+  await expect(popover.getByText(/^Committed /u)).toBeVisible();
+  // llmlint: ignore[e2e_uses_accessible_selectors] the box a label's words stand in is what is measured, and only the shared package's own mark says which box is a cursor label.
+  const labels = chart.locator("[data-cursor-label]");
+  await expect(labels).toHaveCount(2);
+  const parts = {
+    popover,
+    "value label": labels.first(),
+    "time label": labels.last(),
+    percentage: chart.getByRole("combobox", { name: "Expected range" }),
+  };
+
+  const app = page.locator("html");
+  const cards: string[] = [];
+  for (const theme of ["dark", "light"]) {
+    // llmlint: ignore[tests_mirror_real_usage] the page ships no theme control: it is served dark, and the design system's light palette is the document without its `dark` class, which is the palette this criterion names; every colour is then read from what the browser rendered.
+    await page.evaluate(
+      (dark) => document.documentElement.classList.toggle("dark", dark),
+      theme === "dark",
+    );
+    const [card, foreground, border, link] = [
+      await computedColour(app, "--card"),
+      await computedColour(app, "--foreground"),
+      await computedColour(app, "--border"),
+      await computedColour(app, "--primary"),
+    ];
+    cards.push(JSON.stringify(card));
+    for (const [name, part] of Object.entries(parts)) {
+      const which = `${name} in ${theme}`;
+      await expect(part, which).toBeVisible();
+      expect(await computedColour(part, "background-color"), which).toEqual(
+        card,
+      );
+      expect(await computedColour(part, "color"), which).toEqual(foreground);
+      expect(await computedColour(part, "border-top-color"), which).toEqual(
+        border,
+      );
+      // Each element with words of its own, whatever colour it gives them.
+      const worded =
+        name === "percentage"
+          ? [part]
+          : await part
+              .locator("xpath=descendant-or-self::*[text()[normalize-space()]]")
+              .filter({ visible: true })
+              .all();
+      expect(worded.length, which).toBeGreaterThan(0);
+      for (const words of worded) {
+        const behind = await backdrop(words);
+        expect(
+          contrast(over(await computedColour(words, "color"), behind), behind),
+          `${which}: ${await words.innerText()}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const leads of [
+      popover.getByRole("link", { name: /^commit /u }),
+      parts["time label"].getByRole("button"),
+    ])
+      expect(await computedColour(leads, "color"), theme).toEqual(link);
+  }
+  expect(cards[0], "the two themes are two palettes").not.toBe(cards[1]);
 });
 
 test("another percentage redraws the expected range, says what it is, and changes no verdict", async ({
