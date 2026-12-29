@@ -242,7 +242,10 @@ python3.12 -m maturin build --release --locked --features bundled-ui \
   --target "$TARGET" --compatibility manylinux2014 --out "$OUT"
 SCRIPT
 
-docker run --rm --platform "$platform" ${cpu_shares[@]+"${cpu_shares[@]}"} \
+# On the host's own network: a container on Docker's bridge adds an interface as it
+# starts and removes it as it ends, and Chromium then drops every request in flight
+# (net::ERR_NETWORK_CHANGED), in test-linux those of the browser journeys beside it.
+docker run --rm --network host --platform "$platform" ${cpu_shares[@]+"${cpu_shares[@]}"} \
   -v "$root":/io:ro -v "$root/$cargo_target":"/io/$cargo_target" -v "$out_abs":"/io/$out_rel" -w /io \
   -v "$root/$container_home/cargo":/root/.cargo -v "$root/$container_home/rustup":/root/.rustup \
   -e TARGET="$target" -e OUT="$out_rel" -e CHANNEL="$channel" -e MATURIN_VERSION="$maturin_version" \
