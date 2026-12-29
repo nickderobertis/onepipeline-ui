@@ -291,7 +291,7 @@ fn no_node_on_path_is_refused_naming_the_runtime() {
     assert_eq!(refused.status.code(), Some(EX_UNAVAILABLE), "{stderr}");
     assert!(stderr.contains("node not found"), "{stderr}");
     assert!(
-        stderr.contains("ACTION: install Node.js 24+"),
+        stderr.contains("ACTION: install Node.js 26+"),
         "the refusal does not name the fix:\n{stderr}"
     );
     assert!(
@@ -452,7 +452,7 @@ fn a_node_older_than_the_floor_is_refused_before_it_installs() {
     .trim()
     .to_owned();
     edit_manifest(&checkout, |read| {
-        read.replace("\"node\": \">=24\"", "\"node\": \">=999\"")
+        read.replace("\"node\": \">=26\"", "\"node\": \">=999\"")
     });
 
     let refused = checkout.install(&this_path());
@@ -478,7 +478,7 @@ fn a_node_older_than_the_floor_is_refused_before_it_installs() {
 fn a_manifest_without_the_node_floor_is_refused() {
     let checkout = Checkout::new();
     edit_manifest(&checkout, |read| {
-        read.replace("  \"engines\": {\n    \"node\": \">=24\"\n  },\n", "")
+        read.replace("  \"engines\": {\n    \"node\": \">=26\"\n  },\n", "")
     });
 
     let refused = checkout.install(&this_path());
@@ -523,7 +523,7 @@ fn a_node_that_answers_no_version_is_refused_before_it_installs() {
         "{stderr}"
     );
     assert!(
-        stderr.contains("ACTION: install Node.js 24+"),
+        stderr.contains("ACTION: install Node.js 26+"),
         "the refusal does not name the fix:\n{stderr}"
     );
     assert!(
