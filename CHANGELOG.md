@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.5](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.4...v0.102.5) - 2026-12-29
+
+### Added
+
+- *(dag-ui)* open commits from budget charts, read values at a cursor and choose the expected range's confidence ([#1012](https://github.com/nickderobertis/onepipeline-ui/pull/1012))
+
+### Fixed
+
+- *(dag-ui-e2e)* make the read-latency journeys settle in the budgets job ([#1015](https://github.com/nickderobertis/onepipeline-ui/pull/1015))
+- *(dag-ui-e2e)* make the budget page, node tab and first-answer tests settle every run ([#1014](https://github.com/nickderobertis/onepipeline-ui/pull/1014))
+
 ## [0.102.4](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.3...v0.102.4) - 2026-12-28
 
 ### Performance
