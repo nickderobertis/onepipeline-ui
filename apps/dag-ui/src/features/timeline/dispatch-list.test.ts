@@ -173,7 +173,6 @@ describe("a node's list in the order things happened", () => {
             dispatch: {
               id: `dispatch-${dispatch}`,
               label: `Dispatch ${dispatch}`,
-              order: dispatch,
             },
           }),
     };

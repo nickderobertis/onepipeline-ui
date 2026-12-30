@@ -214,11 +214,13 @@ export async function revealRow(row: Locator): Promise<void> {
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
   const head = turnGroupToggle(group);
   if ((await head.getAttribute("aria-expanded")) === "false")
-    await head.click();
+    await head.press("Enter");
   const more = group.getByRole("button", { name: SHOW_REST });
-  if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
+  if (!(await row.isVisible()) && (await more.count()) > 0)
+    await more.press("Enter");
   const all = block.getByRole("button", { name: /^Show all \d+$/ });
-  if (!(await row.isVisible()) && (await all.count()) > 0) await all.click();
+  if (!(await row.isVisible()) && (await all.count()) > 0)
+    await all.press("Enter");
 }
 
 /**

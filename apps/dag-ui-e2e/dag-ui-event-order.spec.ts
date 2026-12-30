@@ -221,49 +221,55 @@ const RUN_KINDS = [
   "release-wait",
 ];
 
-/** Record one more thing on the node's running turn, or on the run itself. */
-function record(on: "node" | "run"): void {
+/** One more thing done on the node's running turn, or on the run itself, `ago` ms back. */
+function made(on: "node" | "run", ago: number) {
   appended[on] += 1;
   const nth = appended[on];
   const stream = on === "node" ? facts.stream : `a-recording-host-${facts.run}`;
-  appendRecords(join(server.workspace, "runs", facts.run, "events.jsonl"), [
-    {
-      v: 1,
-      ts: new Date().toISOString(),
-      stream,
-      // Past every record the corpus wrote on either stream.
-      seq: 10_000 + nth,
-      ...(on === "node"
-        ? {
-            source: "agentgraph",
-            kind: "turn-activity",
-            labels: {
-              run_id: facts.stream,
-              node: facts.node,
-              member: "worker",
-              persona: "engineer",
-              "onepipeline.run_id": facts.run,
-              "onepipeline.node": facts.node,
-              "onepipeline.persona": "engineer",
-              session: facts.session,
-            },
-            payload: {
-              kind: "tool_call",
-              name: "Bash",
-              detail: `check part ${nth}`,
-              truncated: false,
-              index: 10_000 + nth,
-            },
-          }
-        : {
-            source: "vcs",
-            kind: RUN_KINDS[nth % RUN_KINDS.length],
-            labels: { run_id: facts.run },
-            payload: { remote: `mirror-${nth}` },
-          }),
-      artifacts: [],
-    },
-  ]);
+  return {
+    v: 1,
+    ts: new Date(Date.now() - ago).toISOString(),
+    stream,
+    // Past every record the corpus wrote on either stream.
+    seq: 10_000 + nth,
+    ...(on === "node"
+      ? {
+          source: "agentgraph",
+          kind: "turn-activity",
+          labels: {
+            run_id: facts.stream,
+            node: facts.node,
+            member: "worker",
+            persona: "engineer",
+            "onepipeline.run_id": facts.run,
+            "onepipeline.node": facts.node,
+            "onepipeline.persona": "engineer",
+            session: facts.session,
+          },
+          payload: {
+            kind: "tool_call",
+            name: "Bash",
+            detail: `check part ${nth}`,
+            truncated: false,
+            index: 10_000 + nth,
+          },
+        }
+      : {
+          source: "vcs",
+          kind: RUN_KINDS[nth % RUN_KINDS.length],
+          labels: { run_id: facts.run },
+          payload: { remote: `mirror-${nth}` },
+        }),
+    artifacts: [],
+  };
+}
+
+/** Record `times` more things on the node's running turn, or on the run itself. */
+function record(on: "node" | "run", { times = 1, ago = 0 } = {}): void {
+  appendRecords(
+    join(server.workspace, "runs", facts.run, "events.jsonl"),
+    Array.from({ length: times }, () => made(on, ago)),
+  );
 }
 
 /** The newest event of `list` is in view, at the end of it. */
@@ -410,3 +416,81 @@ for (const size of [
       expect(bar.right).toBeLessThanOrEqual(size.width);
     }
   });
+
+test("a live run's list misses nothing recorded while it reads, late, faster than one page holds, or behind a failed read", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let refusing = false;
+  let held: Promise<void> | undefined;
+  const asked: URLSearchParams[] = [];
+  // llmlint: ignore-block[e2e_not_mocked] what is recorded while a read is out needs the read held open, and a refused connection cannot be earned from the real server; each held or refused read is passed to it unchanged once let go, as is every other.
+  await page.route(
+    (url) => url.pathname.endsWith("/timeline/events"),
+    async (route) => {
+      asked.push(new URL(route.request().url()).searchParams);
+      if (refusing) return route.abort("connectionrefused");
+      await held;
+      await route.continue();
+    },
+  );
+  // llmlint: ignore-end[e2e_not_mocked]
+  const newest = page.waitForResponse((response) =>
+    response.url().includes("/timeline/events?"),
+  );
+  await page.goto(runAddress());
+  const rows = runList(page).getByRole("article");
+  // What the list opens on, every record of the run's newest page drawn.
+  const opened = z
+    .object({ rows: z.array(z.object({ record_id: z.string() })) })
+    .parse(await (await newest).json());
+  const last = opened.rows.at(-1)?.record_id ?? "";
+  // llmlint: ignore[e2e_uses_accessible_selectors] which served record a row stands for is what says the page is drawn, and only its row id carries it.
+  const lastRow = page.locator(`[data-row-id="${last}"]`);
+  await expect(lastRow).toHaveCount(1);
+  await expectAtNewest(runList(page));
+  let count = await rows.count();
+  const drawn = async (more: number) => {
+    count += more;
+    await expect(rows).toHaveCount(count, { timeout: 30_000 });
+    const times = (await rowsOf(runList(page))).map(({ at }) =>
+      Date.parse(at ?? ""),
+    );
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  };
+
+  // Recorded while a read is out: the page asks again once it is answered.
+  let release = () => {};
+  held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const before = asked.length;
+  record("run");
+  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  // Time for the page to be told of the second while its read is still out.
+  record("run");
+  await page.waitForTimeout(1_500);
+  held = undefined;
+  release();
+  await drawn(2);
+
+  // Made before the newest event held, and recorded after it.
+  record("run", { ago: 20_000 });
+  await drawn(1);
+
+  // More at once than one page of the read holds.
+  asked.length = 0;
+  record("run", { times: 620 });
+  await drawn(620);
+  expect(asked.some((query) => query.has("cursor"))).toBe(true);
+
+  // A refused read says so once, and Try again brings what it missed.
+  refusing = true;
+  record("run");
+  const failure = page.getByRole("alert").filter({ hasText: "did not load" });
+  await expect(failure).toHaveCount(1);
+  refusing = false;
+  await failure.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(failure).toHaveCount(0);
+  await drawn(1);
+});

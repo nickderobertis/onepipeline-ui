@@ -669,6 +669,12 @@ test("a dropped stream resumes from its last frame, and every change made meanwh
     .filter(({ path }) => path === API_V2_PATHS.events)
     .at(-1);
   expect(new URLSearchParams(resumed?.search).get("after")).toBe(lastFrame);
+  // … says so, and that nothing had to be loaded again …
+  await expect(
+    page.getByRole("region", { name: "Connection" }).getByRole("status"),
+  ).toHaveText(
+    "Connected again. The page caught up from where it was; nothing was loaded again.",
+  );
   // … and each record made meanwhile is on the timeline exactly once.
   await expect(rowOf(page, away.at(-1) ?? -1)).toHaveCount(1, {
     timeout: FRAME_PATIENCE,
@@ -701,8 +707,8 @@ test("a dropped stream resumes from its last frame, and every change made meanwh
     ).toBe(410);
     recordActivity(server, run, node, `on ${view} ${since}`);
     await page.waitForTimeout(1_000);
-    // Opening a node reads its whole timeline once, as it opens; nothing else is
-    // read but each shown dispatch's judge conversation, once, for its rulings —
+    // Opening a node reads its whole timeline once, as it opens, and a live run's
+    // Overall its newest records once; nothing else is read but each shown dispatch's judge conversation, once, for its rulings —
     // and nothing at all for the view left behind.
     const reads = requestsSince(wire, since).filter((request) =>
       request.startsWith("GET /api/v2/runs/"),
@@ -712,8 +718,12 @@ test("a dropped stream resumes from its last frame, and every change made meanwh
     );
     expect(new Set(judged).size).toBe(judged.length);
     if (view !== "node") expect(judged).toEqual([]);
+    const opening: Readonly<Record<string, string>> = {
+      node: `GET /api/v2/runs/${run}/timeline/node-stream`,
+      overall: `GET /api/v2/runs/${run}/timeline/events`,
+    };
     expect(reads.filter((request) => !judged.includes(request))).toEqual(
-      view === "node" ? [`GET /api/v2/runs/${run}/timeline/node-stream`] : [],
+      [opening[view]].filter((request) => request !== undefined),
     );
     // Only the view on screen is patched: a hidden timeline is not.
     const patched = new Set(

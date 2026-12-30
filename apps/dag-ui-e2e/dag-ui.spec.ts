@@ -3594,6 +3594,10 @@ test("reflows navigation, detail, and metrics at a narrow viewport", async ({
   // one row, the card spanning the tiles' two.
   await page.getByRole("tab", { name: "Overall" }).click();
   await expect(metrics).toHaveCount(4);
+  // A live run opens at its newest event; the tiles are above it, a scroll away.
+  await page.mouse.move((280 + 1400) / 2, 450);
+  await page.mouse.wheel(0, -10_000);
+  await expect(metricTile(page, "Nodes")).toBeInViewport();
   const top = async (name: string) =>
     (await metricTile(page, name).boundingBox())?.y;
   expect(await top("Wall time")).toBe(await top("Nodes"));

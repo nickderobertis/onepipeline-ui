@@ -264,9 +264,22 @@ export function useTimelineHistory({
     if (scope !== "node" || !nodeLoading) return [];
     return unheldStretches(merged?.spans ?? []);
   }, [merged, scope, nodeLoading]);
-  const shownFailure =
-    nodeLoad?.failure ??
-    [...failures].find(([key]) => !key.startsWith(SPAN_KEY))?.[1];
+  // The list says one failure however many of its reads failed, so Try again reads
+  // every one of them again.
+  const shownFailure = useMemo(() => {
+    if (nodeLoad?.failure !== undefined) return nodeLoad.failure;
+    const listed = [...failures]
+      .filter(([key]) => !key.startsWith(SPAN_KEY))
+      .map(([, failure]) => failure);
+    const [first] = listed;
+    if (first === undefined) return undefined;
+    return {
+      ...first,
+      retry: () => {
+        for (const failure of listed) failure.retry();
+      },
+    };
+  }, [failures, nodeLoad?.failure]);
   const spanFailure = useCallback(
     (spanId: string) => failures.get(`${SPAN_KEY}${spanId}`),
     [failures],

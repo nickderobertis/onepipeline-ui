@@ -285,14 +285,17 @@ test("groups effective labels and copy origins, filters open kinds in the URL, a
     ).toHaveAccessibleName("Project another-project");
     await page.context().setOffline(true);
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "Live telemetry issue" }),
-    ).toBeVisible();
+    // A server the page cannot reach is said in a toast, and beside the updates.
+    const lost = page
+      .getByRole("region", { name: "Connection" })
+      .getByRole("alert");
+    const offline = page.getByRole("status").filter({ hasText: /^Offline/ });
+    await expect(lost).toContainText("Lost the server.");
+    await expect(offline).toBeVisible();
     await page.context().setOffline(false);
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "Live telemetry issue" }),
-    ).toHaveCount(0);
+    await expect(lost).toHaveCount(0);
+    await expect(offline).toHaveCount(0);
     await expect(openProject).toBeVisible();
   } finally {
     await server.stop();

@@ -373,7 +373,11 @@ async function cardsOfTurns(
       await expect(group.locator(".turn-group-meta")).toHaveText(
         /\d{1,2}:\d{2}(:\d{2})?( [AP]M)?( · \S+)?$/,
       );
-      if ((await group.getAttribute("data-role")) !== "session")
+      // How long a turn took is said once, on the part of it that opens it.
+      if (
+        (await group.getAttribute("data-role")) !== "session" &&
+        !(await group.getAttribute("aria-label"))?.endsWith(", continued")
+      )
         await expect(group.locator(".turn-group-meta")).toContainText(" · ");
       // llmlint: ignore-end[e2e_uses_accessible_selectors]
       await openWhole(group);
@@ -411,14 +415,20 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
         continue;
       const missing = turn.user === "" && turn.tools.length === 0;
       const on = rulingOn(conversation, turn, workers);
-      const group = card(list, n).getByRole("region", {
-        name: missing
-          ? `Judge ruling on turn ${on} · not done`
-          : rulingTitle(turn, settled[n], on),
-        exact: true,
-      });
-      await openWhole(group);
-      const listed = await rows(group).evaluateAll((all) =>
+      const title = missing
+        ? `Judge ruling on turn ${on} · not done`
+        : rulingTitle(turn, settled[n], on);
+      // A ruling another record interrupted reads on in a continued group.
+      const parts = card(list, n)
+        .getByRole("region", { name: title, exact: true })
+        .or(
+          card(list, n).getByRole("region", {
+            name: `${title}, continued`,
+            exact: true,
+          }),
+        );
+      for (const part of await parts.all()) await openWhole(part);
+      const listed = await rows(parts).evaluateAll((all) =>
         all.map((row) => ({
           kind: row.getAttribute("data-kind") ?? "",
           // llmlint: ignore[e2e_uses_accessible_selectors] a row's content is the span its label and time sit beside, which has no role of its own, and the criterion is that content exactly, a judge's Markdown as recorded.

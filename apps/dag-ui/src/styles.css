@@ -685,7 +685,9 @@ p {
      thousands of records, and at a card's worth of whitespace each an operator
      spends their scrolling on the space between the rows. */
   gap: 2px;
-  padding: 8px 16px 12px;
+  /* None above: the bar over the events stands at the top edge and sticks there, so
+     it never moves and no row shows above it. */
+  padding: 0 16px 12px;
   align-content: start;
 }
 
@@ -774,11 +776,6 @@ p {
 /* The filter opens in the head, downwards, and the name stays on its first line. */
 .event-list-head:has(details[open]) {
   align-items: flex-start;
-}
-/* Against the list's edge once it sticks: at 0 it stops short by the list's padding,
-   and rows show above it. */
-.node-transcript > .event-list-head {
-  top: -8px;
 }
 .run-events .event-list-head {
   background: var(--card);
