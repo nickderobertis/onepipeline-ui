@@ -795,8 +795,10 @@ test("a server that restarted is recovered from: the page resubscribes from what
     .toBe(true);
   // … says what it was sent, and streams the new subscription.
   await expect(
-    page.getByRole("status").filter({ hasText: "re-sent whole" }),
-  ).toContainText("server-restarted");
+    page.getByRole("region", { name: "Connection" }).getByRole("status"),
+  ).toHaveText(
+    "Connected again. The server had restarted, so the whole view was loaded again.",
+  );
   await streamsAnew(wire, before);
   // And it is live again: a record appended now is rendered.
   const seq = recordActivity(

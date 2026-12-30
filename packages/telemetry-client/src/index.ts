@@ -100,6 +100,20 @@ export class TelemetryClientError extends Error {
   }
 }
 
+/** What a proxy answers for a server that is not there. */
+const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+/**
+ * Whether a request failed because no server answered it: no response, or a proxy's
+ * word that there was none behind it. An answer the server wrote is a refusal.
+ */
+function unreachable(error: unknown, late: boolean): boolean {
+  if (!(error instanceof TelemetryClientError)) return false;
+  if (error.code === "deadline") return late;
+  if (error.code !== undefined) return false;
+  return error.status === undefined || GATEWAY_STATUSES.has(error.status);
+}
+
 export interface TelemetryEvent {
   readonly id: string;
   readonly event: SseEventName;
@@ -400,6 +414,7 @@ export class TelemetryClient {
         open: (url) => this.#open(url),
         url: (path) => this.#url(path),
         parseSubscribed: (answer) => subscribedSchema.parse(answer),
+        unreachable,
       },
       options,
     );

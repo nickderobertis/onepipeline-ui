@@ -2037,23 +2037,36 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
     expect(screen.getByText("dashboard")).toBeInTheDocument();
   });
 
-  test("surfaces a dropped event stream, and clears it once frames flow again", async () => {
+  test("says a dropped event stream in one toast and a standing status, and its return in another, never in the page", async () => {
     const { client, sources, push } = telemetryHarness();
     render(<App client={client} />);
     await screen.findByText("dashboard");
     await waitFor(() => expect(sources.length).toBeGreaterThan(0));
 
     act(() => sources.at(-1)?.fail());
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Live telemetry stream disconnected",
+    // Again, as a browser that keeps failing to reach it does.
+    act(() => sources.at(-1)?.fail());
+    const toast = await screen.findByRole("region", { name: "Connection" });
+    expect(within(toast).getByRole("alert")).toHaveTextContent(
+      "Lost the server.",
     );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByText(/^Offline/u)).toBeInTheDocument();
     act(() =>
       push("detail.patch", {
         run_id: LIVE_RUN,
         ops: [{ p: ["observed_at"], v: "2026-07-26T12:30:00Z" }],
       }),
     );
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^Offline/u)).toBeNull());
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("region", { name: "Connection" }),
+        ).toHaveTextContent("Connected again."),
+      { timeout: 3_000 },
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("asks for nothing when the run it shows changes", async () => {

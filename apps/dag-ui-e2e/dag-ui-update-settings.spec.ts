@@ -984,9 +984,12 @@ test("past a disconnected subscription's expiry, turning a setting on recreates 
       { timeout: PUSH_PATIENCE },
     )
     .toBeGreaterThanOrEqual(2);
+  // Nothing was lost: the reader had turned the updates off.
   await expect(
-    page.getByRole("status").filter({ hasText: "re-sent whole" }),
-  ).toContainText("unknown-cursor");
+    page.getByRole("region", { name: "Connection" }).getByRole("status"),
+  ).toHaveText(
+    "The server no longer had this page's place, so the whole view was loaded again.",
+  );
   await expect(activity(page, node, "past the expiry")).toBeVisible({
     timeout: PUSH_PATIENCE,
   });
@@ -1011,8 +1014,11 @@ test("after the real server restarted, turning a setting on recreates the view w
 
   await choose(page, MAIN, "Live");
   await expect(
-    page.getByRole("status").filter({ hasText: "re-sent whole" }),
-  ).toContainText("server-restarted", { timeout: PUSH_PATIENCE });
+    page.getByRole("region", { name: "Connection" }).getByRole("status"),
+  ).toHaveText(
+    "The server had restarted, so the whole view was loaded again.",
+    { timeout: PUSH_PATIENCE },
+  );
   recordActivity(served, run, node, "after the restart");
   await expect(activity(page, node, "after the restart")).toBeVisible({
     timeout: PUSH_PATIENCE,

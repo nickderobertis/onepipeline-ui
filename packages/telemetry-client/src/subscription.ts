@@ -45,10 +45,18 @@ export interface LiveViewOptions {
    * nothing more is applied, or a failure to subscribe at all.
    */
   readonly onError?: (error: Error) => void;
-  /** The stream dropped: the browser is retrying it, or it is offline. */
+  /**
+   * The server was lost: once for an outage, however many attempts it takes to get
+   * it back. The view keeps trying until it is reached or paused.
+   */
   readonly onDisconnected?: () => void;
-  /** The stream is connected again after a drop. */
+  /** The stream is connected again after a loss. */
   readonly onConnected?: () => void;
+  /**
+   * The server is already lost, as a view this one takes over from found: a creation
+   * that cannot reach it is tried again rather than an error.
+   */
+  readonly disconnected?: boolean;
   /** Start with the stream closed, until `resume`: the state is still answered. */
   readonly paused?: boolean;
   /**
@@ -72,6 +80,11 @@ export interface LiveTransport {
   url(path: string): URL;
   /** The contract's parse of a creation's answer. */
   parseSubscribed(answer: unknown): Subscribed;
+  /**
+   * Whether a request failed because no server answered it; `late` counts one that
+   * outlived its deadline too.
+   */
+  unreachable(error: unknown, late: boolean): boolean;
 }
 
 /** How long a stream that dropped waits before it is opened again. */
@@ -115,11 +128,18 @@ export class LiveView {
   #generation = 0;
   /** Asked to keep its stream closed: nothing more arrives until `resume`. */
   #paused: boolean;
+  /** The server is lost, and nothing has been heard from it since. */
+  #away: boolean;
+  /** A creation no server answered, waiting to be tried again. */
+  #owed?: { replaces?: string; resume?: string };
   readonly #offline = () => {
     this.#disconnect();
-    this.#options.onDisconnected?.();
+    this.#lost();
   };
-  readonly #online = () => this.#connect();
+  readonly #online = () => {
+    if (this.#owed === undefined) this.#connect();
+    else void this.#create(this.#owed);
+  };
   /** A page going away retires its subscription rather than leaving it to expire. */
   readonly #pagehide = () => this.close(true);
 
@@ -128,6 +148,7 @@ export class LiveView {
     this.#options = options;
     this.#view = options.view;
     this.#paused = options.paused ?? false;
+    this.#away = options.disconnected ?? false;
     globalThis.addEventListener?.("offline", this.#offline);
     globalThis.addEventListener?.("online", this.#online);
     globalThis.addEventListener?.("pagehide", this.#pagehide);
@@ -168,6 +189,7 @@ export class LiveView {
   pause(): void {
     if (this.#paused) return;
     this.#paused = true;
+    this.#away = false;
     this.#disconnect();
   }
 
@@ -180,7 +202,8 @@ export class LiveView {
   resume(): void {
     if (!this.#paused) return;
     this.#paused = false;
-    this.#connect();
+    if (this.#owed === undefined) this.#connect();
+    else void this.#create(this.#owed);
   }
 
   /** End the subscription: its stream closes and the server stops reading for it. */
@@ -200,6 +223,9 @@ export class LiveView {
 
   async #create(options: { replaces?: string; resume?: string }) {
     const generation = ++this.#generation;
+    this.#owed = undefined;
+    if (this.#retry !== undefined) clearTimeout(this.#retry);
+    this.#retry = undefined;
     let subscribed: Subscribed;
     try {
       subscribed = await this.#transport.subscribe({
@@ -208,6 +234,20 @@ export class LiveView {
       });
     } catch (caught) {
       if (generation !== this.#generation) return;
+      // A tab that had the server keeps asking for it; one that never did says so.
+      if (
+        (this.#away || this.#state !== undefined) &&
+        this.#transport.unreachable(caught, this.#away)
+      ) {
+        this.#owed = options;
+        if (this.#paused) return;
+        this.#lost();
+        this.#retry = setTimeout(() => {
+          this.#retry = undefined;
+          void this.#create(options);
+        }, RECONNECT_MS);
+        return;
+      }
       this.#options.onError?.(asError(caught));
       return;
     }
@@ -292,16 +332,12 @@ export class LiveView {
     url.searchParams.set(API_V2_QUERY.after, this.#state.applied);
     const source = this.#transport.open(url);
     this.#source = source;
-    let reconnected = false;
     this.#opening = setTimeout(() => {
-      if (this.#source !== source) return;
+      // One opened while the server is lost is the browser's to keep retrying.
+      if (this.#source !== source || this.#away) return;
       this.#fail(new TelemetryDeadlineError("Opening the live stream"));
     }, READ_DEADLINE_MS);
-    source.onopen = () => {
-      this.#opened();
-      if (reconnected) this.#options.onConnected?.();
-      reconnected = true;
-    };
+    source.onopen = () => this.#opened();
     for (const type of SUBSCRIPTION_FRAME_TYPES) {
       source.addEventListener(type, (raw) => {
         if (this.#source !== source) return;
@@ -317,9 +353,12 @@ export class LiveView {
       if (this.#source !== source) return;
       // A connection the browser is retrying is left to retry, from the last
       // frame it received; one it gave up on was refused — the subscription is
-      // gone — and is recreated from the last frame this tab applied.
-      this.#options.onDisconnected?.();
-      if (source.readyState !== 2) return;
+      // gone, and something answered to say so — and is recreated from the last
+      // frame this tab applied.
+      if (source.readyState !== 2) {
+        this.#lost();
+        return;
+      }
       this.#source = undefined;
       this.#retry = setTimeout(() => {
         this.#retry = undefined;
@@ -329,14 +368,28 @@ export class LiveView {
     };
   }
 
-  /** The stream answered: the deadline on opening it is over. */
+  /** Say once that the server is lost. */
+  #lost() {
+    if (this.#away) return;
+    this.#away = true;
+    this.#options.onDisconnected?.();
+  }
+
+  /** The stream answered: it is open, and a server that was lost is back. */
   #opened() {
+    this.#clearOpening();
+    if (!this.#away) return;
+    this.#away = false;
+    this.#options.onConnected?.();
+  }
+
+  #clearOpening() {
     if (this.#opening !== undefined) clearTimeout(this.#opening);
     this.#opening = undefined;
   }
 
   #disconnect() {
-    this.#opened();
+    this.#clearOpening();
     this.#source?.close();
     this.#source = undefined;
     if (this.#retry !== undefined) clearTimeout(this.#retry);
