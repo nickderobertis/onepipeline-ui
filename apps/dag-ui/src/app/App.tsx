@@ -710,6 +710,7 @@ export function App({
                           onRetry={telemetry.refresh}
                           node={selectedNode}
                           nodes={nodes}
+                          decisions={graph?.decisions ?? []}
                           onBack={() => selection.selectNode(undefined)}
                           onSelectItem={selection.selectItem}
                           runId={selectedRunId}

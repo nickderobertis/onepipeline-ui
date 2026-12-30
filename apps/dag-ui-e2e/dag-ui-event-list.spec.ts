@@ -282,21 +282,21 @@ test.describe("surfaces", () => {
       (event) => event.surface_state?.id === 1,
     )?.surface_state;
     if (state === undefined) throw new Error("no question state served");
-    for (const step of ["Queued", "Read", "Answered"])
-      await expect(
-        detail
-          .getByRole("term")
-          .filter({ hasText: new RegExp(`^${step}$`, "u") }),
-      ).toHaveCount(1);
-    const stamped = await detail
-      .getByRole("time")
-      .evaluateAll((times) =>
-        times.map((time) => time.getAttribute("datetime")),
-      );
-    for (const at of [state.queued_at, state.read_at, state.replied_at]) {
-      if (at === undefined) throw new Error("a step the server did not fold");
-      expect(stamped).toContain(new Date(at).toISOString());
-    }
+    const { queued_at: queued, read_at: read, replied_at: replied } = state;
+    if (queued === undefined || read === undefined || replied === undefined)
+      throw new Error("a step the server did not fold");
+    await expect(
+      detail.getByRole("note", { name: "Status" }).getByRole("time"),
+    ).toHaveAttribute("datetime", new Date(replied).toISOString());
+    // Every step of it is in its record, at the exact time each was recorded.
+    await detail.getByText("Record", { exact: true }).click();
+    const recorded = detail.getByRole("figure", { name: "Raw record" });
+    for (const [step, at] of Object.entries({
+      queued_at: queued,
+      read_at: read,
+      replied_at: replied,
+    }))
+      await expect(recorded).toContainText(`"${step}": ${JSON.stringify(at)}`);
     await expect(detail).toContainText(
       "Keep the v1 columns until the next release.",
     );
@@ -320,7 +320,9 @@ test.describe("surfaces", () => {
       name: "Item detail panel",
     });
     await expect(
-      detail.getByRole("heading", { name: "Surface 1" }),
+      detail.getByRole("heading", {
+        name: "asked a question",
+      }),
     ).toBeVisible();
     await expect(detail).toContainText(
       "Keep the v1 columns until the next release.",
