@@ -370,7 +370,7 @@ test("a refused copy says so", async ({ context, page }) => {
   await expect(letter.getByText("Copied", { exact: true })).toHaveCount(0);
 });
 
-// Last in the file: it answers the question the journeys above read open.
+// After the journeys above, which read this question still open: this one answers it.
 test("an open question names the steps it holds and how long it has waited, and turns answered without a reload", async ({
   page,
 }) => {
