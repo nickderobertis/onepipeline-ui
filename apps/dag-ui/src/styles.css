@@ -756,36 +756,48 @@ p {
 }
 
 /* An event list's head: its name, and the one filter that narrows it, kept in view
-   above the rows it narrows. */
+   above the rows it narrows. As wide as those rows are, and as tall as the filter. */
 .event-list-head {
   position: sticky;
   top: 0;
   z-index: 5;
   display: flex;
-  width: min(100%, 1100px);
-  align-items: flex-start;
+  width: 100%;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 auto 4px;
-  padding: 4px 0 6px;
+  margin: 0 0 4px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
   background: var(--background);
+}
+/* The filter opens in the head, downwards, and the name stays on its first line. */
+.event-list-head:has(details[open]) {
+  align-items: flex-start;
+}
+/* Against the list's edge once it sticks: at 0 it stops short by the list's padding,
+   and rows show above it. */
+.node-transcript > .event-list-head {
+  top: -8px;
 }
 .run-events .event-list-head {
   background: var(--card);
 }
 .event-list-head > h3 {
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--muted-foreground);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.event-list-head:has(details[open]) > h3 {
+  margin-top: 6px;
+}
 /* The run-kind dropdown's shape, opening in flow as that one does: laid over the
    rows, it was clipped by the list's own scroller whenever the list was short,
    which is exactly when a reader who hid everything needs it. */
-.event-type-filter {
+.event-list-head > .event-type-filter {
   margin-top: 0;
 }
 .event-type-filter fieldset {
@@ -826,6 +838,8 @@ p {
 }
 .run-events {
   display: grid;
+  /* No wider than its card, however long a row's unbroken word. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -844,6 +858,13 @@ p {
   border-left-width: 3px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+/* The run's list fills its card, as a node's fills the view. */
+.run-events > .transcript-item,
+.run-events > .transcript-cycle,
+.run-events > .event-list-empty {
+  width: auto;
+  margin-inline: 0;
 }
 .transcript-cycle-head {
   display: flex;
@@ -1057,6 +1078,56 @@ p {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+/* The rest of a dispatch, after a record that fell inside its time. */
+.dispatch-card[data-continued="true"] {
+  border-style: dashed;
+}
+.continued-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 15px;
+  text-transform: none;
+}
+.latest-end {
+  grid-column: 1 / -1;
+  outline: none;
+}
+/* Over the end of the list, and clear of a connection toast across a phone. */
+.jump-to-latest {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(14px + var(--connection-room));
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  background: var(--popover);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 35%);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+@media (max-width: 640px) {
+  .jump-to-latest {
+    min-height: 44px;
+  }
 }
 .dispatch-card-head > h3 {
   margin: 0;
@@ -2530,6 +2601,22 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   align-items: center;
   gap: 10px;
 }
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 9px;
+  border: 1px solid var(--warning);
+  border-radius: 999px;
+  background: var(--warning-surface);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 18px;
+}
+.connection-status > svg {
+  flex: none;
+}
 .nav-rows {
   --nav-indent: 8px;
   margin-top: 10px;
@@ -2811,7 +2898,6 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
  * (docs/human-items.md states the target).
  */
 .human-items-page {
-  --toast-room: 0px;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -2873,8 +2959,8 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .human-items-list {
   min-height: 0;
   overflow: auto;
-  padding: 6px 20px calc(12px + var(--toast-room));
-  scroll-padding-bottom: calc(8px + var(--toast-room));
+  padding: 6px 20px calc(12px + var(--toast-room) + var(--connection-room));
+  scroll-padding-bottom: calc(8px + var(--toast-room) + var(--connection-room));
 }
 
 .human-items-group + .human-items-group {
@@ -3237,7 +3323,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 12px 20px calc(12px + var(--toast-room));
+  padding: 12px 20px calc(12px + var(--toast-room) + var(--connection-room));
   overflow: auto;
   border-left: 1px solid var(--border);
 }
@@ -3438,13 +3524,21 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   margin: 0;
 }
 
+/* What rises from the bottom edge of any page, and the room each takes there while it
+   is shown (`useRoom`): a write's toast, the action items' send bar, and the
+   connection's toast. */
+:root {
+  --toast-room: 0px;
+  --send-room: 0px;
+  --connection-room: 0px;
+}
+
 /*
- * The last write's toast. It has to stand out from a dark page at a glance, so it
- * is a muted green once the write went through and a muted red when something
- * failed, each bordered in its own hue. Bottom right on a wide screen, under half
- * of it; across the bottom on a phone.
+ * A toast. It has to stand out from a dark page at a glance, so it is a muted green
+ * for what went through and a muted red for what failed, each bordered in its own
+ * hue. Bottom right on a wide screen, under half of it; across the bottom on a phone.
  */
-.human-items-toast {
+.toast {
   position: fixed;
   z-index: 40;
   right: 16px;
@@ -3463,13 +3557,23 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   font-size: 13px;
 }
 
-.human-items-toast[data-tone="failure"] {
+/* The connection's stands above a write's, so neither covers the other. */
+.connection-toast .toast {
+  bottom: calc(
+    16px +
+    var(--send-room) +
+    var(--toast-room) +
+    min(8px, var(--toast-room))
+  );
+}
+
+.toast[data-tone="failure"] {
   border-color: #b04a4f;
   background: #4a1d21;
   color: #fbe9ea;
 }
 
-.human-items-toast-message {
+.toast-message {
   grid-column: 1;
   margin: 0;
   line-height: 19px;
@@ -3477,7 +3581,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 }
 
 /* The reason or comment just saved, quoted under the line that says so. */
-.human-items-toast-saved {
+.toast-saved {
   grid-column: 1 / -1;
   margin: 0;
   padding-left: 8px;
@@ -3486,7 +3590,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   overflow-wrap: anywhere;
 }
 
-.human-items-toast-close {
+.toast-close {
   display: grid;
   grid-column: 2;
   grid-row: 1;
@@ -3496,8 +3600,8 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   border-radius: 6px;
 }
 
-.human-items-toast-actions,
-.human-items-toast-note {
+.toast-actions,
+.toast-note {
   display: flex;
   flex-wrap: wrap;
   grid-column: 1 / -1;
@@ -3505,7 +3609,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   gap: 8px;
 }
 
-.human-items-toast-note input {
+.toast-note input {
   flex: 1 1 12ch;
   min-width: 0;
   height: 32px;
@@ -3516,7 +3620,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   color: inherit;
 }
 
-.human-items-toast-action {
+.toast-action {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -3702,7 +3806,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     min-height: 44px;
   }
 
-  .human-items-toast {
+  .toast {
     right: 0;
     bottom: var(--send-room);
     left: 0;
@@ -3710,13 +3814,16 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     border-width: 1px 0 0;
     border-radius: 0;
   }
+  .connection-toast .toast {
+    bottom: calc(var(--send-room) + var(--toast-room));
+  }
 
-  .human-items-toast-action,
-  .human-items-toast-note input {
+  .toast-action,
+  .toast-note input {
     min-height: 44px;
   }
 
-  .human-items-toast-close {
+  .toast-close {
     width: 44px;
     height: 44px;
   }

@@ -152,7 +152,7 @@ export async function openRepeatedLoops(page: Page): Promise<void> {
  */
 export const turnGroups = (scope: Locator): Locator =>
   scope.getByRole("region", {
-    name: /^(Session|Worker turn|Judge ruling on turn|Final verdict on turn)( \d+)?( · .+)?$/u,
+    name: /^(Session|Worker turn|Judge ruling on turn|Final verdict on turn)( \d+)?( · .+?)?(, continued)?$/u,
   });
 
 /**
@@ -164,6 +164,18 @@ export const turnGroupToggle = (group: Locator): Locator =>
     .getByRole("button", { expanded: true })
     .or(group.getByRole("button", { expanded: false }))
     .first();
+
+/**
+ * Every card of the node's dispatch `n`, oldest first: the one it opens in, and each
+ * that continues it after a record made outside it.
+ */
+export const dispatchCards = (scope: Locator | Page, n: number): Locator =>
+  scope.getByRole("region", {
+    name: new RegExp(`^Dispatch ${n}(, continued)?$`, "u"),
+  });
+
+/** The control for a turn's rows not shown: after its first ones, or before its newest. */
+export const SHOW_REST = /^Show \d+ (more|earlier)$/;
 
 /**
  * Open every folded turn of a node's event list, and show every row of each, as
@@ -183,7 +195,7 @@ export async function unfoldTurns(page: Page): Promise<void> {
       await toggle.press("Enter");
   }
   const more = list
-    .getByRole("button", { name: /^Show \d+ more$/ })
+    .getByRole("button", { name: SHOW_REST })
     .filter({ visible: true });
   while ((await more.count()) > 0) await more.first().press("Enter");
 }
@@ -203,7 +215,7 @@ export async function revealRow(row: Locator): Promise<void> {
   const head = turnGroupToggle(group);
   if ((await head.getAttribute("aria-expanded")) === "false")
     await head.click();
-  const more = group.getByRole("button", { name: /^Show \d+ more$/ });
+  const more = group.getByRole("button", { name: SHOW_REST });
   if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
   const all = block.getByRole("button", { name: /^Show all \d+$/ });
   if (!(await row.isVisible()) && (await all.count()) > 0) await all.click();

@@ -23,6 +23,7 @@
  *                      | --refusals-corpus | --event-list-corpus
  *                      | --conversation-focus-corpus
  *                      | --judge-turns-corpus | --readable-tools-corpus
+ *                      | --event-order-corpus
  *                      | --transcripts-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
@@ -113,6 +114,7 @@ import {
   buildCommandStepsRuns,
   buildConversationFocusRuns,
   buildEventListRuns,
+  buildEventOrderRuns,
   buildHeldTurnRuns,
   buildJudgeTurnsRuns,
   buildLargeRunViews,
@@ -134,6 +136,7 @@ import {
   commandStepsFacts,
   conversationFocusFacts,
   eventListFacts,
+  eventOrderFacts,
   facts,
   graphRecordsFor,
   growTranscript,
@@ -674,6 +677,7 @@ function parseArgs(argv) {
     "--conversation-focus-corpus",
     "--judge-turns-corpus",
     "--readable-tools-corpus",
+    "--event-order-corpus",
     "--event-list-corpus",
     "--held-turn-corpus",
     "--large-run-views-corpus",
@@ -1140,6 +1144,8 @@ if (args.stall) {
         corpus = { build: buildJudgeTurnsRuns, facts: judgeTurnsFacts };
       } else if (args["readable-tools-corpus"]) {
         corpus = { build: buildReadableToolsRuns, facts: readableToolsFacts };
+      } else if (args["event-order-corpus"]) {
+        corpus = { build: buildEventOrderRuns, facts: eventOrderFacts };
       } else if (args["event-list-corpus"]) {
         corpus = { build: buildEventListRuns, facts: eventListFacts };
       } else if (args["large-run-views-corpus"]) {

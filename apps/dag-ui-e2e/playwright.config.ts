@@ -269,6 +269,8 @@ const OWN_SERVERS = [
   "**/dag-ui-attest.spec.ts",
   "**/dag-ui-human-items-expiry.spec.ts",
   "**/dag-ui-event-list.spec.ts",
+  "**/dag-ui-event-order.spec.ts",
+  "**/dag-ui-connection.spec.ts",
   "**/dag-ui-event-details.spec.ts",
   "**/dag-ui-sealed.spec.ts",
   "**/dag-ui-skill-links.spec.ts",

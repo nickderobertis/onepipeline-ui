@@ -77,12 +77,12 @@ import {
   conversationItemRow,
   dispatchList,
   groupHolding,
-  openByDefault,
   type TurnGroup,
 } from "./dispatch-list";
 import { CycleBlock, EventListHeader, FilteredEmpty } from "./EventList";
 import { EventCategoryIcon } from "./event-category";
 import { HistoryFailed, PartialMark, PlotHatches } from "./history-controls";
+import { JumpToLatest, LatestEnd } from "./LatestEnd";
 import { NodeRelease } from "./release";
 import { TimelineItemDetail } from "./TimelineItemDetail";
 import { useTimelineHoverReport } from "./TimelinePopover";
@@ -104,6 +104,8 @@ import {
   judgeConversationId,
   useJudgeConversations,
 } from "./useJudgeConversations";
+import { useLatest } from "./useLatest";
+import { useLiveGroups } from "./useLiveGroups";
 import { useStableEntries } from "./useStableEntries";
 import { useTimelineHistory } from "./useTimelineHistory";
 
@@ -621,7 +623,12 @@ function NodeExecution({
   const judgeTargets = useMemo(
     () =>
       unjudged.segments.flatMap((segment) => {
-        if (segment.kind !== "card" || segment.card.conversation === undefined)
+        // A dispatch's later cards are of the same session as its first.
+        if (
+          segment.kind !== "card" ||
+          segment.card.continued ||
+          segment.card.conversation === undefined
+        )
           return [];
         const activity =
           timeline.judge_activity?.[
@@ -632,7 +639,7 @@ function NodeExecution({
         if (!segment.card.judged && activity === undefined) return [];
         return [
           {
-            id: segment.card.id,
+            id: segment.card.dispatch,
             conversation: segment.card.conversation,
             // The journal's judge records, and how far the judge's history
             // record has been written: the judge is read again as it works.
@@ -721,7 +728,13 @@ function NodeExecution({
     () => new Map(),
   );
   const [widened, setWidened] = useState<ReadonlySet<string>>(() => new Set());
-  const defaultOpen = useMemo(() => openByDefault(dispatches), [dispatches]);
+  const live = node.status === "running";
+  const nodeLoading = history.nodeLoad?.state === "loading";
+  const { open: shownOpen, from } = useLiveGroups(
+    dispatches,
+    live,
+    history.nodeLoad !== undefined && !nodeLoading,
+  );
   const selectedGroup = useMemo(
     () => groupHolding(dispatches, selectedItemId),
     [dispatches, selectedItemId],
@@ -740,13 +753,14 @@ function NodeExecution({
     (): GroupState => ({
       isOpen: (group: TurnGroup) =>
         group.id === selectedGroup ||
-        (toggled.get(group.id) ?? defaultOpen.has(group.id)),
+        (toggled.get(group.id) ?? shownOpen.has(group.id)),
       onToggle: (group: TurnGroup, open: boolean) =>
         setToggled((was) => new Map(was).set(group.id, open)),
       widened:
         selectedGroup === undefined
           ? widened
           : new Set([...widened, selectedGroup]),
+      from,
       onWiden: (group: TurnGroup) =>
         setWidened((was) => new Set(was).add(group.id)),
       // The same reader's state the list's other blocks are opened by.
@@ -759,7 +773,7 @@ function NodeExecution({
           return next;
         }),
     }),
-    [toggled, defaultOpen, widened, selectedGroup, openNow],
+    [toggled, shownOpen, from, widened, selectedGroup, openNow],
   );
   const derived = useMemo(
     () =>
@@ -790,7 +804,6 @@ function NodeExecution({
   // over a busy node's thousands of rows that measuring was most of the load. So
   // while the read is in flight the cursor follows the rows the node opened with,
   // and it takes the whole list once, when the read lands.
-  const nodeLoading = history.nodeLoad?.state === "loading";
   const openedWith = useRef(entries);
   if (!nodeLoading) openedWith.current = entries;
   const sync = useTimelineScrollSync(
@@ -907,6 +920,12 @@ function NodeExecution({
       scrollTo(selectedItemId);
     }
   }, [selectedItemId, scrollTo]);
+  const latest = useLatest({
+    list: dispatches,
+    live,
+    ready: true,
+    held: selectedItemId !== undefined,
+  });
   return (
     <div className="node-execution" data-expanded={expanded}>
       <section
@@ -1029,7 +1048,9 @@ function NodeExecution({
             </Fragment>
           ),
         )}
+        <LatestEnd endRef={latest.endRef} />
       </section>
+      <JumpToLatest away={latest.away} jump={latest.jump} />
       {selected !== undefined && (
         <aside aria-label="Item detail panel" className="detail-drawer">
           {/* Close has a bar of its own above the reading, in the panel's flow:

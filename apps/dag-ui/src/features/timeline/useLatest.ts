@@ -1,0 +1,160 @@
+import {
+  type RefCallback,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { BOTTOM_SLACK } from "./useStickyBottom";
+
+/** Room left under the newest event when the view lands on it, in CSS pixels. */
+const LANDING_ROOM = 12;
+
+/** What a reader does to a list that says where they want to be is theirs. */
+const READER_ACTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+function scrollerOf(marker: HTMLElement | null): HTMLElement | null {
+  for (let at = marker?.parentElement ?? null; at; at = at.parentElement)
+    if (
+      /auto|scroll/u.test(getComputedStyle(at).overflowY) ||
+      // The design system's scroll area, which hides its overflow until its bar mounts.
+      at.hasAttribute("data-radix-scroll-area-viewport")
+    )
+      return at;
+  return null;
+}
+
+/**
+ * Keep a list that is still being written at its newest event, for a reader who is
+ * there.
+ *
+ * Opened live, the list lands on its newest event and stays on it while what is
+ * around it is still being drawn, until the reader does something of their own. From
+ * then on a new event moves the view only when they were at the newest; reading
+ * further up, nothing moves, and `away` says to offer `jump`.
+ *
+ * `held` is a view opened on something of its own — an address naming a row — which
+ * is where it stays.
+ */
+export function useLatest({
+  list,
+  live,
+  ready,
+  held,
+}: {
+  /** The rows drawn: a new value for each change of what the run recorded. */
+  readonly list: unknown;
+  readonly live: boolean;
+  /** Whether the first rows are drawn. */
+  readonly ready: boolean;
+  readonly held: boolean;
+}): {
+  /** Goes on an empty element right after the last row. */
+  readonly endRef: RefCallback<HTMLElement>;
+  /** The reader is above the newest event of a live list. */
+  readonly away: boolean;
+  readonly jump: () => void;
+} {
+  const marker = useRef<HTMLElement | null>(null);
+  const scroller = useRef<HTMLElement | null>(null);
+  const following = useRef(false);
+  // `undefined` until the view is known to be live, which can be after its rows are
+  // drawn; then whether it is still landing.
+  const landing = useRef<boolean | undefined>(undefined);
+  const drawn = useRef(list);
+  const isLive = useRef(live);
+  isLive.current = live;
+  const [away, setAway] = useState(false);
+
+  /** How far below the bottom edge the newest event ends, in CSS pixels. */
+  const below = useCallback(() => {
+    const box = scroller.current;
+    if (box === null || marker.current === null) return 0;
+    return (
+      marker.current.getBoundingClientRect().bottom -
+      box.getBoundingClientRect().bottom
+    );
+  }, []);
+  const land = useCallback(() => {
+    const box = scroller.current;
+    const distance = below() + LANDING_ROOM;
+    // A list that ends above the bottom edge is already in view whole.
+    if (box !== null && distance > 0) box.scrollTop += distance;
+    following.current = true;
+    setAway(false);
+  }, [below]);
+  const measure = useCallback(() => {
+    following.current = below() <= BOTTOM_SLACK;
+    setAway(!following.current);
+  }, [below]);
+  const settle = useCallback(() => {
+    if (landing.current === undefined || !isLive.current) return;
+    if (landing.current) land();
+    else measure();
+  }, [land, measure]);
+
+  const endRef = useCallback<RefCallback<HTMLElement>>(
+    (element) => {
+      marker.current = element;
+      const box = scrollerOf(element);
+      scroller.current = box;
+      if (element === null || box === null) return;
+      const acted = () => {
+        landing.current = false;
+      };
+      const onScroll = () => {
+        if (!isLive.current) return;
+        // Landing, a move the reader did not make is the page's own: the app taking
+        // over from the first screen puts every scroller back at its top.
+        if (landing.current) land();
+        else measure();
+      };
+      box.addEventListener("scroll", onScroll, { passive: true });
+      // Its scroll bar can be drawn beside it, in what holds them both.
+      const held = box.parentElement ?? box;
+      for (const act of READER_ACTS)
+        held.addEventListener(act, acted, { passive: true });
+      // What stands above the list, and the scroller itself, are drawn and resized
+      // in their own time.
+      const content = new ResizeObserver(settle);
+      if (element.parentElement !== null)
+        for (let at = element.parentElement; at !== box; ) {
+          content.observe(at);
+          if (at.parentElement === null) break;
+          at = at.parentElement;
+        }
+      const frame = new ResizeObserver(() => {
+        if (isLive.current && following.current) land();
+        else settle();
+      });
+      frame.observe(box);
+      return () => {
+        box.removeEventListener("scroll", onScroll);
+        for (const act of READER_ACTS) held.removeEventListener(act, acted);
+        content.disconnect();
+        frame.disconnect();
+        marker.current = null;
+        scroller.current = null;
+      };
+    },
+    [land, measure, settle],
+  );
+
+  useLayoutEffect(() => {
+    const added = drawn.current !== list;
+    drawn.current = list;
+    if (!ready) return;
+    if (!live) return;
+    landing.current ??= !held;
+    if (added && following.current) land();
+    else settle();
+  });
+
+  const jump = useCallback(() => {
+    land();
+    // The control goes as it is pressed, so the reader's place in the page is put
+    // at the end of the list rather than lost with it.
+    marker.current?.focus({ preventScroll: true });
+  }, [land]);
+  return { endRef, away: away && live, jump };
+}

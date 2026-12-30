@@ -11,9 +11,19 @@ import { NODE_TIMELINE_PARTIAL_DELAY_MS } from "@onepipeline-ui/timeline-categor
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const SPAN_KEY = "span:";
+const NEWEST_KEY = "newest";
 
 /** Rows a zoom, a span's or a whole row's expansion asks for per request. */
 const WIDE_PAGE = 500;
+
+/** Rows of a live run's own records read as it opens: its newest. */
+const NEWEST_PAGE = 100;
+
+/**
+ * How far before the newest held record a live run's new ones are read from, in
+ * milliseconds: a record relayed from another stream is written after ones made later.
+ */
+const LATE_RECORD_MS = 60_000;
 
 /** How long a node's timeline loads before the chart is drawn as partial. */
 export const PARTIAL_RENDER_DELAY_MS = NODE_TIMELINE_PARTIAL_DELAY_MS;
@@ -69,6 +79,11 @@ export interface TimelineHistory {
   readonly loadSpan: (spanId: string) => void;
   /** Read every row of a node's share of Overall; once. */
   readonly loadRow: (node: string | undefined) => void;
+  /**
+   * Read the newest page of the run's own records, then those made since each time
+   * `total`, how many the run is said to hold, has grown.
+   */
+  readonly loadNewest: (total: number | undefined) => void;
   /** Read the stretch from `from` to `to`, epoch ms; once. */
   readonly loadStretch: (
     from: number,
@@ -154,6 +169,14 @@ export function useTimelineHistory({
   const rows = useRef(new Map<string, TimelineEventRow>());
   const spanFields = useRef(new Map<string, SpanFields>());
   const asked = useRef(new Set<string>());
+  // The run's own records followed as they are made: how many the last read
+  // counted, the newest it brought, and what was asked for while it was out.
+  const newest = useRef<{
+    counted?: number;
+    through?: number;
+    reading: boolean;
+    wanted?: number;
+  }>({ reading: false });
   const [version, setVersion] = useState(0);
   // Each failure is held under the read that failed, so it is cleared by that read
   // succeeding and shown only by the view that asked for it.
@@ -316,6 +339,64 @@ export function useTimelineHistory({
     [readAll],
   );
 
+  const loadNewest = useCallback(
+    (total: number | undefined) => {
+      const held = newest.current;
+      if (held.reading) {
+        held.wanted = total;
+        return;
+      }
+      if (held.counted !== undefined && (total ?? 0) <= held.counted) return;
+      held.reading = true;
+      const since =
+        held.through === undefined
+          ? { limit: NEWEST_PAGE }
+          : {
+              limit: WIDE_PAGE,
+              from: new Date(held.through - LATE_RECORD_MS).toISOString(),
+            };
+      const read = async () => {
+        cleared(NEWEST_KEY);
+        let next: string | undefined;
+        do {
+          const answered = await client.getTimelineEvents(runId, {
+            scope,
+            ...since,
+            ...(next === undefined ? {} : { cursor: next }),
+          });
+          take(answered);
+          bump();
+          held.through = Math.max(
+            held.through ?? 0,
+            ...answered.rows.map(({ at }) => Date.parse(at)),
+          );
+          // The first read is one page, and says how many there are in all; a later
+          // one is every record of its stretch.
+          held.counted = Math.max(
+            held.counted ?? 0,
+            total ?? 0,
+            "from" in since ? 0 : answered.total,
+          );
+          next =
+            "from" in since ? (answered.next_cursor ?? undefined) : undefined;
+        } while (next !== undefined);
+      };
+      void read()
+        .catch((caught: unknown) => {
+          delete held.counted;
+          failed(NEWEST_KEY, caught, () => loadNewest(total));
+        })
+        .finally(() => {
+          held.reading = false;
+          const { wanted } = held;
+          delete held.wanted;
+          if (wanted !== undefined && held.counted !== undefined)
+            loadNewest(wanted);
+        });
+    },
+    [bump, cleared, client, failed, runId, scope, take],
+  );
+
   const loadStretch = useCallback(
     (from: number, to: number, node: string | undefined) => {
       const key = `stretch:${node ?? ""}:${from}:${to}`;
@@ -339,6 +420,7 @@ export function useTimelineHistory({
     unheld,
     loadSpan,
     loadRow,
+    loadNewest,
     loadStretch,
     spanFailure,
     forgetSpan,

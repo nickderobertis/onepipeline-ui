@@ -37,6 +37,7 @@ import {
   launchLabel,
   type NodeView,
   type RunState,
+  runIsLive,
 } from "../../lib/run-model";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration, formatDurationSeconds } from "../../lib/time";
@@ -50,6 +51,7 @@ import {
   graphTimeline,
 } from "./graph-timeline";
 import { HistoryFailed } from "./history-controls";
+import { JumpToLatest, LatestEnd } from "./LatestEnd";
 import { TranscriptEntries } from "./NodeTimelineView";
 import { TimelineItemDetail } from "./TimelineItemDetail";
 import { useTimelineHoverReport } from "./TimelinePopover";
@@ -64,6 +66,7 @@ import {
   transcriptEntries,
   typeCounts,
 } from "./timeline-model";
+import { useLatest } from "./useLatest";
 import { type TimelineHistory, useTimelineHistory } from "./useTimelineHistory";
 
 /**
@@ -173,7 +176,28 @@ export function OverallView({
       ? (listedRow ??
         (openedEvent === undefined ? undefined : eventAsRow(openedEvent)))
       : spanAsRow(openedSpan);
-  const { loadSpan, forgetSpan, loadRow: loadRunLevel } = history;
+  const { loadSpan, forgetSpan, loadNewest, loadRow: loadRunLevel } = history;
+  // A live run opens at what is happening now, so its newest records are part of
+  // opening it; a run that ended opens at its account of itself, and its records
+  // are read when asked for.
+  // The stream says only how many there are, so each growth is read in turn.
+  const live = runIsLive(state) && timeline !== undefined;
+  const recorded = runLevel.reduce<number | undefined>(
+    (sum, span) =>
+      span.harness_scope !== undefined || span.events_total === undefined
+        ? sum
+        : (sum ?? 0) + span.events_total,
+    undefined,
+  );
+  useEffect(() => {
+    if (live) loadNewest(recorded);
+  }, [live, recorded, loadNewest]);
+  const latest = useLatest({
+    list: listed,
+    live,
+    ready: timeline !== undefined,
+    held: selectedItemId !== undefined,
+  });
   // An address naming a record this payload does not list is a person asking for it.
   useEffect(() => {
     if (
@@ -320,8 +344,10 @@ export function OverallView({
               {...(selectedItemId === undefined ? {} : { selectedItemId })}
             />
           )}
+          <LatestEnd endRef={latest.endRef} />
         </div>
       </ScrollArea>
+      <JumpToLatest away={latest.away} jump={latest.jump} />
       {opened !== undefined && (
         <aside aria-label="Item detail panel" className="detail-drawer">
           {/* Close has a bar of its own above the reading, in the panel's flow:

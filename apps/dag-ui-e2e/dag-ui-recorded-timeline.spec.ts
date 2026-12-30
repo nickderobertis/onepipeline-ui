@@ -552,6 +552,12 @@ test("a node's rows are read once as it opens, and neither zooming its plot nor 
   expect(asked).toHaveLength(1);
 });
 
+/** The card `name` titles and each that continues it after a record made outside it. */
+const everyCard = (page: Page, name: string) =>
+  page.getByRole("region", {
+    name: new RegExp(`^${name}(, continued)?$`, "u"),
+  });
+
 test("retries, equal timestamps and repeated relays keep every record under its served identity", async ({
   page,
   request,
@@ -587,19 +593,17 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   await unfoldTurns(page);
   // A turn's own loops are blocks too, shown once their turn is open.
   await openRepeatedLoops(page);
-  // Newest first, each dispatch a card of its own.
+  // Oldest first, each dispatch opening a card of its own.
   const headings = await page
     .getByRole("heading", { level: 3 })
     .filter({
       hasText: /^(Dispatch \d+|Change request drafter|Review reply drafter)$/,
     })
     .allTextContents();
-  expect(headings).toEqual([...groups].reverse());
+  expect(headings).toEqual(groups);
   const turns = (
     await Promise.all(
-      groups.map((name) =>
-        turnGroups(page.getByRole("region", { name, exact: true })).all(),
-      ),
+      groups.map((name) => turnGroups(everyCard(page, name)).all()),
     )
   ).flat();
   let stamped = 0;
@@ -630,7 +634,7 @@ test("retries, equal timestamps and repeated relays keep every record under its 
     ),
   ).toHaveLength(1);
   for (const [index, name] of ["Dispatch 1", "Dispatch 2"].entries()) {
-    const group = page.getByRole("region", { name, exact: true });
+    const group = everyCard(page, name);
     for (const kind of [
       "session-opened",
       "graph-started",
@@ -664,7 +668,7 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   const outsideCards =
     (await transcript.getByRole("article").count()) -
     (await transcript
-      .getByRole("region", { name: /^Dispatch \d+$/u })
+      .getByRole("region", { name: /^Dispatch \d+(, continued)?$/u })
       .getByRole("article")
       .count());
   expect(outsideCards).toBeGreaterThanOrEqual(gates.length);
@@ -681,12 +685,10 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   );
   expect(tied[0]?.at).toBe(tied[1]?.at);
   expect(tied[0]?.journal_order).toBeLessThan(tied[1]?.journal_order ?? 0);
-  const activityButtons = page
-    .getByRole("region", { name: "Dispatch 2", exact: true })
-    .getByRole("button", {
-      name: `Open ${tied[0] === undefined ? "turn-activity" : rowLabel(tied[0])}`,
-      exact: true,
-    });
+  const activityButtons = everyCard(page, "Dispatch 2").getByRole("button", {
+    name: `Open ${tied[0] === undefined ? "turn-activity" : rowLabel(tied[0])}`,
+    exact: true,
+  });
   for (const index of [0, 1]) {
     await activityButtons.nth(index).click();
     await expect
