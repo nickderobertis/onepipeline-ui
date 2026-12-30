@@ -74,11 +74,10 @@ const letterIn = (page: Page): Locator =>
 async function open(
   page: Page,
   { id, node }: { readonly id: string; readonly node?: string },
+  origin = server.origin,
 ): Promise<Locator> {
   const place = node === undefined ? "view=overall" : `view=graph&node=${node}`;
-  await page.goto(
-    `${server.origin}/?run=${corpus.run_id}&${place}&event=${id}`,
-  );
+  await page.goto(`${origin}/?run=${corpus.run_id}&${place}&event=${id}`);
   const letter = letterIn(page);
   await expect(letter).toBeVisible();
   return letter;
@@ -337,6 +336,25 @@ test("the record opens from the keyboard and holds every recorded field exactly"
   await expect(fields).toBeHidden();
 });
 
+test("another message opened from the list starts with its record closed", async ({
+  page,
+}) => {
+  const letter = await open(page, sent(CHECK_IN));
+  const fields = letter.getByRole("region", { name: "Recorded fields" });
+  await letter.getByText("Record", { exact: true }).click();
+  await expect(fields).toBeVisible();
+  // The list stays in reach beside the drawer, at its row's near end.
+  await page
+    .getByRole("region", { name: "Node transcript" })
+    .getByRole("article", { name: /The seat map asks the server/u })
+    .getByRole("button")
+    .click({ position: { x: 20, y: 8 } });
+  await expect(headline(letter)).toHaveText(
+    "The reviewer reports a finding on payment-form",
+  );
+  await expect(fields).toBeHidden();
+});
+
 test("a refused copy says so", async ({ context, page }) => {
   // The browser refuses the clipboard itself, as one a reader denied it to does.
   const browser = await context.newCDPSession(page);
@@ -388,6 +406,9 @@ test("an open question names the steps it holds and how long it has waited, and 
   await expect(status(letter)).toHaveText(
     "Waiting on the planner for 14 minutes. An answer lets this step go on, then checkout-page, release-notes.",
   );
+  // The wait goes on counting while the drawer stays open.
+  await page.clock.setFixedTime(Date.parse(asked.ts) + 15 * 60_000);
+  await expect(status(letter)).toContainText("for 15 minutes.");
   await page.evaluate(() => {
     document.documentElement.dataset.sameDocument = "true";
   });
@@ -537,6 +558,19 @@ test("records with holes, an odd sender or a bare reply are read as what they ho
         status: /No step is held for it\.$/u,
       },
       {
+        record: write("planner-surface-queued", {
+          surface: 114,
+          kind: "planner-question",
+          message: "Which hall opens first?",
+          source: "worker",
+          blocking: true,
+          correlation: "q-114",
+        }),
+        headline: "The worker has a question",
+        status:
+          /What it holds up is not known: the run’s graph does not name its step\.$/u,
+      },
+      {
         record: raise(107, {
           message: "Seen in:\n\n```\nA. first\nB. second\n```",
         }),
@@ -574,9 +608,7 @@ test("records with holes, an odd sender or a bare reply are read as what they ho
     reply("q-112", { author: undefined });
 
     for (const { record, ...reads } of cases) {
-      const place = `run=${corpus.run_id}&view=graph&node=${record.node}`;
-      await page.goto(`${odd.origin}/?${place}&event=${record.id}`);
-      const letter = letterIn(page);
+      const letter = await open(page, record, odd.origin);
       if (reads.headline !== undefined)
         await expect(headline(letter)).toHaveText(reads.headline);
       if (reads.status !== undefined)
@@ -598,9 +630,7 @@ test("records with holes, an odd sender or a bare reply are read as what they ho
     const asked = cases[4]?.record;
     if (asked === undefined) throw new Error("no waiting message was written");
     await page.clock.setFixedTime(Date.parse(last.ts));
-    await page.goto(
-      `${odd.origin}/?run=${corpus.run_id}&view=graph&node=${step}&event=${asked.id}`,
-    );
+    await open(page, asked, odd.origin);
     await expect(status(letterIn(page))).toHaveText(
       /^Waiting on the planner for 0 seconds\./u,
     );
