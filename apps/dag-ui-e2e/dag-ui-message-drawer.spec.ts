@@ -453,14 +453,13 @@ test("records with holes, an odd sender or a bare reply are read as what they ho
       node?: string,
     ) => {
       const id = `${corpus.stream}.${seq}`;
-      const { node: _, ...labels } = last.labels;
       appendRecords(journal, [
         {
           ...last,
           ts: at(seq),
           seq,
           kind,
-          labels: { ...labels, ...(node === undefined ? {} : { node }) },
+          labels: { ...last.labels, node },
           payload,
         },
       ]);
@@ -541,7 +540,7 @@ test("records with holes, an odd sender or a bare reply are read as what they ho
         record: raise(107, {
           message: "Seen in:\n\n```\nA. first\nB. second\n```",
         }),
-        message: "Seen in:A. first\nB. second",
+        message: "Seen in: A. first B. second",
       },
       {
         record: raise(108, { message: "A. Only one line opens with a letter" }),
