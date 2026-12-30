@@ -258,7 +258,6 @@ function AnsweredWords({
       </b>
       {waited !== undefined && `, after ${waited}`}.
       {by === undefined && " Who answered was not recorded."}
-      {at === undefined && " When was not recorded."}
     </>
   );
 }
@@ -386,7 +385,6 @@ function Record({
             <Copy aria-hidden="true" /> Copy raw record
           </Button>
         </figcaption>
-        {/* Focusable, so the keyboard can scroll it. */}
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region has to be reachable by the keyboard to be read by it. */}
         <pre className="refusal-text" tabIndex={0}>
           {raw}

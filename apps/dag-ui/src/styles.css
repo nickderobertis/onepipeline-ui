@@ -4819,7 +4819,6 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   }
 }
 
-/* A channel message, read as a letter. */
 .message-letter {
   max-width: 720px;
   margin: 0 auto;

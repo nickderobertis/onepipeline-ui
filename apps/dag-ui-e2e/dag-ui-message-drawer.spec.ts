@@ -276,14 +276,16 @@ test("a message's Markdown is drawn, its questions and choices each an item", as
     "Where does the guest type the card number?",
   );
   expect(await message.innerText()).not.toMatch(/\*\*|`|^\s*[-#] /mu);
-  const questions = message.getByRole("list").first().locator(":scope > li");
-  await expect(questions).toHaveCount(2);
-  await expect(questions.nth(1)).toContainText("If a card is refused");
-  const choices = questions.nth(0).getByRole("listitem");
-  await expect(choices).toHaveText([
+  const items = message.getByRole("listitem");
+  await expect(items).toHaveText([
+    /^Where does the guest type the card number\?/u,
     /^A\. In our page/u,
     /^B\. On the provider's own page/u,
+    /^If a card is refused/u,
   ]);
+  // The choices belong to the first question, and the second has none.
+  await expect(items.nth(0).getByRole("listitem")).toHaveCount(2);
+  await expect(items.nth(3).getByRole("listitem")).toHaveCount(0);
 
   const finding = prose(await open(page, sent(FINDING)));
   await expect(finding.getByRole("strong")).toHaveText("twice");
@@ -422,8 +424,188 @@ test("an open question names the steps it holds and how long it has waited, and 
   await expect(headline(letter)).toHaveText(
     "An agent on payment-form asked a question",
   );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-same-document",
-    "true",
-  );
+  expect(
+    await page.evaluate(() => document.documentElement.dataset.sameDocument),
+  ).toBe("true");
+});
+
+test("records with holes, an odd sender or a bare reply are read as what they hold", async ({
+  page,
+}) => {
+  const odd = await startFixtureServer("message-drawer-odd", [
+    "--message-drawer-corpus",
+  ]);
+  try {
+    const journal = join(odd.workspace, "runs", corpus.run_id, "events.jsonl");
+    const last = z
+      .looseObject({ ts: z.string(), labels: z.looseObject({}) })
+      .parse(
+        JSON.parse(
+          readFileSync(journal, "utf8").trimEnd().split("\n").at(-1) ?? "",
+        ),
+      );
+    let seq = corpus.records.length;
+    const at = (seconds: number) =>
+      new Date(Date.parse(last.ts) + seconds * 1000).toISOString();
+    const write = (
+      kind: string,
+      payload: Record<string, unknown>,
+      node?: string,
+    ) => {
+      const id = `${corpus.stream}.${seq}`;
+      const { node: _, ...labels } = last.labels;
+      appendRecords(journal, [
+        {
+          ...last,
+          ts: at(seq),
+          seq,
+          kind,
+          labels: { ...labels, ...(node === undefined ? {} : { node }) },
+          payload,
+        },
+      ]);
+      seq += 1;
+      return { id, node };
+    };
+    const step = "payment-form";
+    const raise = (
+      surface: number,
+      payload: Record<string, unknown>,
+      node = step,
+    ) =>
+      write(
+        "planner-surface-queued",
+        {
+          surface,
+          kind: "finding",
+          message: `Message ${surface}.`,
+          source: "observer",
+          blocking: false,
+          ...payload,
+        },
+        node,
+      );
+    const reply = (correlation: string, payload: Record<string, unknown>) =>
+      write("planner-replied", { author: "planner", correlation, ...payload });
+
+    const cases: {
+      readonly record: ReturnType<typeof write>;
+      readonly headline?: string;
+      readonly status?: RegExp;
+      readonly message?: string;
+      readonly answer?: string;
+    }[] = [
+      {
+        record: raise(101, { source: step }),
+        headline: `${step} reports a finding`,
+      },
+      {
+        record: raise(102, { kind: undefined }),
+        headline: `The observer sent a message whose kind was not recorded on ${step}`,
+      },
+      {
+        record: raise(103, { blocking: undefined }),
+        status: /^Whether it needs an answer was not recorded\. Sent /u,
+      },
+      {
+        // Read, with nothing saying when it was sent.
+        record: write(
+          "planner-surfaced",
+          {
+            surface: 104,
+            kind: "planner-question",
+            message: "Which font?",
+            source: "worker",
+            blocking: true,
+            correlation: "q-104",
+          },
+          step,
+        ),
+        status:
+          /^Waiting on the planner\. When it was sent was not recorded\. An answer lets this step go on/u,
+      },
+      {
+        // Its sender does not work the step, so the step is not what goes on.
+        record: raise(105, { blocking: true, correlation: "q-105" }),
+        status: /Held until it is answered: checkout-page, release-notes\.$/u,
+      },
+      {
+        record: raise(
+          106,
+          { blocking: true, correlation: "q-106" },
+          "release-notes",
+        ),
+        status: /No step is held for it\.$/u,
+      },
+      {
+        record: raise(107, {
+          message: "Seen in:\n\n```\nA. first\nB. second\n```",
+        }),
+        message: "Seen in:A. first\nB. second",
+      },
+      {
+        record: raise(108, { message: "A. Only one line opens with a letter" }),
+        message: "A. Only one line opens with a letter",
+      },
+      {
+        record: raise(109, { blocking: true, correlation: "q-109" }),
+        answer: "Hold it.The provider is down.",
+      },
+      {
+        record: raise(110, { blocking: true, correlation: "q-110" }),
+        answer: "The same words.",
+      },
+      {
+        record: raise(111, { blocking: true, correlation: "q-111" }),
+        answer: "It was ruled not complete yet.",
+      },
+      {
+        record: raise(112, { blocking: true, correlation: "q-112" }),
+        status: /^Answered at .+, after .+\. Who answered was not recorded\.$/u,
+        answer: "What it said was not recorded.",
+      },
+      {
+        record: raise(113, { message: undefined }),
+        headline: `The observer reports a finding on ${step}`,
+      },
+    ];
+    reply("q-109", { message: "Hold it.", reason: "The provider is down." });
+    reply("q-110", { message: "The same words.", reason: "The same words." });
+    reply("q-111", { completion: false });
+    reply("q-112", { author: undefined });
+
+    for (const { record, ...reads } of cases) {
+      const place = `run=${corpus.run_id}&view=graph&node=${record.node}`;
+      await page.goto(`${odd.origin}/?${place}&event=${record.id}`);
+      const letter = letterIn(page);
+      if (reads.headline !== undefined)
+        await expect(headline(letter)).toHaveText(reads.headline);
+      if (reads.status !== undefined)
+        await expect(status(letter)).toHaveText(reads.status);
+      if (reads.message !== undefined)
+        await expect(prose(letter)).toHaveText(reads.message);
+      if (reads.answer !== undefined)
+        await expect(letter.getByRole("region", { name: "Answer" })).toHaveText(
+          `Answer${reads.answer}`,
+        );
+    }
+    // The last one recorded no words at all.
+    await expect(letterIn(page)).toContainText(
+      "What it said was not recorded.",
+    );
+    await expect(prose(letterIn(page))).toHaveCount(0);
+
+    // A browser clock behind the run's never counts a wait backwards.
+    const asked = cases[4]?.record;
+    if (asked === undefined) throw new Error("no waiting message was written");
+    await page.clock.setFixedTime(Date.parse(last.ts));
+    await page.goto(
+      `${odd.origin}/?run=${corpus.run_id}&view=graph&node=${step}&event=${asked.id}`,
+    );
+    await expect(status(letterIn(page))).toHaveText(
+      /^Waiting on the planner for 0 seconds\./u,
+    );
+  } finally {
+    await odd.stop();
+  }
 });
