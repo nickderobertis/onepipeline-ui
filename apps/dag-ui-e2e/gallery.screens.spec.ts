@@ -24,6 +24,7 @@ import {
 } from "./llmlint-world";
 import {
   graphNodes,
+  loadRunRecords,
   metrics,
   revealRow,
   timelineLane,
@@ -477,9 +478,7 @@ async function openRefusals(page: Page): Promise<Locator> {
     "refusals-corpus",
     "/?run=dag-ui-refusals&view=overall",
   );
-  await page
-    .getByRole("button", { name: "Load the run's own records" })
-    .click();
+  await loadRunRecords(page);
   const events = page.getByRole("region", { name: "Run events" });
   await expect(events.getByRole("article").first()).toBeVisible();
   await settleReads(page);
@@ -958,9 +957,7 @@ const SURFACES: readonly Surface[] = [
     open: async (page) => {
       await visit(page, `/?run=${recorded.run_id}&view=overall`);
       // The run's own records are read when asked for, by the page's own control.
-      await page
-        .getByRole("button", { name: "Load the run's own records" })
-        .click();
+      await loadRunRecords(page);
       await page.getByRole("region", { name: "Run events" }).waitFor();
       await page
         .getByRole("region", { name: "Run events" })

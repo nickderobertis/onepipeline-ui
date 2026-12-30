@@ -8,7 +8,11 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { appendRecords } from "./load/journal";
-import { dispatchCards, unfoldTurns } from "./observatory-locators";
+import {
+  dispatchCards,
+  nodeTimelineHeld,
+  unfoldTurns,
+} from "./observatory-locators";
 
 /**
  * Every event list read in the order things happened, oldest first, over the real
@@ -201,37 +205,35 @@ test("the run's list and a conversation's turns read forward in time", async ({
 });
 
 /** How many records this file has appended to each list, which numbers the next. */
-const appended = { node: 0, run: 0 };
+const appended = { node: 0, run: 0, late: 0 };
+
+/** What is recorded on the run as it goes, and what reaches it late. */
+const RUN_KINDS = ["setup-finished", "step-started", "step-settled"] as const;
+const LATE_KIND = "branch-discovered";
 
 /**
- * What is recorded on the run, one after another: no kind twice in a row or in a
- * pattern, so the list folds none of them into a repeated block.
+ * The kind of the run's `nth` record: the differences of the Thue–Morse sequence, in
+ * which no stretch is ever repeated back to back, so the list folds none of them
+ * into a block and one more record is one more row.
  */
-const RUN_KINDS = [
-  "setup-finished",
-  "step-started",
-  "step-settled",
-  "scratch-retained",
-  "branch-discovered",
-  "release-probed",
-  "release-observed",
-  "scratch-removed",
-  "lock-acquired",
-  "fetch",
-  "release-wait",
-];
+function runKind(nth: number): string {
+  const morse = (n: number) =>
+    [...n.toString(2)].filter((bit) => bit === "1").length % 2;
+  return RUN_KINDS[(morse(nth + 1) - morse(nth) + 3) % 3] ?? RUN_KINDS[0];
+}
 
 /** One more thing done on the node's running turn, or on the run itself, `ago` ms back. */
 function made(on: "node" | "run", ago: number) {
-  appended[on] += 1;
-  const nth = appended[on];
+  const counted = on === "run" && ago > 0 ? "late" : on;
+  appended[counted] += 1;
+  const nth = appended[counted];
   const stream = on === "node" ? facts.stream : `a-recording-host-${facts.run}`;
   return {
     v: 1,
     ts: new Date(Date.now() - ago).toISOString(),
     stream,
     // Past every record the corpus wrote on either stream.
-    seq: 10_000 + nth,
+    seq: 10_000 + appended.late + appended[on],
     ...(on === "node"
       ? {
           source: "agentgraph",
@@ -256,7 +258,7 @@ function made(on: "node" | "run", ago: number) {
         }
       : {
           source: "vcs",
-          kind: RUN_KINDS[nth % RUN_KINDS.length],
+          kind: counted === "late" ? LATE_KIND : runKind(nth),
           labels: { run_id: facts.run },
           payload: { remote: `mirror-${nth}` },
         }),
@@ -340,6 +342,26 @@ for (const size of [
       await expectAtNewest(list);
     });
 
+test("a live list just opened leaves a reader brought to an earlier row by neither wheel nor key where they are", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(runAddress());
+  const rows = runList(page).getByRole("article");
+  await expect(rows.first()).toBeAttached();
+  await expectAtNewest(runList(page));
+  // Scrolled to as a find in the page or a screen reader does it.
+  const row = rows.nth(2);
+  await row.scrollIntoViewIfNeeded();
+  await expect(jump(page)).toBeVisible();
+  const place = await placeOf(row);
+  const count = await rows.count();
+  record("run");
+  await expect(rows).toHaveCount(count + 1);
+  expect(await placeOf(row)).toBe(place);
+  await expect(row).toBeInViewport();
+});
+
 /** A box's edges, in CSS pixels. */
 async function edges(locator: Locator) {
   const box = await locator.boundingBox();
@@ -366,6 +388,10 @@ for (const size of [
       [runAddress(), runList(page)],
     ] as const) {
       await page.goto(address);
+      // The app's own list, with every row its opening reads: the first screen's
+      // stands in for it until then.
+      if (address === nodeAddress()) await nodeTimelineHeld(page);
+      else await expect(list.getByRole("article").nth(20)).toBeAttached();
       await expect(list.getByRole("article").last()).toBeInViewport();
       // llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is the painted box of the bar, its parts and the list's outermost rows; a header inside a region has no banner role, and none of these boxes has a name of its own.
       const header = list.locator(".event-list-head");

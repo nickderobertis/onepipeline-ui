@@ -110,14 +110,15 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
   ).toHaveCount(0);
   // The session's own records in its card; a gate the node ran in the
   // session's time is the node's, read between the cards.
+  const session = everyCard(page, "Dispatch 1");
   for (const [kind, inside] of [
-    ["session-opened", worker],
-    ["graph-started", worker],
-    ["member-started", worker],
-    ["member-heartbeat", worker],
-    ["turn-activity", worker],
+    ["session-opened", session],
+    ["graph-started", session],
+    ["member-started", session],
+    ["member-heartbeat", session],
+    ["turn-activity", session],
     ["gate-run", transcript],
-    ["session-closed", worker],
+    ["session-closed", session],
   ] as const) {
     const recorded = served.spans
       .flatMap((span) => span.events)
@@ -141,7 +142,7 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
   }
   // Each turn of a card reads in recorded order.
   for (const group of [
-    ...(await turnGroups(worker).all()),
+    ...(await turnGroups(session).all()),
     ...(await turnGroups(drafter).all()),
   ]) {
     if ((await group.getByRole("article").count()) === 0) continue;
@@ -161,8 +162,8 @@ test("recorded worker and drafter retain their records, intervals and kind-speci
   }
   for (const [kind, inside] of [
     ["gate-run", transcript],
-    ["session-closed", worker],
-    ["node-dispatched", worker],
+    ["session-closed", session],
+    ["node-dispatched", session],
   ] as const) {
     const record = served.spans
       .flatMap((span) => span.events)
@@ -593,14 +594,15 @@ test("retries, equal timestamps and repeated relays keep every record under its 
   await unfoldTurns(page);
   // A turn's own loops are blocks too, shown once their turn is open.
   await openRepeatedLoops(page);
-  // Oldest first, each dispatch opening a card of its own.
+  // Oldest first, by the card each dispatch opens; one that another record
+  // interrupted is titled again where it goes on.
   const headings = await page
     .getByRole("heading", { level: 3 })
     .filter({
       hasText: /^(Dispatch \d+|Change request drafter|Review reply drafter)$/,
     })
     .allTextContents();
-  expect(headings).toEqual(groups);
+  expect([...new Set(headings)]).toEqual(groups);
   const turns = (
     await Promise.all(
       groups.map((name) => turnGroups(everyCard(page, name)).all()),

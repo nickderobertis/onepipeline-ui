@@ -144,6 +144,21 @@ async function openWhole(group: Locator): Promise<void> {
     await block.click();
 }
 
+/**
+ * Open every folded group of `list`, and show every row each holds: from the keyboard,
+ * so an open filter over the list does not stand between a key and the group.
+ */
+async function openEvery(list: Locator): Promise<void> {
+  const all = groups(list);
+  for (const closed of [
+    all.getByRole("button", { expanded: false }),
+    all.getByRole("button", { name: SHOW_REST }),
+    // The repeat blocks among the rows only then shown.
+    all.getByRole("button", { expanded: false }),
+  ])
+    while ((await closed.count()) > 0) await closed.first().press("Enter");
+}
+
 /** The worker turn number a turn id names: `<session>.<n>` is turn `n + 1`. */
 const workerTurn = (id: string) =>
   Number(id.slice(id.lastIndexOf(".") + 1)) + 1;
@@ -353,44 +368,41 @@ async function cardsOfTurns(
   );
 
   // A folded group says, per kind, how many rows it holds, and when and how long.
-  for (const n of [3, 2, 1]) {
-    const all = groups(card(list, n));
-    for (let at = 0; at < (await all.count()); at += 1) {
-      const group = all.nth(at);
-      if ((await head(group).getAttribute("aria-expanded")) === "true")
-        continue;
-      // llmlint: ignore-block[e2e_uses_accessible_selectors] a folded header's counts are each a kind's glyph, drawn aria-hidden, beside a number, and its start and duration one span of its button's text: the criterion is how many of each kind it paints and that it shows when and how long, and none of those parts has a role or name of its own.
-      const counts = Object.fromEntries(
-        await group
-          .locator(".turn-group-count")
-          .evaluateAll((badges) =>
-            badges.map((badge) => [
-              badge.getAttribute("data-kind"),
-              Number(badge.textContent),
-            ]),
-          ),
-      );
-      await expect(group.locator(".turn-group-meta")).toHaveText(
-        /\d{1,2}:\d{2}(:\d{2})?( [AP]M)?( · \S+)?$/,
-      );
-      // How long a turn took is said once, on the part of it that opens it.
-      if (
-        (await group.getAttribute("data-role")) !== "session" &&
-        !(await group.getAttribute("aria-label"))?.endsWith(", continued")
-      )
-        await expect(group.locator(".turn-group-meta")).toContainText(" · ");
-      // llmlint: ignore-end[e2e_uses_accessible_selectors]
-      await openWhole(group);
-      const held = await rows(group).evaluateAll((all) =>
-        all.map((row) => row.getAttribute("data-kind")),
-      );
-      const tally: Record<string, number> = {};
-      for (const kind of held)
-        if (kind !== null) tally[kind] = (tally[kind] ?? 0) + 1;
-      expect(counts, (await group.getAttribute("aria-label")) ?? "").toEqual(
-        tally,
-      );
-    }
+  const all = groups(list);
+  for (let at = 0; at < (await all.count()); at += 1) {
+    const group = all.nth(at);
+    if ((await head(group).getAttribute("aria-expanded")) === "true") continue;
+    // llmlint: ignore-block[e2e_uses_accessible_selectors] a folded header's counts are each a kind's glyph, drawn aria-hidden, beside a number, and its start and duration one span of its button's text: the criterion is how many of each kind it paints and that it shows when and how long, and none of those parts has a role or name of its own.
+    const counts = Object.fromEntries(
+      await group
+        .locator(".turn-group-count")
+        .evaluateAll((badges) =>
+          badges.map((badge) => [
+            badge.getAttribute("data-kind"),
+            Number(badge.textContent),
+          ]),
+        ),
+    );
+    await expect(group.locator(".turn-group-meta")).toHaveText(
+      /\d{1,2}:\d{2}(:\d{2})?( [AP]M)?( · \S+)?$/,
+    );
+    // How long a turn took is said once, on the part of it that opens it.
+    if (
+      (await group.getAttribute("data-role")) !== "session" &&
+      !(await group.getAttribute("aria-label"))?.endsWith(", continued")
+    )
+      await expect(group.locator(".turn-group-meta")).toContainText(" · ");
+    // llmlint: ignore-end[e2e_uses_accessible_selectors]
+    await openWhole(group);
+    const held = await rows(group).evaluateAll((all) =>
+      all.map((row) => row.getAttribute("data-kind")),
+    );
+    const tally: Record<string, number> = {};
+    for (const kind of held)
+      if (kind !== null) tally[kind] = (tally[kind] ?? 0) + 1;
+    expect(counts, (await group.getAttribute("aria-label")) ?? "").toEqual(
+      tally,
+    );
   }
 }
 
@@ -398,6 +410,7 @@ async function cardsOfTurns(
 async function rulingRows(page: Page, list: Locator): Promise<void> {
   const settled = { 1: true, 2: false, 3: false } as const;
   const served = await timeline(page);
+  await openEvery(list);
   const bounds = new Set(
     served.spans
       .flatMap((span) => span.events)
@@ -427,7 +440,6 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
             exact: true,
           }),
         );
-      for (const part of await parts.all()) await openWhole(part);
       const listed = await rows(parts).evaluateAll((all) =>
         all.map((row) => ({
           kind: row.getAttribute("data-kind") ?? "",
@@ -510,9 +522,7 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
   await expect(failed).toContainText("failed");
 
   // No row is a turn's start or end, and every label is a kind's or a category's.
-  for (const n of [1, 2, 3])
-    for (const group of await groups(card(list, n)).all())
-      await openWhole(group);
+  await openEvery(list);
   const every = await rows(groups(list)).evaluateAll((all) =>
     all.map((row) => ({
       // llmlint: ignore-block[e2e_uses_accessible_selectors] the served record a row stands for is the property under test, and only its row id carries it; the label is a span of the row's button, which is named for its content, so its word has no name of its own.
@@ -553,9 +563,7 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
 
 /** Colour says what happened, never who: muted kinds, the base label's type, nothing clipped. */
 async function colourSaysWhat(page: Page, list: Locator): Promise<void> {
-  for (const n of [1, 2, 3])
-    for (const group of await groups(card(list, n)).all())
-      await openWhole(group);
+  await openEvery(list);
 
   const style = (locator: Locator) =>
     locator.evaluate((element) => {
@@ -850,9 +858,7 @@ test("the filter offers the four kinds, shows one alone, and reads the old sessi
 
   await filter.getByRole("button", { name: "Clear" }).click();
   await filter.getByRole("checkbox", { name: "Reasoning" }).check();
-  for (const n of [1, 2, 3])
-    for (const group of await groups(card(list, n)).all())
-      await openWhole(group);
+  await openEvery(list);
   const kinds = await rows(groups(list)).evaluateAll((all) =>
     all.map((row) => row.getAttribute("data-kind")),
   );

@@ -84,6 +84,8 @@ export interface TimelineHistory {
    * `total`, how many the run is said to hold, has grown.
    */
   readonly loadNewest: (total: number | undefined) => void;
+  /** Whether {@link loadNewest} has brought its first page. */
+  readonly newestHeld: boolean;
   /** Read the stretch from `from` to `to`, epoch ms; once. */
   readonly loadStretch: (
     from: number,
@@ -177,6 +179,7 @@ export function useTimelineHistory({
     reading: boolean;
     wanted?: number;
   }>({ reading: false });
+  const [newestHeld, setNewestHeld] = useState(false);
   const [version, setVersion] = useState(0);
   // Each failure is held under the read that failed, so it is cleared by that read
   // succeeding and shown only by the view that asked for it.
@@ -379,6 +382,7 @@ export function useTimelineHistory({
           });
           take(answered);
           bump();
+          setNewestHeld(true);
           held.through = Math.max(
             held.through ?? 0,
             ...answered.rows.map(({ at }) => Date.parse(at)),
@@ -434,6 +438,7 @@ export function useTimelineHistory({
     loadSpan,
     loadRow,
     loadNewest,
+    newestHeld,
     loadStretch,
     spanFailure,
     forgetSpan,

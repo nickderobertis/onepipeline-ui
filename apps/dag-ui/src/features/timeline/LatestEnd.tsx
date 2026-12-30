@@ -1,11 +1,15 @@
 import { ArrowDown } from "lucide-react";
 import type { useLatest } from "./useLatest";
 
-/** Where a list ends, which is what it is followed to. */
+/**
+ * Where a list ends, which is what it is followed to. A live one names it, since
+ * jumping there puts the reader's place on it.
+ */
 export function LatestEnd({
   endRef,
-}: Pick<ReturnType<typeof useLatest>, "endRef">) {
-  return (
+  live,
+}: Pick<ReturnType<typeof useLatest>, "endRef"> & { readonly live: boolean }) {
+  return live ? (
     <div
       aria-label="Newest event"
       className="latest-end"
@@ -13,6 +17,8 @@ export function LatestEnd({
       role="note"
       tabIndex={-1}
     />
+  ) : (
+    <div className="latest-end" ref={endRef} />
   );
 }
 

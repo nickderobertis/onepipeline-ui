@@ -9247,14 +9247,16 @@ export function buildEventOrderRuns(root) {
   );
   for (const stream of streams) declareGraph(root, stream, ["worker"]);
   const run = { run_id: runId };
-  const letters = squareFree(80);
+  // A word for each list, since every other letter of one can repeat.
+  const nodeLetters = squareFree(40);
+  const runLetters = squareFree(40);
   // One record of the node's and one of the run's, `seconds` after `from`.
   const others = (from, seconds) => {
     for (const second of seconds) {
       journal.at = from + second * 1_000 - 1_000;
-      emitVaried(journal, letters.shift(), { ...run, node });
+      emitVaried(journal, nodeLetters.shift(), { ...run, node });
       journal.at -= 1_000;
-      emitVaried(journal, letters.shift(), run);
+      emitVaried(journal, runLetters.shift(), run);
     }
   };
   const dispatched = (attempt) =>

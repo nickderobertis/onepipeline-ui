@@ -1048,7 +1048,7 @@ function NodeExecution({
             </Fragment>
           ),
         )}
-        <LatestEnd endRef={latest.endRef} />
+        <LatestEnd endRef={latest.endRef} live={live} />
       </section>
       <JumpToLatest away={latest.away} jump={latest.jump} />
       {selected !== undefined && (

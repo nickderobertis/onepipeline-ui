@@ -130,9 +130,14 @@ export async function nodeTimelineHeld(page: Page): Promise<void> {
  * run's other records, arrive when a person asks for them.
  */
 export async function loadRunRecords(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Load the run's own records" })
-    .click();
+  const load = page.getByRole("button", { name: "Load the run's own records" });
+  // A run still under way reads its newest records as it opens, and offers the rest
+  // only where there are more.
+  const listed = page
+    .getByRole("region", { name: "Run events" })
+    .getByRole("article");
+  await expect(load.or(listed).first()).toBeAttached();
+  if ((await load.count()) > 0) await load.click();
 }
 
 /**

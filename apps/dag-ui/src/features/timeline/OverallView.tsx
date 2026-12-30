@@ -319,13 +319,17 @@ export function OverallView({
                   graph={graph}
                   history={history}
                   // A harness session's rows are its transcript's, never the run's
-                  // own: it has none to load.
-                  runRecordsToLoad={runLevel.some(
-                    (span) =>
-                      span.harness_scope === undefined &&
-                      (span.events_total === undefined ||
-                        span.events_total > span.events.length),
-                  )}
+                  // own: it has none to load. A live run reads its newest as it
+                  // opens, so what is left to load is known once those are held.
+                  runRecordsToLoad={
+                    (!live || history.newestHeld) &&
+                    runLevel.some(
+                      (span) =>
+                        span.harness_scope === undefined &&
+                        (span.events_total === undefined ||
+                          span.events_total > span.events.length),
+                    )
+                  }
                   onOpenNode={onSelectNode}
                   onOpenItem={onSelectItem}
                   selectedItemId={selectedItemId}
@@ -344,7 +348,7 @@ export function OverallView({
               {...(selectedItemId === undefined ? {} : { selectedItemId })}
             />
           )}
-          <LatestEnd endRef={latest.endRef} />
+          <LatestEnd endRef={latest.endRef} live={live} />
         </div>
       </ScrollArea>
       <JumpToLatest away={latest.away} jump={latest.jump} />

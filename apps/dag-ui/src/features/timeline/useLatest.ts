@@ -11,7 +11,13 @@ import { BOTTOM_SLACK } from "./useStickyBottom";
 const LANDING_ROOM = 12;
 
 /** What a reader does to a list that says where they want to be is theirs. */
-const READER_ACTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+const READER_ACTS = [
+  "wheel",
+  "touchstart",
+  "pointerdown",
+  "keydown",
+  "focusin",
+] as const;
 
 function scrollerOf(marker: HTMLElement | null): HTMLElement | null {
   for (let at = marker?.parentElement ?? null; at; at = at.parentElement)
@@ -61,6 +67,8 @@ export function useLatest({
   // `undefined` until the view is known to be live, which can be after its rows are
   // drawn; then whether it is still landing.
   const landing = useRef<boolean | undefined>(undefined);
+  /** Where the last landing put the scroller. */
+  const landedAt = useRef(0);
   const drawn = useRef(list);
   const isLive = useRef(live);
   isLive.current = live;
@@ -80,6 +88,7 @@ export function useLatest({
     const distance = below() + LANDING_ROOM;
     // A list that ends above the bottom edge is already in view whole.
     if (box !== null && distance > 0) box.scrollTop += distance;
+    landedAt.current = box?.scrollTop ?? 0;
     following.current = true;
     setAway(false);
   }, [below]);
@@ -104,8 +113,17 @@ export function useLatest({
       };
       const onScroll = () => {
         if (!isLive.current) return;
-        // Landing, a move the reader did not make is the page's own: the app taking
-        // over from the first screen puts every scroller back at its top.
+        // Landing, the page moves the view itself: the app taking over from the
+        // first screen puts every scroller back at its top. Any other move back from
+        // the newest is a reader's that no event here told of: a find in the page, or
+        // a screen reader's.
+        if (
+          landing.current &&
+          box.scrollTop > 0 &&
+          box.scrollTop < landedAt.current &&
+          below() > BOTTOM_SLACK
+        )
+          landing.current = false;
         if (landing.current) land();
         else measure();
       };
@@ -137,7 +155,7 @@ export function useLatest({
         scroller.current = null;
       };
     },
-    [land, measure, settle],
+    [below, land, measure, settle],
   );
 
   useLayoutEffect(() => {
