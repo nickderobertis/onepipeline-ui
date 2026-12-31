@@ -6,7 +6,8 @@
 //! numbers them on where either record carries no id, so a call is served once
 //! however many of them hold it. `docs/contract.md` (schema 37) states the times' order.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
@@ -111,7 +112,7 @@ pub(super) struct Invocation {
     pub(super) span: Span,
     /// A sealed domain's file, whose times are not served beside its shape.
     sealed: bool,
-    events: HashMap<u64, RecordedEvent>,
+    events: BTreeMap<u64, RecordedEvent>,
     /// Where the event of each call id is in `events`: the call's, and its result's.
     by_id: HashMap<(String, Side), u64>,
 }
@@ -363,6 +364,36 @@ impl SeenCalls {
     }
 }
 
+/// The events of one invocation the journal relayed, by index, across every turn.
+pub(super) type Numbered<'a> = [(u64, &'a Envelope)];
+
+/// Which of an invocation's events are one turn's, as ranges of their indices.
+///
+/// An event is the turn's that relayed it, and one no turn relayed is the turn's
+/// that relayed the event before it: a history file several turns share would
+/// otherwise serve every turn the calls of all the others.
+fn owned(own: &[&Envelope], everyone: &Numbered<'_>) -> Vec<Range<u64>> {
+    if everyone.is_empty() {
+        return vec![0..u64::MAX];
+    }
+    let own: HashSet<(&str, u64)> = own
+        .iter()
+        .map(|event| (event.stream.as_str(), event.seq))
+        .collect();
+    let mut ranges = Vec::new();
+    let mut from = 0;
+    let mut at = everyone.chunk_by(|a, b| a.0 == b.0).peekable();
+    while let Some(relays) = at.next() {
+        let to = at.peek().map_or(u64::MAX, |next| next[0].0);
+        let (_, relayed) = relays[0];
+        if own.contains(&(relayed.stream.as_str(), relayed.seq)) {
+            ranges.push(from..to);
+        }
+        from = to;
+    }
+    ranges
+}
+
 /// When the events of one invocation happened: its history file's measurements, and
 /// the journal's records of the same events.
 pub(super) struct Clock {
@@ -371,17 +402,20 @@ pub(super) struct Clock {
     /// The identity the run's own records name for it.
     identity: Option<String>,
     history: Option<Arc<Invocation>>,
+    owned: Vec<Range<u64>>,
     calls: SeenCalls,
     /// When the journal recorded each of the agent's own words, by index.
     words: HashMap<u64, String>,
 }
 
 impl Clock {
-    /// The invocation at `location`, whose events the journal relayed as `activities`.
+    /// The invocation at `location`, whose events the journal relayed as `activities`
+    /// for one turn, and as `everyone` for all of them.
     pub(super) fn of(
         location: Option<Transcript>,
         identity: Option<&str>,
         activities: &[&Envelope],
+        everyone: &Numbered<'_>,
     ) -> Self {
         let history = location.as_ref().and_then(|location| {
             let path = super::session_file(location)?;
@@ -400,6 +434,7 @@ impl Clock {
             location,
             identity: identity.map(str::to_owned),
             history,
+            owned: owned(activities, everyone),
             calls: SeenCalls::of(activities),
             words,
         }
@@ -602,18 +637,17 @@ impl Calls {
         (id.is_none() || self.entries[at].id().is_none()).then_some(at)
     }
 
-    /// Adds every call the turn's history files hold and no entry serves yet.
+    /// Adds every call of the turn its history files hold and no entry serves yet.
     pub(super) fn add_recorded(&mut self, clocks: &[Clock]) {
         for (ran, clock) in clocks.iter().enumerate() {
             let (Some(location), Some(history)) = (&clock.location, &clock.history) else {
                 continue;
             };
-            let mut recorded: Vec<(&u64, &RecordedEvent)> = history
-                .events
+            let recorded = clock
+                .owned
                 .iter()
-                .filter(|(_, event)| event.tool)
-                .collect();
-            recorded.sort_unstable_by_key(|(index, _)| **index);
+                .flat_map(|range| history.events.range(range.clone()))
+                .filter(|(_, event)| event.tool);
             for (&index, event) in recorded {
                 let side = Side::of(Some(&event.kind));
                 let id = event.id.as_deref();

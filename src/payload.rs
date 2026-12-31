@@ -3686,6 +3686,8 @@ struct JudgeSources<'a> {
     relayed: OnceCell<HashMap<(String, &'static str), Vec<&'a Envelope>>>,
     /// The `turn-activity` records of each oneharness invocation, by history id.
     activities: OnceCell<HashMap<&'a str, Vec<&'a Envelope>>>,
+    /// The same records by the index the invocation numbered each event with.
+    numbered: OnceCell<HashMap<&'a str, Vec<(u64, &'a Envelope)>>>,
 }
 
 impl<'a> JudgeSources<'a> {
@@ -3696,6 +3698,7 @@ impl<'a> JudgeSources<'a> {
             pointed: OnceCell::new(),
             relayed: OnceCell::new(),
             activities: OnceCell::new(),
+            numbered: OnceCell::new(),
         }
     }
 
@@ -3778,11 +3781,38 @@ impl<'a> JudgeSources<'a> {
     /// and the activities the journal relayed from it.
     fn clock(&self, location: &oneagentgraph::event::Transcript) -> calls::Clock {
         let activities = self
-            .activities
-            .get_or_init(|| activities_by_invocation(self.view.events))
+            .activities()
             .get(location.history_id.to_string().as_str())
             .map_or(&[][..], Vec::as_slice);
-        calls::Clock::of(Some(location.clone()), None, activities)
+        calls::Clock::of(Some(location.clone()), None, activities, &[])
+    }
+
+    fn activities(&self) -> &HashMap<&'a str, Vec<&'a Envelope>> {
+        self.activities
+            .get_or_init(|| activities_by_invocation(self.view.events))
+    }
+
+    /// The events of the invocation `history_id` that any turn of the run relayed.
+    fn numbered(&self, history_id: &str) -> &calls::Numbered<'a> {
+        self.numbered
+            .get_or_init(|| {
+                self.activities()
+                    .iter()
+                    .map(|(id, relayed)| {
+                        let mut numbered: Vec<(u64, &'a Envelope)> = relayed
+                            .iter()
+                            .filter_map(|event| {
+                                let index = event.payload.get(graph::INDEX)?.as_u64()?;
+                                Some((index, *event))
+                            })
+                            .collect();
+                        numbered.sort_by_key(|(index, _)| *index);
+                        (*id, numbered)
+                    })
+                    .collect()
+            })
+            .get(history_id)
+            .map_or(&[], Vec::as_slice)
     }
 }
 
@@ -4970,7 +5000,7 @@ fn invocations_of(
         return if summaries.is_empty() {
             Vec::new()
         } else {
-            vec![calls::Clock::of(None, None, summaries)]
+            vec![calls::Clock::of(None, None, summaries, &[])]
         };
     }
     let last = found.len() - 1;
@@ -4988,7 +5018,7 @@ fn invocations_of(
                     None => at == last,
                 })
                 .collect();
-            calls::Clock::of(Some(location), identity, &own)
+            calls::Clock::of(Some(location), identity, &own, judges.numbered(&id))
         })
         .collect()
 }

@@ -130,7 +130,7 @@ pub(crate) fn conversation(run: &RunId, summary: &RunSummary) -> Result<Option<V
             history_id: *history_id,
         };
         let id = history_id.to_string();
-        let clock = calls::Clock::of(Some(location.clone()), None, &[]);
+        let clock = calls::Clock::of(Some(location.clone()), None, &[], &[]);
         let HarnessTurn { turn, .. } = harness_turn(&location, closed.get(&id), clock, &id, at);
         turns.push(turn);
     }

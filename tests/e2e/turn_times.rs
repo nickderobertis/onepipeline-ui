@@ -400,6 +400,72 @@ fn a_turn_that_ran_as_two_invocations_serves_the_calls_of_both_at_their_own_time
     assert_eq!(turn["harness"], "codex:primary");
 }
 
+/// Two turns whose records name one history file: each serves the calls it relayed at
+/// their own times, and none of the other's. A call neither relayed is served once, by
+/// the turn that relayed the call before it.
+#[test]
+fn turns_sharing_one_history_file_each_serve_their_own_calls_and_no_call_twice() {
+    let store = tempfile::tempdir().expect("the history store");
+    let ids = ["first", "unrelayed", "second", "third"];
+    let events: Vec<Value> = (0_u32..)
+        .zip(ids)
+        .map(|(index, id)| {
+            json!({ "kind": "tool_call", "name": id, "output": "charted", "index": index,
+                    "tool_call_id": id, "started_at": at(10 * index + 2),
+                    "finished_at": at(10 * index + 6), "duration_ms": 4_000 })
+        })
+        .collect();
+    let codex = recorded(store.path(), "codex:primary", &events);
+    let serving = Serving::start(|root| {
+        let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
+        for (number, second, index, id) in [(1, 6, 0, "first"), (2, 26, 2, "second")] {
+            relay(
+                &dir,
+                &at(second - 6),
+                "turn-started",
+                json!({ "turn": number, "role": "assistant", "started_at": at(second - 6),
+                        "transcript": transcript(&codex) }),
+            );
+            relay(
+                &dir,
+                &at(second),
+                "turn-activity",
+                json!({ "transcript": transcript(&codex), "kind": "tool_call", "name": id,
+                        "tool_call_id": id, "index": index }),
+            );
+        }
+    });
+    let response = http::get(
+        serving.address,
+        &format!(
+            "/api/v2/runs/{}/conversations/{SESSION}",
+            fixture_run::RUN_ID
+        ),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+    let turns = response.json()["conversation"]["turns"].clone();
+    let served: Vec<Vec<Value>> = turns
+        .as_array()
+        .expect("the turns")
+        .iter()
+        .map(times)
+        .collect();
+    assert_eq!(
+        served,
+        [
+            vec![
+                json!(["first", "first", "history", at(2), at(6), 4_000]),
+                json!(["unrelayed", "unrelayed", "history", at(12), at(16), 4_000]),
+            ],
+            vec![
+                json!(["second", "second", "history", at(22), at(26), 4_000]),
+                json!(["third", "third", "history", at(32), at(36), 4_000]),
+            ],
+        ],
+        "{turns}"
+    );
+}
+
 /// What the agent said is placed by the history's measurement of it, over the journal's
 /// later record of the same words, and by the journal where nothing measured them.
 #[test]
