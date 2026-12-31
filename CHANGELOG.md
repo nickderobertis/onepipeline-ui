@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.2](https://github.com/nickderobertis/onepipeline-ui/compare/v0.103.1...v0.103.2) - 2026-12-31
+
+### Fixed
+
+- *(dag-ui)* draw the agent's turns and tool calls at their recorded times in the conversation drawer ([#1033](https://github.com/nickderobertis/onepipeline-ui/pull/1033))
+
 ## [0.103.1](https://github.com/nickderobertis/onepipeline-ui/compare/v0.103.0...v0.103.1) - 2026-12-31
 
 ### Fixed
