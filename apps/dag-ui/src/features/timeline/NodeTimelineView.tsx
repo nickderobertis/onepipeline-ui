@@ -141,6 +141,7 @@ export function NodeTimelineView({
   selectedTab,
   onSelectTab,
   budgets,
+  launched,
 }: {
   readonly client: TelemetryClient;
   readonly runId: string;
@@ -162,6 +163,8 @@ export function NodeTimelineView({
   readonly selectedTab: NodeTab;
   readonly onSelectTab: (tab: NodeTab) => void;
   readonly budgets: NodeTabBudgets;
+  /** What it leads with for a node that launched runs, drawn by whoever holds them. */
+  readonly launched?: ReactNode;
 }) {
   const projected = useMemo(
     () => nodeTimeline(timeline, node.id),
@@ -272,6 +275,7 @@ export function NodeTimelineView({
 
         <NodeProblemBanner node={node} nodes={nodes} />
         <NodeAwaitingPanel node={node} />
+        {launched}
         <NodeCommandPanel node={node} />
 
         <TabsContent className="node-tab-panel" value="task">

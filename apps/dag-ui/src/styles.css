@@ -4818,3 +4818,194 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     align-content: center;
   }
 }
+
+/* The runs a step launched, under its card's own lines. The layout grows a card by
+   exactly this (`cardLaunchedHeight`): 51px for the newest, a 6px gap, the rule,
+   6px, two 14px lines and the 4px bar 3px apart, and 17px for each before it. */
+.dag-node .node-launched {
+  display: grid;
+  gap: 3px;
+  margin: 6px -13px 0;
+  padding: 6px 13px 0;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  line-height: 14px;
+}
+.node-launched-run,
+.node-launched-facts {
+  display: flex;
+  align-items: center;
+  height: 14px;
+  min-width: 0;
+  gap: 5px;
+}
+.launched-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-launched-facts {
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.node-launched a,
+.launched-earlier a,
+.run-parent a {
+  color: var(--primary);
+}
+.node-launched-facts a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+.node-launched a:hover,
+.launched-earlier a:hover,
+.run-parent a:hover {
+  text-decoration: underline;
+}
+.launched-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--run-state);
+  font-weight: 600;
+}
+.launched-progress {
+  display: flex;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border);
+}
+.launched-progress > [data-part="done"] {
+  background: var(--success);
+}
+.launched-progress > [data-part="failed"] {
+  background: var(--destructive);
+}
+.launched-progress > [data-part="running"] {
+  background: color-mix(in srgb, var(--info) 60%, transparent);
+}
+
+/* The same in the step's own view, which leads with it. */
+.launched-panel {
+  flex: none;
+  padding: 16px 18px;
+  border: 1px solid var(--info);
+  border-radius: 12px;
+  background: var(--info-surface);
+}
+.launched-panel p {
+  margin: 0;
+}
+.launched-newest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.launched-newest > div {
+  display: grid;
+  flex: 1 1 240px;
+  min-width: 0;
+  gap: 8px;
+}
+.launched-newest h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.launched-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.launched-panel .launched-progress {
+  height: 6px;
+}
+.launched-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  gap: 6px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.launched-earlier {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.launched-earlier ul {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.launched-earlier a {
+  overflow-wrap: anywhere;
+}
+
+/* The way back from a launched run, on a line of its own: the run bar has no room
+   for it without pushing its last control off the edge. */
+.run-parent {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 6px 20px;
+  gap: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  font-size: 12.5px;
+}
+.run-parent a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+.run-parent svg {
+  flex: none;
+}
+.run-parent-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.run-parent-gone {
+  color: var(--muted-foreground);
+}
+
+/* Whose child a run is, where it is not drawn under its parent: under its name,
+   past the chevron's column, the kind's line and the state's icon. */
+.run-child-of {
+  overflow: hidden;
+  margin: -2px 8px 3px
+    calc(var(--nav-depth, 0) * var(--nav-indent) + 22px + 39px);
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .run-child-of {
+    margin-left: calc(var(--nav-depth, 0) * var(--nav-indent) + 44px + 39px);
+  }
+  .run-parent a {
+    min-height: 32px;
+  }
+}

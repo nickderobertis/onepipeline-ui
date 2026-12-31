@@ -101,20 +101,33 @@ in, and under each project its root runs. Then, with no heading or separator, co
 the project groups of every run with no recorded session, from the same rows, most
 recent activity first, and **Other runs** at the end for runs without a resolved group.
 
-**A run launched for another run is drawn under it.** A row's `parent`, from the
-run's `labels.parent`, names the run it was launched for — a planning run's spikes run,
-a run's follow-ups run — and the child is drawn there, newest launch first, whatever
-its own project or session, and nowhere else. A run whose `parent` names a run the
-sidebar does not hold is a root.
+**A run launched for another run is drawn under it.** A row's `parent` — the run its
+`labels.parent` names, else the run the engine recorded as having launched it — names
+the run it belongs to: a planning run's spikes run, a run's follow-ups run. The child
+is drawn there to any depth, newest launch first, whatever its own project or session,
+and nowhere else. A run that is not drawn under its `parent`, because that run is gone,
+of a hidden kind, or its own descendant where two runs name each other, is drawn
+without it and says **child of** that run on a line under its name.
 
-**Every row is one line of names.** A session row is its chevron and its label; a
-project row its chevron, its name and its count; a run row its state dot, a chevron
-where runs were launched for it, and its name, cut short rather than wrapped. A run's
-kind, state and node counts are its tooltip, the selected run's included, and no row
-carries a project prefix, an id beside its name, a time, a kind tag or a count of
-children. Each level of nesting is one 8px step (`--nav-indent`). A project row's
-count is the runs drawn directly under it: its root runs after the Run kinds filter,
-a hidden run's shown children counted in its place, its runs' children not at all.
+**A step says which runs it launched.** A row's `parent_node` names the step of
+`parent` that launched it; a run whose `parent` is a label alone is claimed by no step.
+The step's graph card carries its newest launch — name, the navigation's state word,
+steps done and a link that opens it — and each earlier one under it, newest first, and
+the step's own view leads with the same. The launched run leads back on a line of its
+own under the run bar: **Launched by** the run and step, or **Launched for** the run
+where no step is known, unlinked where that run is no longer listed. All of it is read
+off the rows the tab already holds, held or taken with the main area's updates, and
+opening a run of a hidden kind this way shows its kind again.
+
+**Every row is one line of names**, but for a child drawn apart from its parent. A
+session row is its chevron and its label; a project row its chevron, its name and its
+count; a run row its state dot, a chevron where runs were launched for it, and its name,
+cut short rather than wrapped. A run's kind, state and node counts are its tooltip, the
+selected run's included, and no row carries a project prefix, an id beside its name, a
+time, a kind tag or a count of children. Each level of nesting is one 8px step
+(`--nav-indent`). A project row's count is the runs drawn directly under it: its root
+runs after the Run kinds filter, a hidden run's shown children counted in its place, its
+runs' children not at all.
 
 **What starts open.** Sessions start expanded; every project row starts collapsed,
 under a session or not, and so does every run with children. A chevron opens or

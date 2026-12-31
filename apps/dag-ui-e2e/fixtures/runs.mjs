@@ -5740,6 +5740,158 @@ export function parentLoopFacts() {
   };
 }
 
+/**
+ * The launched-runs corpus: one planning run whose command step launched a run
+ * twice — a first try that ended and the one now at work — with a run launched in
+ * turn by a step of that one, and the runs that name a parent some other way.
+ */
+const LAUNCHED = {
+  project: "local-md:seat-booking",
+  parent: "seat-booking-planning",
+  step: "spikes",
+  newest: "seat-booking-spikes",
+  newestSteps: ["compare", "measure", "report"],
+  earlier: "seat-booking-spikes-first-try",
+  /** Launched by the newest child's own step. */
+  grandchild: "seat-booking-load-test",
+  grandchildStep: "measure",
+  /** Launched when the parent ended, so by no step of it. */
+  hooked: "seat-booking-follow-ups",
+  /** Recorded before the engine said what launched a run: its label alone names one. */
+  labelled: "seat-booking-legacy",
+  /** Launched by a run nobody holds any more. */
+  orphan: "seat-booking-orphan",
+  gone: "seat-booking-removed",
+  loop: ["seat-booking-loop-one", "seat-booking-loop-two"],
+};
+
+export function launchedRunsFacts() {
+  return LAUNCHED;
+}
+
+/** Write the launched-runs corpus under `root`. */
+export function buildLaunchedRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const minute = 60 * 1000;
+  // Driven from another host, so what was written in the last minutes is at work;
+  // or launched here by a process that is gone, so what is not finished ended.
+  const launchedAt = (minutesAgo, here = false) => ({
+    start: now() - minutesAgo * minute,
+    here,
+  });
+  const chain = (...ids) =>
+    ids.map((id, index) => ({
+      id,
+      persona: "worker",
+      ...(index === 0 ? {} : { deps: [ids[index - 1]] }),
+      task: readableTask(`Do ${id}.`),
+    }));
+  const run = (id, { when, kind, launchedBy, parent, tasks }, record) => {
+    const journal = readableRun(root, id, tasks, when);
+    record?.(journal);
+    journal.write();
+    const dir = join(root, id);
+    const path = join(dir, "launch.json");
+    writeJson(path, {
+      ...z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(readFileSync(path, "utf8"))),
+      project: LAUNCHED.project,
+      labels: {
+        ...(kind === undefined ? {} : { kind }),
+        ...(parent === undefined ? {} : { parent }),
+      },
+      ...(launchedBy === undefined ? {} : { launched_by: launchedBy }),
+    });
+  };
+  const { parent, step, newest, newestSteps } = LAUNCHED;
+  const byStep = { run_id: parent, node_id: step };
+
+  run(
+    parent,
+    {
+      when: launchedAt(12),
+      kind: "planning",
+      tasks: [
+        { id: "brief", persona: "worker", task: readableTask("Brief it.") },
+        {
+          id: step,
+          kind: "command",
+          command: ["planctl", "launch", newest, "--wait"],
+          deps: ["brief"],
+          task: "Run the spikes and wait for them.",
+        },
+        {
+          id: "finalize",
+          persona: "worker",
+          deps: [step],
+          task: readableTask("Finalize the plan."),
+        },
+      ],
+    },
+    (journal) => {
+      readableNode(journal, parent, "brief", "done");
+      readableNode(journal, parent, step);
+    },
+  );
+  run(
+    LAUNCHED.earlier,
+    {
+      when: launchedAt(11, true),
+      kind: "spikes",
+      launchedBy: byStep,
+      tasks: chain("compare", "measure"),
+    },
+    (journal) => {
+      readableNode(journal, LAUNCHED.earlier, "compare", "done");
+      readableNode(journal, LAUNCHED.earlier, "measure", "failed", {
+        detail: "the load generator never started",
+      });
+    },
+  );
+  run(
+    newest,
+    {
+      when: launchedAt(8),
+      kind: "spikes",
+      launchedBy: byStep,
+      tasks: chain(...newestSteps),
+    },
+    (journal) => {
+      readableNode(journal, newest, newestSteps[0], "done");
+      readableNode(journal, newest, newestSteps[1]);
+    },
+  );
+  run(
+    LAUNCHED.grandchild,
+    {
+      when: launchedAt(6),
+      kind: "load",
+      launchedBy: { run_id: newest, node_id: LAUNCHED.grandchildStep },
+      tasks: chain("load"),
+    },
+    (journal) => readableNode(journal, LAUNCHED.grandchild, "load"),
+  );
+  const others = [
+    [LAUNCHED.hooked, { launchedBy: { run_id: parent } }],
+    [LAUNCHED.labelled, { parent }],
+    [LAUNCHED.orphan, { launchedBy: { run_id: LAUNCHED.gone, node_id: step } }],
+    [LAUNCHED.loop[0], { parent: LAUNCHED.loop[1] }],
+    [LAUNCHED.loop[1], { parent: LAUNCHED.loop[0] }],
+  ];
+  for (const [index, [id, named]] of others.entries())
+    run(
+      id,
+      {
+        when: launchedAt(60 + index),
+        kind: "follow-ups",
+        tasks: chain("work"),
+        ...named,
+      },
+      (journal) => readableNode(journal, id, "work", "done"),
+    );
+}
+
 export function projectCentricFacts() {
   return {
     project: "local-md:project-centric",

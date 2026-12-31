@@ -18,7 +18,11 @@ import type {
   HumanItemsView,
   LiveHumanItems,
 } from "../../lib/live-human-items";
-import { changedRowCount, newestRows } from "../../lib/sidebar-model";
+import {
+  changedRowCount,
+  launchesMoved,
+  newestRows,
+} from "../../lib/sidebar-model";
 import type { UpdateSetting } from "../../lib/update-settings";
 import { useHeldArea } from "../../lib/useHeldArea";
 import type { FirstRead } from "../../main";
@@ -76,6 +80,11 @@ export interface DagTelemetryState {
   readonly navigationRows?: readonly SidebarRow[];
   /** The changes the navigation is holding. */
   readonly navigationWaiting: number;
+  /**
+   * The copy a run's page reads the runs around it from — what its steps launched
+   * and what launched it — taken as the main area's setting says.
+   */
+  readonly runRows?: readonly SidebarRow[];
   /** The Host page's copy of those rows, taken as the main area's setting says. */
   readonly hostRows?: readonly SidebarRow[];
   /** The changes the main area is holding. */
@@ -130,6 +139,7 @@ export function useDagTelemetry(
   const latestRows = useRef<readonly SidebarRow[]>([]);
   const [rows, setRows] = useState<readonly SidebarRow[]>();
   const [navigationRows, setNavigationRows] = useState<readonly SidebarRow[]>();
+  const [runRows, setRunRows] = useState<readonly SidebarRow[]>();
   const [lastUpdated, setLastUpdated] = useState<string>();
   const [error, setError] = useState<Error>();
   //: The stream dropped and has not delivered since — cleared by what it sends next.
@@ -182,6 +192,9 @@ export function useDagTelemetry(
         setNotice(`The live view was re-sent whole: ${copy.reset}.`);
     }, []),
   );
+  // Rows arrive apart from the view's own patches, so a run's page holds them
+  // apart: a row frame about another run is no change to the view on screen.
+  const around = useHeldArea(options.mainUpdates, setRunRows);
   const streamWanted =
     options.navigationUpdates !== "off" || options.mainUpdates !== "off";
   const wantsStream = useRef(streamWanted);
@@ -224,6 +237,7 @@ export function useDagTelemetry(
           // everything: it shows. The rows are the navigation's only when this
           // subscription has shown it none yet.
           main.show(copy);
+          if (next.sidebar !== undefined) around.show(next.sidebar);
           if (next.sidebar === undefined) {
             // The rows are this stream's first frame.
           } else if (first) navigation.show(next.sidebar);
@@ -235,20 +249,33 @@ export function useDagTelemetry(
           return;
         }
         if (cause.kind === "reset") {
-          if (next.sidebar !== undefined) navigation.offer(next.sidebar);
+          if (next.sidebar !== undefined) {
+            navigation.offer(next.sidebar);
+            around.offer(next.sidebar, 0);
+          }
           main.offer(copy);
           return;
         }
         if (cause.frame.type === "sidebar.snapshot") {
           // The rows the snapshot did not hold, shown as a read's are.
           navigation.show(cause.frame.rows);
+          around.show(cause.frame.rows);
           return;
         }
         const rowFrame =
           cause.frame.type === "run.changed" ||
           cause.frame.type === "run.removed";
-        if (rowFrame && next.sidebar !== undefined)
+        if (rowFrame && next.sidebar !== undefined) {
           navigation.offer(next.sidebar);
+          const { visible } = next;
+          around.offer(
+            next.sidebar,
+            "run_id" in visible &&
+              launchesMoved(before, next.sidebar, visible.run_id)
+              ? 1
+              : 0,
+          );
+        }
         if (!rowFrame || next.visible.type === "sidebar") main.offer(copy);
       },
       onError: (caught) => {
@@ -290,6 +317,8 @@ export function useDagTelemetry(
     main.offer,
     navigation.show,
     navigation.offer,
+    around.show,
+    around.offer,
   ]);
 
   useEffect(() => {
@@ -309,7 +338,8 @@ export function useDagTelemetry(
   const takeAll = useCallback(() => {
     navigation.take();
     main.take();
-  }, [navigation.take, main.take]);
+    around.take();
+  }, [navigation.take, main.take, around.take]);
 
   const refresh = useCallback(() => {
     setNotice(undefined);
@@ -340,8 +370,9 @@ export function useDagTelemetry(
     rows,
     navigationRows,
     navigationWaiting: navigation.waiting,
+    runRows,
     hostRows: state?.sidebar,
-    mainWaiting: main.waiting,
+    mainWaiting: main.waiting + around.waiting,
     runId,
     detail,
     timeline: shown && "timeline" in shown ? shown.timeline : undefined,
