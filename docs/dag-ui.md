@@ -216,9 +216,15 @@ The selected run, node, view, and opened timeline item are encoded in the URL
 query string, so a specific moment of a node's execution can be bookmarked or
 shared. SSE events invalidate cached records; the UI always refetches validated
 data through the telemetry client instead of treating the event stream as a
-second state model. A dropped stream is reported in the header banner and clears
-itself when the browser reconnects, because the server opens every connection
-with a fresh snapshot.
+second state model.
+
+**A lost server is said once, and its return once.** Each is a toast, on every page,
+with the lifecycle the action toasts have (`src/lib/toast/`): it leaves by itself,
+stays while hovered or focused, and closes by hand; a later one takes the earlier
+one's place. The return says whether the view was loaded again whole, and why, or
+picked up from where it was. For as long as the server is away, `Offline · last
+update <time>` stands beside the update setting. Neither is ever drawn in the page's
+body (`src/features/runs/useConnection.ts`).
 
 **An open conversation is readable while the run it belongs to is working.** A
 transcript is re-read only when the served timeline says *that* session recorded
@@ -551,8 +557,15 @@ back by scrolling: there is nothing left to page.
   joined, so a node held by a dependency *and* a decision point reads as two things
   where a node held by one reads as one. A run recorded before the engine wrote any
   of this draws the gap it always drew — nothing is inferred from a late dispatch.
-- the **transcript** below it is the reading: one **line** per span and event, in
-  order, each carrying its category, its name and its recorded facts on that line —
+- the **transcript** below it is the reading: one **line** per span and event, oldest
+  first by each record's own time and, at one instant, in the order recorded — as
+  Overall's list and a conversation's turns are. A dispatch is a card of its turns
+  only while that holds: where another record falls inside its time the card ends, and
+  a card marked **continued**, naming the same dispatch, follows the record
+  (`src/features/timeline/dispatch-list.ts`). A running node, and a live run's
+  Overall, open at their newest event and follow new ones while the reader is there;
+  scrolled up, nothing moves them and **Jump to latest** takes them back
+  (`useLatest.ts`). Each line carries its category, its name and its recorded facts —
   a rich log line rather than a card, because a thirty-node graph's journal is tens
   of thousands of records and at a card each most of the scrolling is whitespace.
   Any sequence of rows repeated back to back at least twice — rows of the same kind

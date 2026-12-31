@@ -856,6 +856,12 @@ test("follows a read segment the plot moves with nothing scrolling", async ({
   // purpose, so it is the one driven here — at the top of the view, where the wheel
   // that zooms has nothing to scroll.
   await open(page, DESKTOP, `/?run=${runs().live}&view=overall`);
+  // A live run opens at its newest event, so the reader goes up to the top first.
+  await page.getByRole("region", { name: "Run metrics" }).hover();
+  await page.mouse.wheel(0, -10_000);
+  await expect(page.getByRole("region", { name: "Whole DAG" })).toBeInViewport({
+    ratio: 1,
+  });
   const segment = page
     .getByRole("region", { name: "Graph timeline" })
     .getByRole("button", { name: /^Run-level · monitor/ });

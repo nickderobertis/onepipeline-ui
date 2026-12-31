@@ -36,11 +36,17 @@ import {
  * deliberately takes as an injectable factory — not a layer of the app under test.
  */
 export class FakeEventSource extends EventTarget {
+  onopen: ((event: Event) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
   closed = false;
 
   constructor(readonly url: string) {
     super();
+    // It opens, as a served stream does: one that never did would run out the
+    // client's real deadline under any journey slow enough to reach it.
+    queueMicrotask(() => {
+      if (!this.closed) this.onopen?.(new Event("open"));
+    });
   }
 
   close(): void {

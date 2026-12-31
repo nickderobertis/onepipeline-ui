@@ -1,7 +1,7 @@
 import { type RefCallback, useCallback, useLayoutEffect, useRef } from "react";
 
 /** How near the last line still counts as reading it, in CSS pixels. */
-const BOTTOM_SLACK = 32;
+export const BOTTOM_SLACK = 32;
 
 /**
  * The scroller a panel's content sits in: the design system's own scroll viewport,

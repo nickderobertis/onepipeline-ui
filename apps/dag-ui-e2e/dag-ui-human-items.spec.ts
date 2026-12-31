@@ -3050,6 +3050,45 @@ test("the toast leaves after its duration, stays while hovered or focused, and l
  * the move is queued behind the press — the order a busy renderer gave the
  * journey above on CI, where the toast then stood past its duration for good.
  */
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`a write's toast, a lost server's and the send bar stand clear of each other at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const served = await serveWorld("queue");
+    await open(page, served);
+    await answerBox(page, LAST_QUESTION).fill("Yes, while its key holds.");
+    await expect(sendButton(page)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Dismiss: Keep the legacy export format?" })
+      .click();
+    await expect(outcome(page)).toHaveText(
+      "Dismissed: Keep the legacy export format?",
+    );
+    // Held open, so the server is lost while the write's toast is still there.
+    await toast(page).getByRole("button", { name: "Close" }).focus();
+    await served.stopServing();
+    const lost = page.getByRole("region", { name: "Connection" });
+    await expect(lost.getByRole("alert")).toContainText("Lost the server.");
+    await expect(toast(page)).toBeVisible();
+    // Bottom to top: the send bar, the write's toast, the connection's.
+    await expect(async () => {
+      const [bar, write, connection] = [
+        await box(sendRegion(page)),
+        await box(toast(page)),
+        await box(lost),
+      ];
+      expect(write.y + write.height).toBeLessThanOrEqual(bar.y + 0.5);
+      expect(connection.y + connection.height).toBeLessThanOrEqual(
+        write.y + 0.5,
+      );
+      expect(connection.y).toBeGreaterThanOrEqual(0);
+    }).toPass({ timeout: 5_000 });
+  });
+
 test("a pointer that moves off as Add reason is replaced lets the toast leave after its duration", async ({
   page,
 }) => {

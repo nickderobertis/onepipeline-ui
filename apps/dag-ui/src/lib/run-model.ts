@@ -313,6 +313,17 @@ const ENDED_WORDS: Readonly<Record<string, RunStateWord>> = {
   "ended-unfinished": "Unfinished",
 };
 
+const LIVE_WORDS: ReadonlySet<string> = new Set<RunStateWord>([
+  "Running",
+  "Waiting on you",
+  "Idle",
+]);
+
+/** Whether a run is still being driven, so more of it can happen. */
+export function runIsLive(state: RunState | undefined): boolean {
+  return state !== undefined && LIVE_WORDS.has(state.word);
+}
+
 /** `3 of 5 done`: how many of the run's nodes are done, out of all of them. */
 export function doneCount(
   nodes: readonly { readonly status: string }[],

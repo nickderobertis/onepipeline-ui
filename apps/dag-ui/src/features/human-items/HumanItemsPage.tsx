@@ -8,7 +8,6 @@ import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { TaskCard, TaskMarkdown, TaskSourceLink } from "@onetaskgraph/ui";
 import { SlidersHorizontal, X } from "lucide-react";
 import {
-  type CSSProperties,
   Fragment,
   type KeyboardEvent,
   type MouseEvent,
@@ -21,6 +20,7 @@ import {
 import type { LiveHumanItems } from "../../lib/live-human-items";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatParsedAbsolute, parseTimestamp } from "../../lib/time";
+import { useRoom } from "../../lib/toast/useRoom";
 import { HumanItemToast } from "./HumanItemToast";
 import type { Draft } from "./human-item-drafts";
 import {
@@ -125,6 +125,9 @@ export function HumanItemsPage({
   const { groupBy, setGroupBy, sort, setSort } = useListOrder();
   const [room, setRoom] = useState(0);
   const [sendRoom, setSendRoom] = useState(0);
+  // The list keeps this room below its last card, and a toast sits clear of the bar.
+  useRoom("--toast-room", room);
+  useRoom("--send-room", sendRoom);
   const listRef = useRef<HTMLDivElement>(null);
   const selected =
     items.items?.find(({ item }) => item.id === selectedId) ?? items.detail;
@@ -160,7 +163,6 @@ export function HumanItemsPage({
       aria-label="Action items"
       className="human-items-page"
       data-detail-open={selectedId !== undefined}
-      style={pageRoom(room, sendRoom)}
     >
       <Filters
         choice={choice}
@@ -238,21 +240,6 @@ export function HumanItemsPage({
       )}
     </section>
   );
-}
-
-/**
- * The room the list keeps below its last card while a toast shows, and how far
- * up the toast sits to clear the send bar: custom properties, which
- * `CSSProperties` does not name, so they are declared beside it.
- */
-function pageRoom(
-  toast: number,
-  send: number,
-): CSSProperties & {
-  readonly "--toast-room": string;
-  readonly "--send-room": string;
-} {
-  return { "--toast-room": `${toast}px`, "--send-room": `${send}px` };
 }
 
 /** One heading's cards, or the whole list when nothing groups it. */

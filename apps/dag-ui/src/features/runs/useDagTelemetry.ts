@@ -26,6 +26,11 @@ import {
 import type { UpdateSetting } from "../../lib/update-settings";
 import { useHeldArea } from "../../lib/useHeldArea";
 import type { FirstRead } from "../../main";
+import {
+  type ConnectionMessage,
+  type ReloadReason,
+  useConnection,
+} from "./useConnection";
 
 // llmlint: ignore-file[changed_behavior_has_e2e] The browser journeys in
 // apps/dag-ui-e2e/dag-ui-live-updates.spec.ts drive every branch a conforming
@@ -69,8 +74,8 @@ export interface DagTelemetryOptions {
 interface MainCopy {
   readonly state: LiveState;
   readonly view: SubscriptionView;
-  /** The whole re-send that produced it, if one did. */
-  readonly reset?: string;
+  /** The whole re-send that produced it, where nothing else has said so. */
+  readonly reset?: ReloadReason;
 }
 
 export interface DagTelemetryState {
@@ -103,8 +108,11 @@ export interface DagTelemetryState {
   readonly lastUpdated?: string;
   readonly activity: readonly LiveActivity[];
   readonly error?: Error;
-  /** An explicit re-send the server made, named, so the reader knows it happened. */
-  readonly notice?: string;
+  /** The server is away, and what is shown is as of `lastUpdated`. */
+  readonly lost: boolean;
+  /** The connection's last loss or return, until it is dismissed. */
+  readonly connection?: ConnectionMessage;
+  readonly dismissConnection: () => void;
   /** Show what is held and subscribe again, from scratch. */
   readonly refresh: () => void;
 }
@@ -142,9 +150,8 @@ export function useDagTelemetry(
   const [runRows, setRunRows] = useState<readonly SidebarRow[]>();
   const [lastUpdated, setLastUpdated] = useState<string>();
   const [error, setError] = useState<Error>();
-  //: The stream dropped and has not delivered since — cleared by what it sends next.
-  const [streamError, setStreamError] = useState<Error>();
-  const [notice, setNotice] = useState<string>();
+  const connection = useConnection();
+  const { reloaded } = connection;
   const [generation, setGeneration] = useState(0);
   const requested = options.runId;
   const runId =
@@ -173,24 +180,26 @@ export function useDagTelemetry(
   const navigation = useHeldArea(options.navigationUpdates, setNavigationRows);
   const main = useHeldArea<MainCopy>(
     options.mainUpdates,
-    useCallback((copy) => {
-      setState(copy.state);
-      setStateView(copy.view);
-      const { visible } = copy.state;
-      if (visible.type === "human-items") {
-        const { items, detail } = visible;
-        setHumanItems({
-          items,
-          detail,
-          ...(copy.view.type === "human-items" && copy.view.item !== undefined
-            ? { item: copy.view.item }
-            : {}),
-        });
-      }
-      setLastUpdated(new Date().toISOString());
-      if (copy.reset !== undefined)
-        setNotice(`The live view was re-sent whole: ${copy.reset}.`);
-    }, []),
+    useCallback(
+      (copy) => {
+        setState(copy.state);
+        setStateView(copy.view);
+        const { visible } = copy.state;
+        if (visible.type === "human-items") {
+          const { items, detail } = visible;
+          setHumanItems({
+            items,
+            detail,
+            ...(copy.view.type === "human-items" && copy.view.item !== undefined
+              ? { item: copy.view.item }
+              : {}),
+          });
+        }
+        setLastUpdated(new Date().toISOString());
+        if (copy.reset !== undefined) reloaded(copy.reset);
+      },
+      [reloaded],
+    ),
   );
   // Rows arrive apart from the view's own patches, so a run's page holds them
   // apart: a row frame about another run is no change to the view on screen.
@@ -213,6 +222,7 @@ export function useDagTelemetry(
     const subscription = client.live({
       view: viewRef.current,
       paused: !wantsStream.current,
+      disconnected: connection.away.current,
       ...(entry?.answer !== undefined &&
       JSON.stringify(entry.address.view) === JSON.stringify(viewRef.current)
         ? { initial: entry.answer }
@@ -226,11 +236,18 @@ export function useDagTelemetry(
           setRows(next.sidebar);
         }
         setError(undefined);
-        setStreamError(undefined);
+        // A return is said as it happens; a re-send of a view never lost, when the
+        // main area shows it.
+        const returning = connection.returning();
+        if (returning && cause.kind === "reset") reloaded(cause.reason);
+        else if (connection.away.current && cause.kind === "snapshot")
+          reloaded("view-opened");
         const copy: MainCopy = {
           state: next,
           view: subscription.view,
-          ...(cause.kind === "reset" ? { reset: cause.reason } : {}),
+          ...(cause.kind === "reset" && !returning
+            ? { reset: cause.reason }
+            : {}),
         };
         if (cause.kind === "snapshot") {
           // A person moved to this view, or the page or Refresh is taking
@@ -301,9 +318,8 @@ export function useDagTelemetry(
         }
         setError(caught);
       },
-      onDisconnected: () =>
-        setStreamError(new Error("Live telemetry stream disconnected")),
-      onConnected: () => setStreamError(undefined),
+      onDisconnected: connection.disconnected,
+      onConnected: connection.connected,
     });
     live.current = subscription;
     return () => {
@@ -317,6 +333,11 @@ export function useDagTelemetry(
     main.offer,
     navigation.show,
     navigation.offer,
+    connection.away,
+    connection.connected,
+    connection.disconnected,
+    connection.returning,
+    reloaded,
     around.show,
     around.offer,
   ]);
@@ -331,8 +352,11 @@ export function useDagTelemetry(
 
   useEffect(() => {
     if (streamWanted) live.current?.resume();
-    else live.current?.pause();
-  }, [streamWanted]);
+    else {
+      live.current?.pause();
+      connection.released();
+    }
+  }, [streamWanted, connection.released]);
 
   // Refresh is a person's act: both areas show what they hold, then the new read.
   const takeAll = useCallback(() => {
@@ -342,7 +366,6 @@ export function useDagTelemetry(
   }, [navigation.take, main.take, around.take]);
 
   const refresh = useCallback(() => {
-    setNotice(undefined);
     takeAll();
     setGeneration((current) => current + 1);
   }, [takeAll]);
@@ -381,8 +404,10 @@ export function useDagTelemetry(
     loading: state === undefined && error === undefined,
     lastUpdated,
     activity,
-    error: timelineRefused ? streamError : (error ?? streamError),
-    notice,
+    error: timelineRefused ? undefined : error,
+    lost: connection.lost,
+    connection: connection.message,
+    dismissConnection: connection.dismiss,
     refresh,
   };
 }

@@ -116,8 +116,11 @@ for (const view of ["graph", "overall", "node"] as const)
           );
         }
       }
-      // Asked for nothing while the reader did nothing.
-      expect(wire.pages).toStrictEqual([]);
+      // While the reader did nothing, a live run's list asked for the newest records
+      // it opens on, once, and no other view asked for anything.
+      expect(wire.pages).toStrictEqual(
+        view === "overall" ? ["?scope=run&limit=100"] : [],
+      );
     } finally {
       await stop(served);
     }
@@ -343,10 +346,14 @@ test("a span, a row, the run's records and a stretch each fail at their control 
   try {
     const run = world.facts.openLiveRun;
     const node = world.facts.large.busiestNode;
-    let refusing = false;
+    // Only the page a step is about: a live run reads its own newest records as it
+    // opens, whatever else the step opens it for.
+    let refused: ((url: URL) => boolean) | undefined;
     // llmlint: ignore[e2e_not_mocked] the acceptance criteria require a failed page to recover at its control: the proxy's 524 is doubled at the network boundary, the journey's only doubled party, and Try again then takes the real server's page.
     await page.route("**/timeline/events**", (route) =>
-      refusing ? route.fulfill({ status: 524, body: "" }) : route.continue(),
+      refused?.(new URL(route.request().url())) === true
+        ? route.fulfill({ status: 524, body: "" })
+        : route.continue(),
     );
     /**
      * Ask by `act` while pages are refused, then take the page by Try again: the
@@ -362,7 +369,7 @@ test("a span, a row, the run's records and a stretch each fail at their control 
         const failed = where
           .getByRole("alert")
           .filter({ hasText: "Earlier rows did not load" });
-        refusing = true;
+        refused = asks;
         await act();
         await expect(failed, `${what} says it failed`).toBeVisible({
           timeout: 60_000,
@@ -373,7 +380,7 @@ test("a span, a row, the run's records and a stretch each fail at their control 
             .filter({ hasText: "Earlier rows did not load" }),
           `${what} is said once`,
         ).toHaveCount(1);
-        refusing = false;
+        refused = undefined;
         const taken = page.waitForResponse(
           (response) => {
             const url = new URL(response.url());
@@ -402,16 +409,15 @@ test("a span, a row, the run's records and a stretch each fail at their control 
     const runSpan =
       runLevel.find((span) => span.harness_scope !== undefined) ?? runLevel[0];
     if (runSpan === undefined) throw new Error("no run-level span");
-    await page.goto(`${served.origin}${addressOf(run, "overall")}`);
-    await expect(metricText(page, "Turns")).toHaveText(/^\d+$/u, {
-      timeout: 60_000,
-    });
+    // A live run reads its own newest records as it opens.
     await recovers(
       "the run's own records",
-      () =>
-        page
-          .getByRole("button", { name: "Load the run's own records" })
-          .click(),
+      async () => {
+        await page.goto(`${served.origin}${addressOf(run, "overall")}`);
+        await expect(metricText(page, "Turns")).toHaveText(/^\d+$/u, {
+          timeout: 60_000,
+        });
+      },
       (url) =>
         !url.searchParams.has("node") &&
         !url.searchParams.has("span") &&

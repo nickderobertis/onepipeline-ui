@@ -680,6 +680,84 @@ test("refuses a human-items answer about another item, and a patch to a tab show
   expect(errors[0]?.message).toMatch(/human items this tab does not show/u);
 });
 
+test("says once that the server is lost, keeps asking for it, and says once that it is back", async () => {
+  const h = harness();
+  const said: string[] = [];
+  h.client.live({
+    view: { type: "sidebar" },
+    onState: (_state, cause) => said.push(cause.kind),
+    onError: (error) => said.push(error.message),
+    onDisconnected: () => said.push("lost"),
+    onConnected: () => said.push("back"),
+  });
+  await vi.waitFor(() => expect(h.sources).toHaveLength(1));
+  const source = sourceAt(h, 0);
+  source.onopen?.(new Event("open"));
+  // Refused while the browser retries, and then given up on behind a proxy that
+  // answers for a server that is not there.
+  source.readyState = 0;
+  source.onerror?.(new Event("error"));
+  source.onerror?.(new Event("error"));
+  h.answer = () => new Response("Bad gateway", { status: 502 });
+  source.readyState = 2;
+  source.onerror?.(new Event("error"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  const asked = h.bodies.length;
+  expect(asked).toBeGreaterThan(3);
+  expect(h.bodies.at(-1)).toStrictEqual({
+    view: { type: "sidebar" },
+    resume: id(1),
+  });
+  expect(said).toStrictEqual(["snapshot", "lost"]);
+  h.answer = (body) =>
+    Response.json(
+      {
+        subscription: NEXT_SUBSCRIPTION,
+        view: body.view,
+        initial: {
+          type: "reset",
+          id: id(8),
+          base: id(1),
+          subscription: NEXT_SUBSCRIPTION,
+          reason: "server-restarted",
+          snapshot: snapshot(8),
+        },
+      },
+      { status: 201 },
+    );
+  await vi.advanceTimersByTimeAsync(1_500);
+  await vi.waitFor(() => expect(h.sources).toHaveLength(2));
+  sourceAt(h, 1).onopen?.(new Event("open"));
+  expect(said).toStrictEqual(["snapshot", "lost", "reset", "back"]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(h.bodies).toHaveLength(asked + 1);
+});
+
+test("a refusal while the server is lost is an error, and a view opened during an outage keeps asking", async () => {
+  const h = harness();
+  const errors: string[] = [];
+  h.answer = () => new Response("Bad gateway", { status: 502 });
+  h.client.live({
+    view: { type: "sidebar" },
+    onState: () => undefined,
+    onError: (error) => errors.push(error.message),
+    disconnected: true,
+  });
+  await vi.advanceTimersByTimeAsync(3_500);
+  expect(h.bodies.length).toBeGreaterThan(2);
+  expect(errors).toStrictEqual([]);
+  h.answer = () =>
+    Response.json(
+      { error: { code: "run_not_found", message: "no such run" } },
+      { status: 404 },
+    );
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect(errors).toStrictEqual(["no such run"]);
+  const asked = h.bodies.length;
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(h.bodies).toHaveLength(asked);
+});
+
 test("a paused view closes its stream, keeps its cursor and subscription, and resumes from what it applied", async () => {
   const h = harness();
   const { live, states } = open(h);
