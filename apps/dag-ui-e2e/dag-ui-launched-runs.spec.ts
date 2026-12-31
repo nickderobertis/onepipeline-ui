@@ -130,15 +130,11 @@ for (const size of [WIDE, PHONE] as const)
           .getByText(words, { exact: true })
           .evaluate((line) => line.scrollWidth <= line.clientWidth),
       ).toBe(true);
-    expect(
-      await openRun(launched, earlier).evaluate((last) => {
-        const drawn = last.closest("article");
-        if (drawn === null) throw new Error("the link is on no card");
-        const room = drawn.getBoundingClientRect();
-        const under = room.bottom - last.getBoundingClientRect().bottom;
-        return (under * drawn.offsetWidth) / room.width;
-      }),
-    ).toBeGreaterThanOrEqual(8);
+    const room = await box(launched);
+    const last = await box(openRun(launched, earlier));
+    // The canvas scales a card, which is 200px wide.
+    const under = room.y + room.height - last.y - last.height;
+    expect((under * 200) / room.width).toBeGreaterThanOrEqual(8);
     // No other step claims a run.
     await expect(card(page, "brief").getByRole("link")).toHaveCount(0);
     await expect(card(page, "finalize").getByRole("link")).toHaveCount(0);
