@@ -131,14 +131,12 @@ for (const size of [WIDE, PHONE] as const)
       await progress.evaluate((line) => line.scrollWidth <= line.clientWidth),
     ).toBe(true);
     expect(
-      await launched.locator(".node-launched").evaluate((lines) => {
-        const card = lines.parentElement;
-        if (card === null) throw new Error("the lines have no card");
-        const scale = lines.getBoundingClientRect().width / lines.clientWidth;
-        const under =
-          card.getBoundingClientRect().bottom -
-          lines.getBoundingClientRect().bottom;
-        return under / scale;
+      await openRun(launched, earlier).evaluate((last) => {
+        const drawn = last.closest("article");
+        if (drawn === null) throw new Error("the link is on no card");
+        const room = drawn.getBoundingClientRect();
+        const under = room.bottom - last.getBoundingClientRect().bottom;
+        return (under * drawn.offsetWidth) / room.width;
       }),
     ).toBeGreaterThanOrEqual(8);
     // No other step claims a run.
@@ -329,5 +327,7 @@ test("the parent's open graph and step follow the child as it moves on and ends,
   ).toBeVisible();
   await page.getByRole("button", { name: "Graph", exact: true }).click();
   await expect(card(page, step)).toContainText("Complete · 3 of 3 done");
-  await expect(page.locator("html")).toHaveAttribute("data-loaded", "once");
+  expect(
+    await page.evaluate(() => document.documentElement.dataset.loaded),
+  ).toBe("once");
 });
