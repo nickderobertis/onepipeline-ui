@@ -244,7 +244,14 @@ pub const API_VERSION: u32 = 2;
 /// **Schema 35 is what llmlint decided in a judge's session**, on routes of its own
 /// (`docs/contract.md`, "llmlint results"). Every field 34 served is served
 /// unchanged, and no run payload carries an llmlint result.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 35;
+///
+/// **Schema 36 is the step that launched a run.** A sidebar row's `parent` is the
+/// run its `labels.parent` names, else the run the engine recorded as having
+/// launched it (`RunSummary::launched_by`), and every row gains `parent_node`, the
+/// node of that run that launched it, or `null`. Every other field 35 served is
+/// served unchanged; a client written against 35 refuses a row carrying a field it
+/// does not know.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 36;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness

@@ -1348,6 +1348,7 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           updated_at: "2026-07-26T12:30:00.000Z",
           session: null,
           parent: null,
+          parent_node: null,
         },
       }),
     );
@@ -1991,6 +1992,7 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           updated_at: "2026-07-26T12:30:00.000Z",
           session: null,
           parent: null,
+          parent_node: null,
           liveness: "not a sidebar field",
         },
       }),
@@ -2012,6 +2014,7 @@ describe("DAG application", JOURNEY_TIMEOUT, () => {
           updated_at: "2026-07-26T12:31:00.000Z",
           session: null,
           parent: null,
+          parent_node: null,
         },
       }),
     );

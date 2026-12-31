@@ -1214,3 +1214,12 @@ recorded; the browser files `send-held` under contention by its `held` word, as 
 `node-held`, and the every-kind corpus carries one. This crate moves to it with onevcs 0.80.1, the
 release 0.141.5 requires, and every other sibling where 0.141.0 left it. The engine's public types
 move within one `0.141`, so the move is no break of this crate's surface.
+
+0.142.0 is the engine that records what started a run (onepipeline#2163): `launch.json` and
+`RunSummary` carry `launched_by`, `{run_id, node_id?}`, for a run started from inside another, read
+from the environment every command step and dispatch carries, so a launcher passes nothing. This
+crate reads it into a sidebar row's `parent` and `parent_node` (schema 36, `docs/contract.md`),
+which the browser draws a launched run on its step from. It also runs a host's
+`sealed_export_command` before a sealed branch's export, whose ending an `export-held` settlement's
+`held_by` names: events schema 2.19.0, with no new kind. Every sibling stays where 0.141.5 left it.
+The move is announced as a break: `ApiError::from_engine` takes 0.142's `onepipeline::Error`.

@@ -28,6 +28,11 @@ export function budgetHref({ unit, file, id }: BudgetIdentity): string {
   return `${BUDGETS_PATH}#/budget/${[unit, file, id].map(encodeURIComponent).join("/")}`;
 }
 
+/** Where a run's graph is read. */
+export function runHref(run: string): string {
+  return `/?${new URLSearchParams({ run, view: "graph" })}`;
+}
+
 /** Where one node of a run is read. */
 export function nodeHref(run: string, node: string): string {
   return `/?${new URLSearchParams({ run, node })}`;
@@ -38,12 +43,17 @@ export function nodeBudgetsHref(run: string, node: string): string {
   return `/?${new URLSearchParams({ run, node, tab: "budgets" })}`;
 }
 
-/** Open an address of this app without loading the page again. */
-export function openInApp(href: string): void {
+/**
+ * Open an address of this app without loading the page again. `shownKind` is the
+ * kind of the run it opens: a page moves off a run of a hidden kind, so opening
+ * one by name shows its kind again.
+ */
+export function openInApp(href: string, shownKind?: string | null): void {
   const kept = new URLSearchParams(window.location.search).getAll("hide-kind");
   const url = new URL(href, window.location.origin);
   // The sidebar's run-kind preference is on every page, so every address keeps it.
-  for (const kind of kept) url.searchParams.append("hide-kind", kind);
+  for (const kind of kept)
+    if (kind !== shownKind) url.searchParams.append("hide-kind", kind);
   window.history.pushState(null, "", `${url.pathname}${url.search}${url.hash}`);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
