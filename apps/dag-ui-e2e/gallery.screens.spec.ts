@@ -253,6 +253,11 @@ async function freezeClock(page: Page): Promise<void> {
  */
 const SETTLED_SAMPLES = 4;
 const SETTLE_POLL_MS = 250;
+/** What a page says while a read it opened with is still out. */
+const STILL_LOADING = [
+  "The rest of this run's history is still loading",
+  "Loading projects…",
+] as const;
 
 /**
  * Open `url` and wait for the app itself: a run view first draws a lighter first
@@ -279,10 +284,13 @@ async function visit(page: Page, url: string): Promise<void> {
  * that matters: cutting transitions and scroll smoothing lands several things on their
  * final values at once, so a page that had already been quiet for a second moves again
  * the moment they are cut. Quiet is the last thing established before the shot.
+ *
+ * A page that says it is still loading is waiting, not at rest: on a busy host a run's
+ * history can take longer to arrive than the quiet lasts.
  */
 async function settleReads(page: Page): Promise<void> {
   await page.waitForFunction(
-    (needed: number) => {
+    ({ needed, loading }: { needed: number; loading: readonly string[] }) => {
       // Two properties this function parks on the page's own `window` between
       // polls; the DOM's `Window` type declares neither, and this code runs in
       // the browser, where no declaration of this file's can reach it.
@@ -294,7 +302,10 @@ async function settleReads(page: Page): Promise<void> {
         .map((element) => `${element.scrollTop}:${element.scrollLeft}`)
         .join(",");
       const print = `${document.body.innerHTML}|${scrolls}`;
-      if (held.__capturePrint === print) {
+      const waiting = loading.some((words) =>
+        document.body.textContent?.includes(words),
+      );
+      if (held.__capturePrint === print && !waiting) {
         held.__captureQuiet = (held.__captureQuiet ?? 0) + 1;
       } else {
         held.__capturePrint = print;
@@ -302,7 +313,7 @@ async function settleReads(page: Page): Promise<void> {
       }
       return (held.__captureQuiet ?? 0) >= needed;
     },
-    SETTLED_SAMPLES,
+    { needed: SETTLED_SAMPLES, loading: STILL_LOADING },
     { polling: SETTLE_POLL_MS },
   );
 }
