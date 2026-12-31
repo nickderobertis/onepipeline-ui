@@ -597,7 +597,6 @@ function Session({
           ),
     [served],
   );
-  // The same turns as the plot draws them.
   const drawnTurns = useMemo(
     () =>
       plotted.length === timed.length

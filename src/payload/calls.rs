@@ -212,22 +212,31 @@ fn invocations(path: &Path) -> Option<Invocations> {
     Some(read)
 }
 
-/// One call the journal relayed: its record and the record that answered it, as
-/// positions among the activities they were read from. One of the two is there.
-pub(super) struct Relayed {
-    call: Option<usize>,
-    result: Option<usize>,
+/// One call the journal relayed, as positions among the activities it was read from.
+#[derive(Clone, Copy)]
+pub(super) enum Relayed {
+    /// The call's record, and nothing that answered it.
+    Call(usize),
+    /// The call's record and the record that answered it.
+    Answered { call: usize, result: usize },
+    /// An answer to no call the journal relayed.
+    Result(usize),
 }
 
 impl Relayed {
     /// The record the call is known by: its own, or an answer to no call relayed.
-    pub(super) fn anchor(&self) -> usize {
-        self.call.or(self.result).unwrap_or_default()
+    pub(super) const fn anchor(self) -> usize {
+        match self {
+            Self::Call(at) | Self::Answered { call: at, .. } | Self::Result(at) => at,
+        }
     }
 
     /// The record that answered the call, where the call itself was relayed too.
-    pub(super) fn answer(&self) -> Option<usize> {
-        self.call.and(self.result)
+    pub(super) const fn answer(self) -> Option<usize> {
+        match self {
+            Self::Answered { result, .. } => Some(result),
+            Self::Call(_) | Self::Result(_) => None,
+        }
     }
 }
 
@@ -265,19 +274,19 @@ pub(super) fn relayed(activities: &[&Envelope]) -> Vec<Relayed> {
         // llmlint: ignore[invalid_states_unrepresentable] same reason: a call's kind is the producing harness's own word, served through verbatim, and a closed enum here would be a second declaration of a vocabulary this crate does not own.
         if kind == Some(graph::TOOL_RESULT) {
             match answered(&open, identity, recorded) {
-                Some(at) => calls[open.remove(at).0].result = Some(position),
-                None => calls.push(Relayed {
-                    call: None,
-                    result: Some(position),
-                }),
+                Some(at) => {
+                    let place = open.remove(at).0;
+                    calls[place] = Relayed::Answered {
+                        call: calls[place].anchor(),
+                        result: position,
+                    };
+                }
+                None => calls.push(Relayed::Result(position)),
             }
             continue;
         }
         open.push((calls.len(), identity.map(str::to_owned), recorded));
-        calls.push(Relayed {
-            call: Some(position),
-            result: None,
-        });
+        calls.push(Relayed::Call(position));
     }
     calls
 }
@@ -300,7 +309,7 @@ struct SeenCalls {
 impl SeenCalls {
     fn of(activities: &[&Envelope]) -> Self {
         let mut seen = Self::default();
-        let at = |position: Option<usize>| position.map(|at| activities[at].ts.clone());
+        let at = |position: usize| Some(activities[position].ts.clone());
         for call in relayed(activities) {
             let anchor = activities[call.anchor()];
             let place = seen.calls.len();
@@ -310,10 +319,12 @@ impl SeenCalls {
             }
             seen.by_index
                 .insert(index_of(anchor, call.anchor()), (place, id.is_some()));
-            seen.calls.push(Seen {
-                called: at(call.call),
-                answered: at(call.result),
-            });
+            let (called, answered) = match call {
+                Relayed::Call(call) => (at(call), None),
+                Relayed::Answered { call, result } => (at(call), at(result)),
+                Relayed::Result(result) => (None, at(result)),
+            };
+            seen.calls.push(Seen { called, answered });
         }
         seen
     }
@@ -629,7 +640,7 @@ impl Calls {
             let index = index_of(event, call.anchor());
             let id = text(event, graph::TOOL_CALL_ID);
             if self
-                .holding(ran(event), index, id, call.call.is_none())
+                .holding(ran(event), index, id, matches!(call, Relayed::Result(_)))
                 .is_none()
             {
                 self.push(read(&call));

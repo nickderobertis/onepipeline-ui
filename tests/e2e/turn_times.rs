@@ -351,3 +351,51 @@ fn an_older_running_turn_is_timed_by_its_journal_alone() {
     assert_eq!(turn["harness"], "unknown");
     assert_eq!(conversation["harnesses"], json!(["unknown"]));
 }
+
+/// A turn that ran as two invocations, each numbering its events from zero and
+/// naming none: the call at an index of one is not the call at that index of the
+/// other. The report kept only the call of the invocation that finished the turn.
+#[test]
+fn a_turn_that_ran_as_two_invocations_serves_the_calls_of_both_at_their_own_times() {
+    let store = tempfile::tempdir().expect("the history store");
+    let call = |name: &str, from: u32, to: u32| {
+        json!({ "kind": "tool_call", "name": name, "output": "done", "index": 0,
+                "started_at": at(from), "finished_at": at(to),
+                "duration_ms": u64::from(to - from) * 1_000 })
+    };
+    let first = recorded(
+        store.path(),
+        "claude-code:alternate",
+        &[call("tried", 2, 6)],
+    );
+    let last = recorded(store.path(), "codex:primary", &[call("ran", 11, 25)]);
+    let serving = Serving::start(|root| {
+        let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
+        opened(&dir, Some(&first));
+        for (second, name, ran) in [(6, "tried", &first), (25, "ran", &last)] {
+            let mut location = transcript(ran);
+            location["index"] = json!(0);
+            relay(
+                &dir,
+                &at(second),
+                "turn-activity",
+                json!({ "transcript": location, "kind": "tool_call", "name": name, "index": 0 }),
+            );
+        }
+        settled(
+            &dir,
+            &[json!({ "kind": "tool_call", "name": "ran", "output": "done", "index": 0 })],
+        );
+    });
+    let (turn, _) = turn(&serving);
+    assert_eq!(
+        times(&turn),
+        [
+            json!(["tried", null, "history", at(2), at(6), 4_000]),
+            json!(["ran", null, "history", at(11), at(25), 14_000]),
+        ],
+        "{turn}"
+    );
+    // The invocation that finished the turn is the one that ran it.
+    assert_eq!(turn["harness"], "codex:primary");
+}
