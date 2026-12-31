@@ -342,6 +342,23 @@ for (const size of [
       await expectAtNewest(list);
     });
 
+test("a live list still landing ends in the same place once what stands above it has shrunk again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(runAddress());
+  await expect(runList(page).getByRole("article").nth(20)).toBeAttached();
+  await expectAtNewest(runList(page));
+  const end = page.getByRole("note", { name: "Newest event" });
+  const landed = await placeOf(end);
+  // Narrowed, the parts above the list stack and take more room; widened, they give
+  // it back, as they do when a failure's message goes or a late part arrives.
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expectAtNewest(runList(page));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => placeOf(end)).toBe(landed);
+});
+
 test("a live list just opened leaves a reader brought to an earlier row by neither wheel nor key where they are", async ({
   page,
 }) => {
@@ -522,9 +539,18 @@ test("a live run's list misses nothing recorded while it reads, late, faster tha
     name: "Graph timeline",
     exact: true,
   });
-  await plot.scrollIntoViewIfNeeded();
-  await plot.hover();
-  await page.mouse.wheel(0, -100);
+  // Zoomed by dragging over the plot, clear of its marks: a wheel there also scrolls
+  // the page, which can take the plot from under the pointer first.
+  const drawnPlot = plot.getByLabel(
+    "Timeline plot. Scroll to zoom or drag to select a range.",
+  );
+  await drawnPlot.hover();
+  const area = await edges(drawnPlot);
+  const across = (part: number) => area.left + (area.right - area.left) * part;
+  await page.mouse.move(across(0.3), area.bottom - 5);
+  await page.mouse.down();
+  await page.mouse.move(across(0.6), area.bottom - 5, { steps: 4 });
+  await page.mouse.up();
   await expect.poll(ofStretch).toBeGreaterThan(0);
   await expect(failure).toHaveCount(1);
   refusing = false;

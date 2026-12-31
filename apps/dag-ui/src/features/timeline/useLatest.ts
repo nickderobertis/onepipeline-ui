@@ -85,9 +85,14 @@ export function useLatest({
   }, []);
   const land = useCallback(() => {
     const box = scroller.current;
-    const distance = below() + LANDING_ROOM;
-    // A list that ends above the bottom edge is already in view whole.
-    if (box !== null && distance > 0) box.scrollTop += distance;
+    if (box !== null) {
+      // A whole pixel, so where it lands is the list's to say and never how many
+      // steps it took to get there.
+      const target = Math.round(box.scrollTop + below() + LANDING_ROOM);
+      // What is drawn above the list can also shrink while it lands, which leaves the
+      // view past its newest event: only a landing goes back for that.
+      if (landing.current || target > box.scrollTop) box.scrollTop = target;
+    }
     landedAt.current = box?.scrollTop ?? 0;
     following.current = true;
     setAway(false);
