@@ -50,7 +50,7 @@
       "dependencies": {
         "@llmlint/ui": "0.4.30",
         "@onebudgetspec/ui": "0.7.0",
-        "@oneharness/ui": "0.19.0",
+        "@oneharness/ui": "0.20.0",
         "@onepipeline-ui/dag-layout": "workspace:*",
         "@onepipeline-ui/dag-model": "workspace:*",
         "@onepipeline-ui/telemetry-client": "workspace:*",
@@ -501,7 +501,7 @@
 
     "@oneharness/cli-linux-x64": ["@oneharness/cli-linux-x64@0.42.0", "", { "os": "linux", "cpu": "x64" }, "sha512-Bcapc9wCfOQsU3kezxQlZ2lEaEJU6TBYLgswcM3BGORG75FUcrSllzcypmD0DTx1Issz71ECVjgPJK/isA9NGg=="],
 
-    "@oneharness/ui": ["@oneharness/ui@0.19.0", "", { "dependencies": { "hast-util-to-jsx-runtime": "^2.0.0", "html-url-attributes": "^3.0.0", "remark-parse": "^11.0.0", "remark-rehype": "^11.0.0", "unified": "^11.0.0", "unist-util-visit": "^5.0.0", "vfile": "^6.0.0" }, "peerDependencies": { "@radix-ui/react-accordion": ">=1.2.0 <2", "@radix-ui/react-avatar": ">=1.2.0 <2", "@radix-ui/react-collapsible": ">=1.1.0 <2", "@radix-ui/react-dialog": ">=1.1.0 <2", "@radix-ui/react-label": ">=2.1.0 <3", "@radix-ui/react-popover": ">=1.1.0 <2", "@radix-ui/react-scroll-area": ">=1.2.0 <2", "@radix-ui/react-select": ">=2.2.0 <3", "@radix-ui/react-separator": ">=1.1.0 <2", "@radix-ui/react-slot": ">=1.2.0 <2", "@radix-ui/react-tabs": ">=1.1.0 <2", "@radix-ui/react-tooltip": ">=1.2.0 <2", "class-variance-authority": ">=0.7.0 <1", "clsx": ">=2.1.0 <3", "lucide-react": ">=0.468.0 <2", "react": ">=18.3.0 <20", "react-dom": ">=18.3.0 <20", "react-markdown": ">=10.0.0 <11", "rehype-highlight": ">=7.0.0 <8", "tailwind-merge": ">=3.0.0 <4", "tailwindcss": ">=4.0.0 <5", "tw-animate-css": ">=1.3.0 <2" } }, "sha512-MzMqE5w32u8gBICuYSzGSoioBE6fznDcDqKdtEN2YcVb+u1G/n8/OyQ2sU9pzRFM+JCvbvG9wYMlfnFVVgbsjQ=="],
+    "@oneharness/ui": ["@oneharness/ui@0.20.0", "", { "dependencies": { "hast-util-to-jsx-runtime": "^2.0.0", "html-url-attributes": "^3.0.0", "remark-parse": "^11.0.0", "remark-rehype": "^11.0.0", "unified": "^11.0.0", "unist-util-visit": "^5.0.0", "vfile": "^6.0.0" }, "peerDependencies": { "@radix-ui/react-accordion": ">=1.2.0 <2", "@radix-ui/react-avatar": ">=1.2.0 <2", "@radix-ui/react-collapsible": ">=1.1.0 <2", "@radix-ui/react-dialog": ">=1.1.0 <2", "@radix-ui/react-label": ">=2.1.0 <3", "@radix-ui/react-popover": ">=1.1.0 <2", "@radix-ui/react-scroll-area": ">=1.2.0 <2", "@radix-ui/react-select": ">=2.2.0 <3", "@radix-ui/react-separator": ">=1.1.0 <2", "@radix-ui/react-slot": ">=1.2.0 <2", "@radix-ui/react-tabs": ">=1.1.0 <2", "@radix-ui/react-tooltip": ">=1.2.0 <2", "class-variance-authority": ">=0.7.0 <1", "clsx": ">=2.1.0 <3", "lucide-react": ">=0.468.0 <2", "react": ">=18.3.0 <20", "react-dom": ">=18.3.0 <20", "react-markdown": ">=10.0.0 <11", "rehype-highlight": ">=7.0.0 <8", "tailwind-merge": ">=3.0.0 <4", "tailwindcss": ">=4.0.0 <5", "tw-animate-css": ">=1.3.0 <2" } }, "sha512-Ima/IxAjlGhpBBeEJjEG0n0/I6FuV3q3M5FMWxa3hmP8SqWkB86g52wecusUryW4x0a6G+qrFJWk0SrX2Ps+Dg=="],
 
     "@onepipeline-ui/dag-layout": ["@onepipeline-ui/dag-layout@workspace:packages/dag-layout"],
 
