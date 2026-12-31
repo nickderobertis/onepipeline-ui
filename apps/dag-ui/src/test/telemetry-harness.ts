@@ -383,6 +383,7 @@ export function sidebarRowOf(run: {
       : { started_at: run.launch.started_at }),
     session: sidebarRowSchema.shape.session.catch(null).parse(run.session),
     parent: run.labels?.parent ?? null,
+    parent_node: null,
   };
 }
 

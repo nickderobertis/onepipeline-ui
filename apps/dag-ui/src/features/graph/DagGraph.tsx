@@ -40,12 +40,25 @@ export interface GraphBudgets {
   readonly settings?: ReactNode;
 }
 
+/** What each step's card says of the runs it launched, by node. */
+export type GraphLaunches = ReadonlyMap<
+  string,
+  {
+    readonly lines: ReactNode;
+    /** What the card grows by to hold them, in pixels. */
+    readonly height: number;
+    /** The same in words, for the list of nodes. */
+    readonly text: string;
+  }
+>;
+
 export function DagGraph({
   nodes: nodeViews,
   selectedNodeId,
   onSelectNode,
   journalSeq,
   budgets,
+  launches,
 }: {
   readonly nodes: readonly NodeView[];
   /** The journal sequence number of the last record this view has rendered. */
@@ -53,6 +66,7 @@ export function DagGraph({
   readonly selectedNodeId?: string;
   /** The run's budgets, which a node with none to show has no line of. */
   readonly budgets: GraphBudgets;
+  readonly launches: GraphLaunches;
   readonly onSelectNode: (nodeId: string) => void;
 }) {
   // The one-line reason a card and the list beside it both state, keyed by node so
@@ -84,7 +98,9 @@ export function DagGraph({
         // The card carries its reason and awaits lines inside its border, so it
         // is laid out a line taller for each.
         ...cardLines(reasons.get(node.id), awaits.get(node.id)),
-        ...(measured.has(node.id) ? { extraHeight: lineHeight } : {}),
+        extraHeight:
+          (measured.has(node.id) ? lineHeight : 0) +
+          (launches.get(node.id)?.height ?? 0),
       })),
       edges: nodeViews.flatMap((node) =>
         (node.task?.deps ?? [])
@@ -123,6 +139,9 @@ export function DagGraph({
             ...(measured.get(node.id) === undefined
               ? {}
               : { budgets: measured.get(node.id)?.line }),
+            ...(launches.get(node.id) === undefined
+              ? {}
+              : { launched: launches.get(node.id)?.lines }),
           },
           // The node's own dimensions rather than a style: React Flow hides a card
           // it holds no size for, and every live update hands it new node objects
@@ -177,6 +196,7 @@ export function DagGraph({
     domains,
     measured,
     lineHeight,
+    launches,
     selectedNodeId,
   ]);
 
@@ -205,7 +225,12 @@ export function DagGraph({
         // a quiet run's changes are pushed rather than re-read. The canvas is fitted
         // as soon as it exists, from the sizes the layout already gave.
         onInit={(flow) => void flow.fitView()}
-        onNodeClick={(_, node) => onSelectNode(node.id)}
+        onNodeClick={(event, node) => {
+          // A card's link opens what it names rather than the card's own node.
+          if (event.target instanceof Element && event.target.closest("a"))
+            return;
+          onSelectNode(node.id);
+        }}
         aria-label="DAG execution graph"
       >
         {/* No minimap: these graphs are a handful of nodes that fit the canvas, so a
@@ -234,6 +259,7 @@ export function DagGraph({
                 ? ""
                 : ` — ${awaits.get(node.id)}`}
               {measured.get(node.id)?.text}
+              {launches.get(node.id)?.text}
             </button>
           </li>
         ))}
