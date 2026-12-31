@@ -122,14 +122,14 @@ for (const size of [WIDE, PHONE] as const)
     await expect(openRun(launched, earlier)).toHaveText(earlier);
     await expect(launched.getByRole("link")).toHaveCount(2);
     await expect(launched.getByRole("img", { name: "Failed" })).toBeVisible();
-    // The progress is read whole, not cut short, and the card is laid out tall
+    // The title and progress are read whole, not cut short, and the card is laid out tall
     // enough that nothing in it runs into its own padding.
-    const progress = launched.getByText("Running · 1 of 3 done", {
-      exact: true,
-    });
-    expect(
-      await progress.evaluate((line) => line.scrollWidth <= line.clientWidth),
-    ).toBe(true);
+    for (const words of [newest, "Running · 1 of 3 done"])
+      expect(
+        await launched
+          .getByText(words, { exact: true })
+          .evaluate((line) => line.scrollWidth <= line.clientWidth),
+      ).toBe(true);
     expect(
       await openRun(launched, earlier).evaluate((last) => {
         const drawn = last.closest("article");

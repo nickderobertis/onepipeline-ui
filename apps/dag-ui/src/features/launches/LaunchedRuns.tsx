@@ -75,14 +75,14 @@ export function LaunchedCardLines({ runs }: { readonly runs: Launched }) {
     <div className="node-launched">
       <span className="node-launched-run" title={newest.name}>
         <State row={newest} size={11} />
-        <b className="launched-name">{newest.name}</b>
         <AppLink
-          className="node-launched-open"
+          className="node-launched-newest"
           href={runHref(newest.id)}
           label={`Open run ${newest.name}`}
           shownKind={newest.kind}
         >
-          Open run <ArrowRight aria-hidden="true" size={10} />
+          <b className="launched-name">{newest.name}</b>
+          <ArrowRight aria-hidden="true" size={10} />
         </AppLink>
       </span>
       <span className="node-launched-facts">

@@ -4853,13 +4853,14 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .run-parent a {
   color: var(--primary);
 }
-.node-launched .node-launched-open {
-  display: inline-flex;
-  flex: none;
-  margin-left: auto;
+.node-launched .node-launched-newest {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  font-weight: 600;
+  min-width: 0;
+  gap: 3px;
+}
+.node-launched-newest svg {
+  flex: none;
 }
 .node-launched a:hover,
 .launched-earlier a:hover,

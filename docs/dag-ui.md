@@ -111,8 +111,8 @@ without it and says **child of** that run on a line under its name.
 
 **A step says which runs it launched.** A row's `parent_node` names the step of
 `parent` that launched it; a run whose `parent` is a label alone is claimed by no step.
-The step's graph card carries its newest launch — name, the navigation's state word,
-steps done and a link that opens it — and each earlier one under it, newest first, and
+The step's graph card carries its newest launch — its name, which opens it, the
+navigation's state word and steps done — and each earlier one under it, newest first, and
 the step's own view leads with the same. The launched run leads back on a line of its
 own under the run bar: **Launched by** the run and step, or **Launched for** the run
 where no step is known, unlinked where that run is no longer listed. All of it is read
