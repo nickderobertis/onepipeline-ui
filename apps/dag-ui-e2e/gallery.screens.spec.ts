@@ -97,10 +97,33 @@ const VIEWPORT_TOGGLE = "viewport";
  * captures of one build differed by a single column of pixels because one of them had
  * left the pointer over a plot and the other just outside one. Moving it to the corner
  * of the viewport makes that state the same every time — and the corner is the brand
- * mark, which has nothing to hover.
+ * mark, which has nothing to hover but the sidebar it is in: a sidebar longer than the
+ * window shows its scroll bar while the pointer is there. A pointer that lands while
+ * the page is busy can go unnoticed until it next moves, so it is moved until the bar
+ * that belongs in the shot is drawn.
  */
 async function parkPointer(page: Page): Promise<void> {
   await page.mouse.move(0, 0);
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] the scroll area's viewport and its bar are decoration with no role or name; the bar is waited for so every capture draws it, never asserted as content.
+  const barDue = () =>
+    page.evaluate(() => {
+      const area = document
+        .elementFromPoint(0, 0)
+        ?.closest('.run-nav [data-slot="scroll-area"]');
+      const view = area?.querySelector("[data-radix-scroll-area-viewport]");
+      return (
+        view != null &&
+        view.scrollHeight > view.clientHeight &&
+        area?.querySelector('[data-slot="scroll-area-scrollbar"]') === null
+      );
+    });
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  await expect(async () => {
+    if (!(await barDue())) return;
+    await page.mouse.move(1, 1);
+    await page.mouse.move(0, 0);
+    expect(await barDue(), "the sidebar's bar is drawn").toBe(false);
+  }).toPass();
 }
 
 /**
