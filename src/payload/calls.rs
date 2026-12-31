@@ -84,6 +84,24 @@ struct RecordedEvent {
     span: Span,
 }
 
+/// Which half of a tool use a record is.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Side {
+    Call,
+    Result,
+}
+
+impl Side {
+    /// The half a record of `kind` is: every kind but the observation's is a call.
+    fn of(kind: Option<&str>) -> Self {
+        if kind == Some(graph::TOOL_RESULT) {
+            Self::Result
+        } else {
+            Self::Call
+        }
+    }
+}
+
 /// One oneharness invocation, as far as its history file says when it ran and what
 /// ran it. What it *said* is read through [`transcript`].
 #[derive(Default)]
@@ -95,7 +113,7 @@ pub(super) struct Invocation {
     sealed: bool,
     events: HashMap<u64, RecordedEvent>,
     /// Where the event of each call id is in `events`: the call's, and its result's.
-    by_id: HashMap<(String, bool), u64>,
+    by_id: HashMap<(String, Side), u64>,
 }
 
 impl Invocation {
@@ -104,8 +122,8 @@ impl Invocation {
             return;
         };
         if let Some(id) = &event.tool_call_id {
-            let result = event.kind == graph::TOOL_RESULT;
-            self.by_id.insert((id.clone(), result), index);
+            let side = Side::of(Some(&event.kind));
+            self.by_id.insert((id.clone(), side), index);
         }
         self.events.insert(
             index,
@@ -415,15 +433,15 @@ impl Clock {
         })
     }
 
-    /// The history file's entry for a call, or for an observation where `result`.
-    fn measured(&self, index: u64, id: Option<&str>, result: bool) -> Option<&RecordedEvent> {
+    /// The history file's entry for a call, or for for its result.
+    fn measured(&self, index: u64, id: Option<&str>, side: Side) -> Option<&RecordedEvent> {
         let run = self.history.as_ref()?;
-        if let Some(at) = id.and_then(|id| run.by_id.get(&(id.to_owned(), result))) {
+        if let Some(at) = id.and_then(|id| run.by_id.get(&(id.to_owned(), side))) {
             return run.events.get(at);
         }
         run.events
             .get(&index)
-            .filter(|event| (event.kind == graph::TOOL_RESULT) == result)
+            .filter(|event| Side::of(Some(&event.kind)) == side)
             .filter(|event| id.is_none() || event.id.is_none())
     }
 
@@ -431,9 +449,9 @@ impl Clock {
     pub(super) fn stamp(&self, entry: &mut Value, own_output: bool) {
         let index = entry["index"].as_u64().unwrap_or_default();
         let id = entry["toolCallId"].as_str().map(str::to_owned);
-        let result = entry["kind"].as_str() == Some(graph::TOOL_RESULT);
+        let side = Side::of(entry["kind"].as_str());
         let measured = self
-            .measured(index, id.as_deref(), result)
+            .measured(index, id.as_deref(), side)
             .map(|event| event.span.clone())
             .unwrap_or_default();
         let (span, source) = if measured.placed() {
@@ -535,8 +553,8 @@ impl Entry {
         self.value["index"].as_u64().unwrap_or_default()
     }
 
-    fn is_result(&self) -> bool {
-        self.value["kind"].as_str() == Some(graph::TOOL_RESULT)
+    fn side(&self) -> Side {
+        Side::of(self.value["kind"].as_str())
     }
 }
 
@@ -545,8 +563,8 @@ impl Entry {
 #[derive(Default)]
 pub(super) struct Calls {
     entries: Vec<Entry>,
-    by_id: HashMap<(String, bool), usize>,
-    by_index: HashMap<(usize, u64, bool), usize>,
+    by_id: HashMap<(String, Side), usize>,
+    by_index: HashMap<(usize, u64, Side), usize>,
 }
 
 impl Calls {
@@ -560,27 +578,27 @@ impl Calls {
 
     fn push(&mut self, entry: Entry) {
         let at = self.entries.len();
-        let result = entry.is_result();
+        let side = entry.side();
         let id = entry.id().map(str::to_owned);
-        self.by_index.insert((entry.ran, entry.index(), result), at);
+        self.by_index.insert((entry.ran, entry.index(), side), at);
         if let Some(answer) = entry.answer {
-            self.by_index.insert((entry.ran, answer, true), at);
+            self.by_index.insert((entry.ran, answer, Side::Result), at);
             if let Some(id) = &id {
-                self.by_id.insert((id.clone(), true), at);
+                self.by_id.insert((id.clone(), Side::Result), at);
             }
         }
         if let Some(id) = id {
-            self.by_id.insert((id, result), at);
+            self.by_id.insert((id, side), at);
         }
         self.entries.push(entry);
     }
 
     /// Where the entry already serving an event another record describes is.
-    fn holding(&self, ran: usize, index: u64, id: Option<&str>, result: bool) -> Option<usize> {
-        if let Some(at) = id.and_then(|id| self.by_id.get(&(id.to_owned(), result))) {
+    fn holding(&self, ran: usize, index: u64, id: Option<&str>, side: Side) -> Option<usize> {
+        if let Some(at) = id.and_then(|id| self.by_id.get(&(id.to_owned(), side))) {
             return Some(*at);
         }
-        let at = *self.by_index.get(&(ran, index, result))?;
+        let at = *self.by_index.get(&(ran, index, side))?;
         (id.is_none() || self.entries[at].id().is_none()).then_some(at)
     }
 
@@ -597,14 +615,14 @@ impl Calls {
                 .collect();
             recorded.sort_unstable_by_key(|(index, _)| **index);
             for (&index, event) in recorded {
-                let result = event.kind == graph::TOOL_RESULT;
+                let side = Side::of(Some(&event.kind));
                 let id = event.id.as_deref();
-                if let Some(at) = self.holding(ran, index, id, result) {
+                if let Some(at) = self.holding(ran, index, id, side) {
                     // Known by its id from here on, so the journal's record of the
                     // same call, which names it, joins this entry too.
                     if let (None, Some(id)) = (self.entries[at].id(), id) {
                         self.entries[at].value["toolCallId"] = json!(id);
-                        self.by_id.insert((id.to_owned(), result), at);
+                        self.by_id.insert((id.to_owned(), side), at);
                     }
                     continue;
                 }
@@ -639,10 +657,11 @@ impl Calls {
             let event = activities[call.anchor()];
             let index = index_of(event, call.anchor());
             let id = text(event, graph::TOOL_CALL_ID);
-            if self
-                .holding(ran(event), index, id, matches!(call, Relayed::Result(_)))
-                .is_none()
-            {
+            let side = match call {
+                Relayed::Call(_) | Relayed::Answered { .. } => Side::Call,
+                Relayed::Result(_) => Side::Result,
+            };
+            if self.holding(ran(event), index, id, side).is_none() {
                 self.push(read(&call));
             }
         }
@@ -656,7 +675,7 @@ impl Calls {
         let called: HashSet<String> = self
             .entries
             .iter()
-            .filter(|entry| !entry.is_result())
+            .filter(|entry| entry.side() == Side::Call)
             .filter_map(|entry| entry.id().map(str::to_owned))
             .collect();
         // Calls that named no id and are still to be answered by a later entry.
@@ -664,14 +683,14 @@ impl Calls {
         self.entries
             .into_iter()
             .map(|mut entry| {
-                let answers = match (entry.is_result(), entry.id()) {
-                    (true, Some(id)) => called.contains(id),
-                    (true, None) => {
+                let answers = match (entry.side(), entry.id()) {
+                    (Side::Result, Some(id)) => called.contains(id),
+                    (Side::Result, None) => {
                         let open = unnamed > 0;
                         unnamed = unnamed.saturating_sub(1);
                         open
                     }
-                    (false, None) if entry.answer.is_none() && !entry.own_output => {
+                    (Side::Call, None) if entry.answer.is_none() && !entry.own_output => {
                         unnamed += 1;
                         false
                     }
