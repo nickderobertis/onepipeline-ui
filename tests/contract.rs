@@ -4869,15 +4869,51 @@ fn the_every_kind_corpus_is_every_engine_kind_in_its_own_shape() {
     );
 }
 
-/// **Every engine record of the event-list corpus is in the shape the linked
-/// engine publishes for its kind.** The journeys of
-/// `apps/dag-ui-e2e/dag-ui-event-list.spec.ts` read loops, surfaces, edits and
-/// commands off these records through the real read API, so a record the engine
-/// would never write is a journey proving nothing about a run it would.
+/// **Every engine record of the event-list and message-drawer corpora is in the
+/// shape the linked engine publishes for its kind.** The journeys of
+/// `apps/dag-ui-e2e/dag-ui-event-list.spec.ts` and `dag-ui-message-drawer.spec.ts`
+/// read loops, surfaces, edits and commands off these records through the real read
+/// API, so a record the engine would never write is a journey proving nothing about
+/// a run it would.
 #[test]
-fn every_engine_record_of_the_event_list_corpus_is_in_its_own_shape() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("apps/dag-ui-e2e/fixtures/event-list.json");
+fn every_engine_record_of_the_recorded_corpora_is_in_its_own_shape() {
+    for corpus in ["event-list.json", "message-drawer.json"] {
+        holds_only_engine_records(corpus);
+    }
+}
+
+/// The DAG view's headlines for the engine's own surface kinds are keyed by the
+/// words the engine publishes: a kind it renames fails here rather than falling
+/// back to the general headline unnoticed.
+#[test]
+fn every_surface_kind_the_engine_publishes_has_a_headline_of_its_own() {
+    use onepipeline::channel::SurfaceKind;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("apps/dag-ui/src/features/timeline/message-wording.json");
+    let wordings: Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("they read")).expect("they parse");
+    for kind in [
+        SurfaceKind::CHECK_IN,
+        SurfaceKind::FINDING,
+        SurfaceKind::EDIT_APPLIED,
+        SurfaceKind::TITLE_UNVERIFIED,
+        SurfaceKind::REVIEW_REPLY_PENDING,
+        SurfaceKind::PROVISIONING_FAILED,
+        SurfaceKind::ADOPTION_NEVER_COMPLETES,
+        SurfaceKind::DECLINED_RULING,
+    ] {
+        assert!(
+            wordings[kind]["says"].is_string(),
+            "{} words no headline for `{kind}`",
+            path.display()
+        );
+    }
+}
+
+fn holds_only_engine_records(corpus: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("apps/dag-ui-e2e/fixtures")
+        .join(corpus);
     let corpus: Value = serde_json::from_str(&fs::read_to_string(&path).expect("the corpus reads"))
         .expect("the corpus parses");
     let registry = onepipeline::payload::registry();

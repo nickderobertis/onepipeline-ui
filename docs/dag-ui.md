@@ -593,11 +593,16 @@ back by scrolling: there is nothing left to page.
   turn is asking — and, for one that did not land, the producing library's own reason.
 - a **surface** — something the run raised to somebody about this node — is a
   record named by the kind the host raised it under and what it said, and opened
-  it states the kind, who raised it, whether anything waits on the answer, and the
-  message. The kind and the source are the host's own words, shown as recorded:
-  the engine relays any well-formed kind a host's observer binding defines and
-  any author its launch declared, so the app keeps no list of either and a word
-  it has never seen is a surface to draw rather than a record to fall back from.
+  it reads as a letter: one sentence saying who sent what about which step; one line
+  saying it is still waiting (on whom, for how long, and the steps an answer lets go
+  on, read off the run's graph), answered (by whom and when) or for information; the
+  message once, with its Markdown drawn; its answer under it; and **Record**, closed,
+  with every recorded field and the raw record to copy. A record of work stopped or
+  tried again reads the same way. The kinds are an open list: the engine relays any
+  well-formed kind a host's observer binding defines and any author its launch
+  declared, so `message-wording.json` words the ones known here and any other is
+  named as recorded under a general headline. A fact no record holds is left out or
+  said to be unrecorded, never worked out from something else.
   An **edit** by an author other than the planner is named by that author on its
   row and in its facts, and the engine's own report of it is a surface like any
   other, `edit-applied`, raised by that author.

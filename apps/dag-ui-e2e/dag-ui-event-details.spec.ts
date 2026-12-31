@@ -134,8 +134,15 @@ async function readDetail(
   const detail =
     record.kind === "edit-rejected"
       ? panel.getByRole("region", { name: "Timeline item detail" })
-      : panel.getByRole("region", { name: "Recorded fields" });
-  await expect(detail, `${record.source} ${record.kind} opens`).toBeVisible();
+      : panel.getByRole("region", {
+          name: "Recorded fields",
+          includeHidden: true,
+        });
+  await expect(detail, `${record.source} ${record.kind} opens`).toBeAttached();
+  // A channel message keeps its fields in the record closed beneath it.
+  if ((await panel.getByRole("note", { name: "Status" }).count()) > 0)
+    await panel.getByText("Record", { exact: true }).click();
+  await expect(detail, `${record.source} ${record.kind} reads`).toBeVisible();
   if (record.kind === "edit-rejected")
     await expect(
       panel.getByRole("region", { name: "Refused edit" }),

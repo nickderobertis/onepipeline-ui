@@ -19,7 +19,11 @@ import {
   Timeline,
   useTimelineScrollSync,
 } from "@oneharness/ui";
-import type { PlanTask, RunTimeline } from "@onepipeline-ui/dag-model";
+import type {
+  Decision,
+  PlanTask,
+  RunTimeline,
+} from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import type { EventType } from "@onepipeline-ui/timeline-categories";
 import { TaskMarkdown } from "@onetaskgraph/ui";
@@ -83,6 +87,7 @@ import {
 import { CycleBlock, EventListHeader, FilteredEmpty } from "./EventList";
 import { EventCategoryIcon } from "./event-category";
 import { HistoryFailed, PartialMark, PlotHatches } from "./history-controls";
+import type { MessageGraph } from "./message";
 import { NodeRelease } from "./release";
 import { TimelineItemDetail } from "./TimelineItemDetail";
 import { useTimelineHoverReport } from "./TimelinePopover";
@@ -128,6 +133,7 @@ export function NodeTimelineView({
   client,
   runId,
   node,
+  decisions,
   nodes,
   timeline,
   timelineError,
@@ -147,6 +153,8 @@ export function NodeTimelineView({
   readonly node: NodeView;
   /** Every node of the run, so a blocker can be named with the status it holds. */
   readonly nodes: readonly NodeView[];
+  /** The decision points holding steps back, which an open message may be. */
+  readonly decisions: readonly Decision[];
   readonly timeline?: RunTimeline;
   readonly timelineError?: Error;
   /** The event types the reader hid from the node's event list. */
@@ -549,6 +557,7 @@ export function NodeTimelineView({
           ) : (
             <NodeExecution
               client={client}
+              graph={{ nodes, decisions }}
               hiddenTypes={hiddenTypes}
               node={node}
               onHiddenTypesChange={onHiddenTypesChange}
@@ -569,6 +578,7 @@ const NO_TARGETS: readonly never[] = [];
 
 function NodeExecution({
   client,
+  graph,
   hiddenTypes,
   node,
   onHiddenTypesChange,
@@ -578,6 +588,7 @@ function NodeExecution({
   timeline: served,
 }: {
   readonly client: TelemetryClient;
+  readonly graph: MessageGraph;
   readonly hiddenTypes: readonly EventType[];
   readonly onHiddenTypesChange: (hidden: readonly EventType[]) => void;
   readonly node: NodeView;
@@ -1058,6 +1069,7 @@ function NodeExecution({
           ) : (
             <TimelineItemDetail
               client={client}
+              graph={graph}
               node={node}
               onOpenItem={openRow}
               openedFromJudgeRow={
