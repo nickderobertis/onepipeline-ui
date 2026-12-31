@@ -510,13 +510,27 @@ test("a live run's list misses nothing recorded while it reads, late, faster tha
   await drawn(620);
   expect(asked.some((query) => query.has("cursor"))).toBe(true);
 
-  // A refused read says so once, and Try again brings what it missed.
+  // Two refused reads, the newest records' and a zoomed stretch's, are said once
+  // between them, and Try again reads both.
   refusing = true;
+  asked.length = 0;
   record("run");
   const failure = page.getByRole("alert").filter({ hasText: "did not load" });
   await expect(failure).toHaveCount(1);
+  const ofStretch = () => asked.filter((query) => query.has("to")).length;
+  const plot = page.getByRole("region", {
+    name: "Graph timeline",
+    exact: true,
+  });
+  await plot.scrollIntoViewIfNeeded();
+  await plot.hover();
+  await page.mouse.wheel(0, -100);
+  await expect.poll(ofStretch).toBeGreaterThan(0);
+  await expect(failure).toHaveCount(1);
   refusing = false;
+  const refused = ofStretch();
   await failure.getByRole("button", { name: "Try again" }).press("Enter");
   await expect(failure).toHaveCount(0);
+  expect(ofStretch()).toBeGreaterThan(refused);
   await drawn(1);
 });

@@ -81,6 +81,7 @@ async function recordMessages(page: Page) {
 for (const [name, address] of [
   ["run", () => `/?run=${facts.run}&node=${facts.node}`],
   ["action items", () => "/human-items"],
+  ["rules", () => "/rules"],
 ] as const)
   test(`on the ${name} page a lost server and its return are each one toast, and the outage stands beside the update control`, async ({
     page,
