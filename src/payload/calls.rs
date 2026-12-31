@@ -374,7 +374,7 @@ pub(super) type Numbered<'a> = [(u64, &'a Envelope)];
 /// otherwise serve every turn the calls of all the others.
 fn owned(own: &[&Envelope], everyone: &Numbered<'_>) -> Vec<Range<u64>> {
     if everyone.is_empty() {
-        return vec![0..u64::MAX];
+        return std::iter::once(0..u64::MAX).collect();
     }
     let own: HashSet<(&str, u64)> = own
         .iter()
