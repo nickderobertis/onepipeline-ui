@@ -118,6 +118,7 @@ impl<'a> Run<'a> {
     }
 }
 
+mod calls;
 pub(crate) mod launching;
 pub(crate) mod live;
 pub(crate) mod transcript;
@@ -3681,7 +3682,12 @@ struct JudgeSources<'a> {
     /// The pointer file's onejudge calls, as indices into its sessions, by the
     /// worker session their labels name.
     pointed: OnceCell<HashMap<String, Vec<usize>>>,
-    relayed: OnceCell<HashMap<String, Vec<&'a Envelope>>>,
+    /// The members' `oneharness-session` records, by session and the side that ran.
+    relayed: OnceCell<HashMap<(String, &'static str), Vec<&'a Envelope>>>,
+    /// The `turn-activity` records of each oneharness invocation, by history id.
+    activities: OnceCell<HashMap<&'a str, Vec<&'a Envelope>>>,
+    /// The same records by the index the invocation numbered each event with.
+    numbered: OnceCell<HashMap<&'a str, Vec<(u64, &'a Envelope)>>>,
 }
 
 impl<'a> JudgeSources<'a> {
@@ -3691,6 +3697,8 @@ impl<'a> JudgeSources<'a> {
             pointer: OnceCell::new(),
             pointed: OnceCell::new(),
             relayed: OnceCell::new(),
+            activities: OnceCell::new(),
+            numbered: OnceCell::new(),
         }
     }
 
@@ -3731,17 +3739,24 @@ impl<'a> JudgeSources<'a> {
             .unwrap_or_default()
     }
 
-    /// The member's own `oneharness-session` records for its judge side, in
-    /// record order: `{role: judge, turn, history_id}` and the location of each.
-    fn relayed(&self, session: &str) -> &[&'a Envelope] {
+    /// The member's own `oneharness-session` records for its `side`, in record
+    /// order: `{role, turn, history_id}` and the location of each.
+    fn relayed(&self, session: &str, side: Party) -> &[&'a Envelope] {
         let view = self.view;
         self.relayed
             .get_or_init(|| {
-                let mut grouped: HashMap<String, Vec<&'a Envelope>> = HashMap::new();
+                let mut grouped: HashMap<(String, &'static str), Vec<&'a Envelope>> =
+                    HashMap::new();
                 for event in view.events {
+                    let Some(side) = event
+                        .payload
+                        .get(graph::ROLE)
+                        .and_then(Value::as_str)
+                        .and_then(Party::named)
+                    else {
+                        continue;
+                    };
                     if event.source != Source::Agentgraph
-                        || event.payload.get(graph::ROLE).and_then(Value::as_str)
-                            != Some(JUDGE_PARTY.as_str())
                         || !event.artifacts.iter().any(|artifact| {
                             ReferenceKind::of(&artifact.kind) == ReferenceKind::OneharnessSession
                         })
@@ -3752,15 +3767,72 @@ impl<'a> JudgeSources<'a> {
                         continue;
                     };
                     grouped
-                        .entry(format!("{}.{member}", event.stream))
+                        .entry((format!("{}.{member}", event.stream), side.as_str()))
                         .or_default()
                         .push(event);
                 }
                 grouped
             })
-            .get(session)
+            .get(&(session.to_owned(), side.as_str()))
             .map_or(&[], Vec::as_slice)
     }
+
+    /// When the events of the invocation at `location` happened, by its history file
+    /// and the activities the journal relayed from it.
+    fn clock(&self, location: &oneagentgraph::event::Transcript) -> calls::Clock {
+        let activities = self
+            .activities()
+            .get(location.history_id.to_string().as_str())
+            .map_or(&[][..], Vec::as_slice);
+        calls::Clock::of(Some(location.clone()), None, activities, &[])
+    }
+
+    fn activities(&self) -> &HashMap<&'a str, Vec<&'a Envelope>> {
+        self.activities
+            .get_or_init(|| activities_by_invocation(self.view.events))
+    }
+
+    /// The events of the invocation `history_id` that any turn of the run relayed.
+    fn numbered(&self, history_id: &str) -> &calls::Numbered<'a> {
+        self.numbered
+            .get_or_init(|| {
+                self.activities()
+                    .iter()
+                    .map(|(id, relayed)| {
+                        let mut numbered: Vec<(u64, &'a Envelope)> = relayed
+                            .iter()
+                            .filter_map(|event| {
+                                let index = event.payload.get(graph::INDEX)?.as_u64()?;
+                                Some((index, *event))
+                            })
+                            .collect();
+                        numbered.sort_by_key(|(index, _)| *index);
+                        (*id, numbered)
+                    })
+                    .collect()
+            })
+            .get(history_id)
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The history id a turn record's `transcript` reference names.
+fn referenced_id(event: &Envelope) -> Option<&str> {
+    event.payload.get("transcript")?.get("history_id")?.as_str()
+}
+
+/// Every `turn-activity` record that names the invocation it was relayed from, by
+/// that invocation's history id and in record order.
+fn activities_by_invocation(events: &[Envelope]) -> HashMap<&str, Vec<&Envelope>> {
+    let mut grouped: HashMap<&str, Vec<&Envelope>> = HashMap::new();
+    for event in events {
+        if event.kind.0 == graph::TURN_ACTIVITY {
+            if let Some(id) = referenced_id(event) {
+                grouped.entry(id).or_default().push(event);
+            }
+        }
+    }
+    grouped
 }
 
 /// One session, with everything any reading of its transcript is taken from.
@@ -4299,6 +4371,8 @@ struct AgentEvent {
     index: u64,
     kind: &'static str,
     text: String,
+    /// When it was said, as far as any record places it.
+    span: calls::Span,
 }
 
 impl Words {
@@ -4306,7 +4380,12 @@ impl Words {
     /// whole through [`transcript::read`] — `reads` is that reading of
     /// `summaries`, position for position. A summary with no recorded index is
     /// placed at its position, as a tool call with none is.
-    fn of(summaries: &[&Envelope], reads: &[Option<transcript::Read>]) -> Self {
+    /// `when` places a word by the summary that relayed it.
+    fn of(
+        summaries: &[&Envelope],
+        reads: &[Option<transcript::Read>],
+        when: impl Fn(&Envelope, u64) -> calls::Span,
+    ) -> Self {
         let mut words = Self::default();
         for (position, (event, read)) in (0_u64..).zip(summaries.iter().zip(reads)) {
             if let Some(kind) = event.payload.get(graph::KIND).and_then(Value::as_str) {
@@ -4316,7 +4395,7 @@ impl Words {
                     .get(graph::INDEX)
                     .and_then(Value::as_u64)
                     .unwrap_or(position);
-                words.took(kind, said.as_deref(), index);
+                words.took(kind, said.as_deref(), index, || when(event, index));
             }
         }
         words
@@ -4329,7 +4408,12 @@ impl Words {
         for (index, event) in &session.events {
             if let Some(text) = event.text() {
                 if transcript::tool_kind(text).is_none() {
-                    words.took(transcript::words_kind(text), Some(&event.words()), *index);
+                    words.took(
+                        transcript::words_kind(text),
+                        Some(&event.words()),
+                        *index,
+                        calls::Span::default,
+                    );
                 }
             }
         }
@@ -4339,7 +4423,13 @@ impl Words {
     /// Keeps `text` if `kind` is one of the agent's words, and says whether it
     /// was — so a caller walking tool events drops exactly what this kept. Words
     /// with no text are still words, and are dropped rather than served as a call.
-    fn took(&mut self, kind: &str, text: Option<&str>, index: u64) -> bool {
+    fn took(
+        &mut self,
+        kind: &str,
+        text: Option<&str>,
+        index: u64,
+        when: impl FnOnce() -> calls::Span,
+    ) -> bool {
         let kind = match kind {
             graph::MESSAGE => graph::MESSAGE,
             graph::REASONING => graph::REASONING,
@@ -4350,6 +4440,7 @@ impl Words {
                 index,
                 kind,
                 text: text.to_owned(),
+                span: when(),
             });
         }
         true
@@ -4359,128 +4450,132 @@ impl Words {
         self.events.is_empty()
     }
 
+    /// The same words, each placed when `said` places its index.
+    fn placed(mut self, said: impl Fn(u64) -> calls::Span) -> Self {
+        for event in &mut self.events {
+            event.span = said(event.index);
+        }
+        self
+    }
+
     /// The turn's `agentEvents` in index order, or `None` where it published
-    /// none — which omits the field, so such a turn reads as it always did.
+    /// none — which omits the field, so such a turn reads as it always did — and
+    /// when the reply it closed with was said, where that is one of its words.
     ///
     /// The reply a turn closed with is its `assistant`, read after every event. A
     /// harness streams a final answer it also returns as its last message, so
     /// that message is left out here where nothing the turn recorded follows it,
     /// rather than shown twice.
-    fn agent_events(&self, reply: Option<&str>, tools: &[Value]) -> Option<Value> {
+    fn agent_events(
+        &self,
+        reply: Option<&str>,
+        tools: &[Value],
+    ) -> (Option<Value>, Option<String>) {
         let mut events: Vec<&AgentEvent> = self.events.iter().collect();
         events.sort_by_key(|event| event.index);
         let last_tool = tools
             .iter()
             .filter_map(|tool| tool.get("index").and_then(Value::as_u64))
             .max();
+        let mut replied = None;
         if events.last().is_some_and(|last| {
             last.kind == graph::MESSAGE
                 && reply == Some(last.text.as_str())
                 && last_tool.is_none_or(|tool| tool < last.index)
         }) {
-            events.pop();
+            replied = events
+                .pop()
+                .and_then(|last| last.span.finished.clone().or(last.span.started.clone()));
         }
-        (!events.is_empty()).then(|| {
+        let served = (!events.is_empty()).then(|| {
             Value::Array(
                 events
                     .into_iter()
-                    .map(|event| json!({ "index": event.index, "kind": event.kind, "text": event.text }))
+                    .map(|event| {
+                        let mut served = json!({
+                            "index": event.index,
+                            "kind": event.kind,
+                            "text": event.text,
+                        });
+                        if let Some(started) = &event.span.started {
+                            served["startedAt"] = json!(started);
+                        }
+                        if let Some(finished) = &event.span.finished {
+                            served["finishedAt"] = json!(finished);
+                        }
+                        served
+                    })
                     .collect(),
             )
-        })
+        });
+        (served, replied)
     }
 }
 
-/// The tool calls one turn published, each carrying the observation that
-/// answered it.
+/// One tool call a turn published, carrying the observation that answered it.
 ///
 /// `turn-activity` is streamed from inside a turn: a call carries the tool's kind
 /// and name and a bounded summary of what it was given, and the observation that
 /// answers it is a record of its own, carrying the output and naming no tool.
 /// This folds the second onto the first, so a reader of a turn still running sees
-/// what its calls came back with — which is the whole of what a settled member's
-/// report would have told them later.
-///
-/// **A call is joined to its observation by what the producer published and never
-/// by position in the served array.** The identity the harness minted is the
-/// join where both sides carry one; where neither does, it is the recorded
-/// ordering index — the last call still unanswered that the producer recorded
-/// before this observation. An observation that answers no call this turn
-/// published is served as an entry of its own rather than dropped: it is a thing
-/// the run recorded, and the whole point of reading a live turn is that nothing
-/// else holds it yet.
-fn live_tools(summaries: &[&Envelope], reads: &[Option<transcript::Read>]) -> Vec<Value> {
-    let mut served: Vec<Value> = Vec::new();
-    // Where each unanswered call landed in `served`, with the two things an
-    // observation is joined by. Only calls are registered here: an observation
-    // answers a call and is never answered itself.
-    let mut open: Vec<(usize, Option<String>, Option<u64>)> = Vec::new();
-    for (position, (event, read)) in summaries.iter().zip(reads).enumerate() {
-        let field = |name: &str| event.payload.get(name).and_then(Value::as_str);
-        // The agent's own words are not a call and answer none: they are the
-        // turn's `assistant` and `reasoning`, read by [`Words::of`]. Skipped in
-        // place, so a call with no recorded index keeps the position it had.
-        if field(graph::KIND).is_some_and(is_words) {
-            continue;
-        }
-        let recorded = event.payload.get(graph::INDEX).and_then(Value::as_u64);
-        let identity = field(graph::TOOL_CALL_ID);
-        // What the entry holds, read whole: the call's input as the harness
-        // recorded it and what the tool returned, or — for a reference that
-        // resolved to nothing — the line saying so, in the output's place.
-        let (input, output) = match read {
-            Some(read) => match read.tool() {
-                Some((input, output)) => (input.unwrap_or(Value::Null), json!(output)),
-                None => (Value::Null, json!(read.words())),
-            },
-            None => (Value::Null, Value::Null),
-        };
-        // The recorder's own flags, served only on a copy it cut that nothing
-        // whole could be found for — never on text read out of a history file.
-        let cut = read.as_ref().is_some_and(transcript::Read::cut);
-        let output_cut = cut && truthy(event, graph::OUTPUT_TRUNCATED);
-        let input_cut = cut && truthy(event, graph::TRUNCATED);
-        // `tool_result` is the one word the producer closes: it declares the
-        // observation and leaves a *call's* kind open, because that word is the
-        // harness's own (`tool_use` on one, `tool_call` on the next) and this
-        // crate serves it through to a reader verbatim. So the test is for the
-        // observation and everything else is the call it is — holding calls to a
-        // closed set here would drop every call from a harness nobody enumerated,
-        // and enumerating them would be this crate declaring a record vocabulary
-        // it does not own.
-        // llmlint: ignore[boundary_inputs_validated] `oneagentgraph::event::TurnActivity::kind` is a `String` and not an enum, so there is no closed vocabulary to validate a call's kind against; the one closed word, the observation's, is what this branches on.
-        // llmlint: ignore[invalid_states_unrepresentable] same reason: a call's kind is the producing harness's own word, served through verbatim, and a closed enum here would be a second declaration of a vocabulary this crate does not own — see the module note above `TURN_MESSAGE`.
-        if field(graph::KIND) == Some(graph::TOOL_RESULT) {
-            if let Some(at) = answered(&open, identity, recorded) {
-                let entry = open.remove(at).0;
-                served[entry][graph::OUTPUT] = output;
-                if output_cut {
-                    served[entry][graph::OUTPUT_TRUNCATED] = json!(true);
-                }
-                continue;
-            }
-        } else {
-            open.push((served.len(), identity.map(str::to_owned), recorded));
-        }
-        let mut entry = json!({
-            "index": recorded.map_or_else(|| json!(position), |index| json!(index)),
-            "kind": field(graph::KIND).unwrap_or_default(),
-            "name": field(graph::NAME),
-            "input": input,
-            "output": output,
-        });
-        if let Some(identity) = identity {
-            entry["toolCallId"] = json!(identity);
-        }
-        if output_cut {
-            entry[graph::OUTPUT_TRUNCATED] = json!(true);
-        }
-        if input_cut {
-            entry[INPUT_TRUNCATED] = json!(true);
-        }
-        served.push(entry);
+/// what its calls came back with. Which observation answers which call is
+/// [`calls::relayed`]'s; one that answers no call this turn published is an entry
+/// of its own rather than dropped: it is a thing the run recorded, and nothing else
+/// may hold it yet.
+fn live_tool(
+    call: &calls::Relayed,
+    summaries: &[&Envelope],
+    ran: usize,
+    read: &dyn Fn(usize) -> Option<transcript::Read>,
+) -> calls::Entry {
+    let at = call.anchor();
+    let event = summaries[at];
+    let field = |name: &str| event.payload.get(name).and_then(Value::as_str);
+    // What a record holds, read whole: the call's input as the harness recorded it
+    // and what the tool returned, or — for a reference that resolved to nothing —
+    // the line saying so, in the output's place.
+    let whole = |read: Option<&transcript::Read>| match read {
+        Some(read) => match read.tool() {
+            Some((input, output)) => (input.unwrap_or(Value::Null), json!(output)),
+            None => (Value::Null, json!(read.words())),
+        },
+        None => (Value::Null, Value::Null),
+    };
+    // The recorder's own flags, served only on a copy it cut that nothing
+    // whole could be found for — never on text read out of a history file.
+    let cut = |read: Option<&transcript::Read>, event: &Envelope, flag: &str| {
+        read.is_some_and(transcript::Read::cut) && truthy(event, flag)
+    };
+    let own = read(at);
+    let (input, mut output) = whole(own.as_ref());
+    let own_output = own
+        .as_ref()
+        .and_then(transcript::Read::tool)
+        .is_some_and(|(_, output)| output.is_some());
+    let mut output_cut = cut(own.as_ref(), event, graph::OUTPUT_TRUNCATED);
+    let answer = call.answer().map(|at| {
+        let observed = read(at);
+        output = whole(observed.as_ref()).1;
+        output_cut |= cut(observed.as_ref(), summaries[at], graph::OUTPUT_TRUNCATED);
+        calls::index_of(summaries[at], at)
+    });
+    let mut entry = json!({
+        "index": calls::index_of(event, at),
+        "kind": field(graph::KIND).unwrap_or_default(),
+        "name": field(graph::NAME),
+        "input": input,
+        "output": output,
+    });
+    if let Some(identity) = field(graph::TOOL_CALL_ID) {
+        entry["toolCallId"] = json!(identity);
     }
-    served
+    if output_cut {
+        entry[graph::OUTPUT_TRUNCATED] = json!(true);
+    }
+    if cut(own.as_ref(), event, graph::TRUNCATED) {
+        entry[INPUT_TRUNCATED] = json!(true);
+    }
+    calls::Entry::journalled(entry, ran, own_output, answer)
 }
 
 /// Whether the recorder cut a call's input summary, on a copy nothing whole could
@@ -4555,16 +4650,21 @@ fn reported_tools(message: &judge::Message, words: &mut Words) -> Vec<Value> {
                 &event.kind,
                 event.output.as_deref(),
                 u64::try_from(event.index).unwrap_or(u64::MAX),
+                calls::Span::default,
             )
         })
         .map(|event| {
-            json!({
+            let mut entry = json!({
                 "index": event.index,
                 "kind": event.kind,
                 "name": event.name,
                 "input": event.input,
                 "output": event.output,
-            })
+            });
+            if let Some(identity) = &event.tool_call_id {
+                entry["toolCallId"] = json!(identity);
+            }
+            entry
         })
         .collect()
 }
@@ -4843,37 +4943,120 @@ fn live_transcript<'a>(events: &[&'a Envelope]) -> BTreeMap<(u64, String), LiveT
     turns
 }
 
+/// The oneharness invocations one worker turn ran as, each with when its events
+/// happened, in the order the run recorded them. A turn whose first candidate was
+/// refused part way ran as more than one.
+///
+/// Found by the `transcript` references the turn's own records carry, and by the
+/// member's `oneharness-session` records for the same turn number, which are the only
+/// ones naming the invocation of a turn the journal never bracketed. A run recorded
+/// before either is looked up, for a settled turn alone, by the prompt its record
+/// copied ([`transcript::TurnSources`]), and only where one invocation answers to it.
+fn invocations_of(
+    judges: &JudgeSources<'_>,
+    sources: &transcript::Sources<'_>,
+    session: &str,
+    number: Option<u64>,
+    turn: Option<&RelayedTurn<'_>>,
+    settled: bool,
+) -> Vec<calls::Clock> {
+    use transcript::Candidates as _;
+    let mut found: Vec<(oneagentgraph::event::Transcript, Option<&str>)> = Vec::new();
+    let summaries = turn.map_or(&[][..], |turn| &turn.summaries[..]);
+    let opened = turn.map(|turn| turn.opened);
+    let mut seen: HashSet<&str> = HashSet::new();
+    for event in opened.into_iter().chain(summaries.iter().copied()) {
+        if referenced_id(event).is_some_and(|id| seen.insert(id)) {
+            if let Some(location) = transcript::referenced(event) {
+                found.push((location, None));
+            }
+        }
+    }
+    let recorded = judges
+        .relayed(session, Party::Agent)
+        .iter()
+        .copied()
+        .filter(|event| number.is_some() && relayed_turn(event) == number);
+    for event in recorded {
+        let identity = event.payload.get("identity").and_then(Value::as_str);
+        let id = relayed_history(event).unwrap_or_default();
+        match found
+            .iter_mut()
+            .find(|(location, _)| location.history_id.to_string() == id)
+        {
+            Some((_, named)) => *named = identity,
+            None => found.extend(relayed_location(event).map(|located| (located.0, identity))),
+        }
+    }
+    if found.is_empty() && settled {
+        if let Some(opened) = opened.filter(|event| event.kind.0 == graph::TURN_STARTED) {
+            let ran = transcript::TurnSources::of(sources, Some(opened));
+            if let [location] = ran.candidates() {
+                found.push((location.clone(), None));
+            }
+        }
+    }
+    if found.is_empty() {
+        return if summaries.is_empty() {
+            Vec::new()
+        } else {
+            vec![calls::Clock::of(None, None, summaries, &[])]
+        };
+    }
+    let last = found.len() - 1;
+    found
+        .into_iter()
+        .enumerate()
+        .map(|(at, (location, identity))| {
+            let id = location.history_id.to_string();
+            // An activity naming no invocation is the last one's: the one that ran.
+            let own: Vec<&Envelope> = summaries
+                .iter()
+                .copied()
+                .filter(|event| match referenced_id(event) {
+                    Some(named) => named == id,
+                    None => at == last,
+                })
+                .collect();
+            calls::Clock::of(Some(location), identity, &own, judges.numbered(&id))
+        })
+        .collect()
+}
+
+/// Which of a turn's invocations relayed `event`, as a position among `clocks`.
+fn relayed_from(clocks: &[calls::Clock], event: &Envelope) -> usize {
+    referenced_id(event)
+        .and_then(|id| {
+            clocks.iter().position(|clock| {
+                clock
+                    .location
+                    .as_ref()
+                    .is_some_and(|location| location.history_id.to_string() == id)
+            })
+        })
+        .unwrap_or_else(|| clocks.len().saturating_sub(1))
+}
+
 /// What a settled member's turn said and reasoned, read out of the oneharness
-/// history file of the invocation that ran it, or `None` where no one file can be
-/// told to be that invocation's or it recorded no words.
+/// history file of the invocation that ran it, or `None` where the run names none or
+/// it recorded no words.
 ///
 /// The member's report is the source of everything it holds, and it holds only
 /// tool activity: onejudge's settled report deliberately keeps no narration. The
 /// history file oneharness wrote is the record of what the agent said, and it is
 /// read through [`transcript::session`], the reader the harness-session artifact
 /// serves the same invocation through. The invocation is the one the turn's own
-/// `turn-started` names: by its `transcript` reference, which a producer writing
-/// references carries, and otherwise the one whose prompt begins with the
-/// instruction the record copied ([`transcript::TurnSources`]) — where that
-/// names none, or more than one, the turn takes no words from any file rather
-/// than another turn's.
-fn narrated(sources: &transcript::Sources<'_>, turn: &RelayedTurn<'_>) -> Option<Words> {
-    use transcript::Candidates as _;
-    if turn.opened.kind.0 != graph::TURN_STARTED {
-        return None;
-    }
-    let read = match transcript::referenced(turn.opened) {
-        Some(location) => transcript::session(&location),
-        None => {
-            let ran = transcript::TurnSources::of(sources, Some(turn.opened));
-            let [location] = ran.candidates() else {
-                return None;
-            };
-            transcript::session(location)
-        }
+/// `turn-started` names, else the last of [`invocations_of`].
+fn narrated(
+    clocks: &[calls::Clock],
+    turn: Option<&RelayedTurn<'_>>,
+) -> Option<(transcript::Session, usize)> {
+    let at = match turn.and_then(|turn| referenced_id(turn.opened)) {
+        Some(_) => relayed_from(clocks, turn?.opened),
+        None => clocks.len().checked_sub(1)?,
     };
-    let words = Words::recorded(&read);
-    (!words.is_empty()).then_some(words)
+    let read = transcript::session(clocks.get(at)?.location.as_ref()?);
+    Some((read, at))
 }
 
 /// This party's own words for one turn, in the order it published them.
@@ -4970,13 +5153,13 @@ fn turn_key(event: &Envelope) -> Option<(u64, String)> {
 /// One relayed session's transcript, from the report its member stored where the
 /// run holds one and from the session's own journal records where it does not.
 ///
-/// **Where a session has both, the report wins and the live records below are not
-/// read at all.** A report is complete and unbounded where the journal is
-/// bounded, and a reading that merged the two could disagree with itself about
-/// the same turn — a text the journal cut against the whole of it, a total the
-/// producer copied against that turn's own. So the live transcript is built only
-/// for a session no readable report was found for, which is what makes that rule
-/// a property of this function rather than a habit of its callers.
+/// **Where a session has both, the report wins every text and total of a turn it
+/// holds.** A report is complete and unbounded where the journal is bounded, and a
+/// reading that merged the two could disagree with itself about the same turn — a
+/// text the journal cut against the whole of it, a total the producer copied
+/// against that turn's own. What the report does not say is taken from the other
+/// records and overrules nothing: when each call and message happened, the calls it
+/// lacks, and the bounds it holds none of ([`calls`]).
 ///
 /// `docs/contract.md` states the same precedence for a reader of the wire.
 fn conversation_document(
@@ -4993,10 +5176,9 @@ fn conversation_document(
     let last = events.last().copied();
     let started_at = first.map_or_else(now_rfc3339, |event| event.ts.clone());
     let node = first.and_then(|event| event.labels.node.clone());
-    let live = match reported {
-        Some(_) => BTreeMap::new(),
-        None => live_transcript(&transcript.records),
-    };
+    // The journal's own account of each turn. Where the run holds a report it is
+    // read for the turn's bounds and its reply's time alone, which no report keeps.
+    let journal = live_transcript(&transcript.records);
     // Where a cut copy of a run recorded before references is recovered whole
     // from, read only if one asks.
     let sources = transcript::Sources::of(view.paths, view.events, session, node.as_deref());
@@ -5046,11 +5228,12 @@ fn conversation_document(
                 .reported()
                 .and_then(|at| stored.and_then(|stored| stored.turns.get(at)));
             // The same turn as the journal recorded it, for a session the run
-            // holds no report for. Empty whenever there is a report, so nothing
-            // below can mix the two readings of one turn.
-            let relayed = turn
+            // holds no report for: `relayed` is empty whenever there is a report, so
+            // no text below mixes the two. `journalled` gives only times.
+            let journalled = turn
                 .and_then(RelayedTurn::key)
-                .and_then(|key| live.get(&key));
+                .and_then(|key| journal.get(&key));
+            let relayed = journalled.filter(|_| reported.is_none());
             let ran = numbered
                 .and_then(|turn| u32::try_from(turn).ok())
                 .zip(reported)
@@ -5075,8 +5258,16 @@ fn conversation_document(
                     &started_at,
                 );
             }
+            let clocks = invocations_of(
+                judges,
+                &sources,
+                session,
+                numbered,
+                turn,
+                recorded.is_some(),
+            );
             // Every record of this turn read whole, for a session no report
-            // holds; a report is the whole of the reading where there is one.
+            // holds; a report is the whole of the turn's texts where there is one.
             // A prompt is recovered from whichever invocation it is the head
             // of; what the turn said and did, only from that invocation.
             let ran_as =
@@ -5106,11 +5297,24 @@ fn conversation_document(
             // the oneharness history file the journal names for the invocation
             // that ran the turn — the report's own, where it kept some and no
             // file is readable; a running turn's are the words it relayed.
+            let said_at = |at: usize| {
+                let clock = clocks.get(at);
+                move |index: u64| clock.map(|clock| clock.said(index)).unwrap_or_default()
+            };
+            let last = clocks.len().saturating_sub(1);
             let words = match recorded {
-                Some(reported) => turn
-                    .and_then(|turn| narrated(&sources, turn))
-                    .unwrap_or_else(|| reported.words.clone()),
-                None => Words::of(summaries, &reads),
+                Some(reported) => narrated(&clocks, turn)
+                    .map(|(read, at)| Words::recorded(&read).placed(said_at(at)))
+                    .filter(|words| !words.is_empty())
+                    .unwrap_or_else(|| reported.words.clone().placed(said_at(last))),
+                // Each word on the clock of the invocation that relayed it: two of a
+                // turn's invocations number their events alike.
+                None => Words::of(summaries, &reads, |event, index| {
+                    clocks
+                        .get(relayed_from(&clocks, event))
+                        .map(|clock| clock.said(index))
+                        .unwrap_or_default()
+                }),
             };
             let reply = match recorded {
                 // Explicitly absent rather than empty: the report holds this
@@ -5124,16 +5328,66 @@ fn conversation_document(
                     .filter(|_| event.is_some_and(agent_turn) && !said.is_empty())
                     .map(|_| said_text(&said)),
             };
-            let tools = match recorded {
-                Some(turn) => turn.tools.clone(),
-                None => live_tools(summaries, &reads),
+            // Every call any record of the turn holds, once each: the report's or
+            // the relayed ones first, then what only the history files hold, then
+            // what only the journal does.
+            let ran_from = |event: &Envelope| relayed_from(&clocks, event);
+            let mut calls = calls::Calls::of(recorded.map_or_else(Vec::new, |turn| {
+                turn.tools
+                    .iter()
+                    .map(|tool| calls::Entry::recorded(tool.clone(), last))
+                    .collect()
+            }));
+            let relay = |calls: &mut calls::Calls| {
+                calls.add_relayed(summaries, ran_from, |call| {
+                    live_tool(call, summaries, ran_from(summaries[call.anchor()]), &|at| {
+                        match reads.get(at) {
+                            Some(read) => read.clone(),
+                            None => transcript::read(summaries[at], Some(&ran_as)),
+                        }
+                    })
+                });
             };
-            let agent_events = words.agent_events(reply.as_deref(), &tools);
+            if recorded.is_none() {
+                relay(&mut calls);
+            }
+            calls.add_recorded(&clocks);
+            if recorded.is_some() {
+                relay(&mut calls);
+            }
+            let tools = calls.timed(&clocks);
+            let (agent_events, replied) = words.agent_events(reply.as_deref(), &tools);
+            // Its own record places a reply the turn did not also stream as words.
+            let replied = replied.or_else(|| {
+                let message = journalled?.said.last()?;
+                reply.as_ref().map(|_| message.ts.clone())
+            });
+            // The invocations' own bounds, for a turn no other record places.
+            let ran_over = clocks
+                .iter()
+                .filter_map(calls::Clock::span)
+                .find(|span| span.placed());
+            let harness = reported
+                .zip(numbered.and_then(|turn| u32::try_from(turn).ok()))
+                .and_then(|(report, turn)| {
+                    attributed(report, judge::TelemetryRole::Agent, turn, None)?
+                        .ran
+                        .clone()
+                })
+                .or_else(|| {
+                    clocks
+                        .iter()
+                        .rev()
+                        .find_map(calls::Clock::harness)
+                        .map(str::to_owned)
+                });
             let mut served = json!({
                 "assistant": reply,
                 "durationMs": match ran {
                     Some(candidate) => json!(candidate.duration_ms),
-                    None => json!(relayed.and_then(LiveTurn::duration_ms)),
+                    None => json!(journalled
+                        .and_then(LiveTurn::duration_ms)
+                        .or_else(|| ran_over.and_then(|span| span.duration_ms))),
                 },
                 // oneharness's own classified reason for the invocation that
                 // ran, where the report attributes one — the same reading the
@@ -5142,9 +5396,16 @@ fn conversation_document(
                 "failureKind": ran.and_then(|candidate| candidate.failure_kind.clone()),
                 "finishedAt": match bounds {
                     Some(link) => json!(link.finished_at),
-                    None => json!(relayed.and_then(LiveTurn::finished_at)),
+                    None => json!(journalled.and_then(LiveTurn::finished_at).or_else(|| {
+                        // A turn the journal opened ends where the journal says it does.
+                        ran_over
+                            .filter(|_| turn.is_none())
+                            .and_then(|span| span.finished.as_deref())
+                    })),
                 },
-                "harness": "oneagentgraph",
+                // The identity that ran the turn: the report's own attribution of
+                // it, else the invocation's record of itself.
+                "harness": harness.as_deref().unwrap_or("unknown"),
                 "id": format!("{session}.{index}"),
                 // The identity the report attributes to the invocation that ran
                 // this turn, and the producer's own field where the report
@@ -5160,7 +5421,9 @@ fn conversation_document(
                 "reasoning": Value::Null,
                 "startedAt": match bounds {
                     Some(link) => json!(link.started_at),
-                    None => json!(relayed.and_then(LiveTurn::started_at)),
+                    None => json!(journalled
+                        .and_then(LiveTurn::started_at)
+                        .or_else(|| ran_over.and_then(|span| span.started.as_deref()))),
                 },
                 // The state the run last recorded the turn in, not the kind of
                 // one of the two records that describe it. A turn the journal
@@ -5225,6 +5488,9 @@ fn conversation_document(
             if let Some(events) = agent_events {
                 served["agentEvents"] = events;
             }
+            if let Some(replied) = replied {
+                served["repliedAt"] = json!(replied);
+            }
             // The decisions on the turn they judged, and no key at all on a turn
             // nothing decided on — a dispatch judged by a bare provider records
             // none, and is served exactly as it was before panels existed.
@@ -5243,6 +5509,17 @@ fn conversation_document(
             served
         })
         .collect();
+    // Every harness that took a turn, in the order they did, by its own name: the
+    // identity of a turn may also name the variant it ran under.
+    let mut harnesses: Vec<&str> = Vec::new();
+    for turn in &turns {
+        let named = turn["harness"].as_str().unwrap_or_default();
+        let named = named.split(':').next().unwrap_or(named);
+        if !harnesses.contains(&named) {
+            harnesses.push(named);
+        }
+    }
+    let harnesses = json!(harnesses);
     let mut attribution = Map::new();
     attribution.insert("runId".into(), json!(view.paths.run));
     if let Some(step) = first.and_then(|event| event.labels.step.clone()) {
@@ -5279,7 +5556,7 @@ fn conversation_document(
     json!({
         "conversation": {
             "canContinue": false,
-            "harnesses": ["oneagentgraph"],
+            "harnesses": harnesses,
             "id": session,
             "name": node.clone().unwrap_or_else(|| view.paths.run.clone()),
             "project": view.paths.run,
@@ -5513,7 +5790,7 @@ fn judge_conversation(
     let mut turns: Vec<Value> = plans
         .iter()
         .enumerate()
-        .map(|(index, plan)| judge_turn(&id, index, report, plan, &stored.settlement.ts))
+        .map(|(index, plan)| judge_turn(judges, &id, index, report, plan, &stored.settlement.ts))
         .collect();
     turns.push(judge_conclusion(
         &id,
@@ -5707,7 +5984,7 @@ impl<'r> JudgePlan<'r> {
         stored: &'r StoredReport<'_>,
     ) -> Vec<Self> {
         let report = &stored.report;
-        let relayed = judges.relayed(transcript.session.as_str());
+        let relayed = judges.relayed(transcript.session.as_str(), JUDGE_PARTY);
         let mut at_turn: HashMap<u32, usize> = HashMap::new();
         let mut by_label: HashMap<Option<String>, usize> = HashMap::new();
         judge_links(report)
@@ -5924,6 +6201,7 @@ fn judged_by(
 /// source names, or whose file cannot be read, keeps the report's bounds and
 /// usage and says why in `assistant`.
 fn judge_turn(
+    judges: &JudgeSources<'_>,
     id: &str,
     index: usize,
     report: &judge::Report,
@@ -5943,31 +6221,37 @@ fn judge_turn(
         link.turn_index,
         link.judge.as_deref(),
     );
-    let recorded = plan
-        .located
-        .as_ref()
-        .map(|located| RecordedTurn::of(&transcript::session(&located.0), plan.record.as_ref()));
-    let (user, assistant, tools, agent_events) = match recorded {
+    let recorded = plan.located.as_ref().map(|located| {
+        RecordedTurn::of(
+            &transcript::session(&located.0),
+            plan.record.as_ref(),
+            judges.clock(&located.0),
+        )
+    });
+    let (user, assistant, tools, agent_events, replied) = match recorded {
         Some(RecordedTurn {
             prompt,
             said,
             tools,
             agent_events,
+            replied,
             unavailable: None,
         }) => (
             prompt,
             said.filter(|said| !said.is_empty()),
             tools,
             agent_events,
+            replied,
         ),
         Some(RecordedTurn {
             unavailable: Some(note),
             ..
-        }) => (String::new(), Some(note), Vec::new(), None),
+        }) => (String::new(), Some(note), Vec::new(), None, None),
         None => (
             String::new(),
             Some(NO_JUDGE_HISTORY.to_owned()),
             Vec::new(),
+            None,
             None,
         ),
     };
@@ -6020,6 +6304,9 @@ fn judge_turn(
     });
     if let Some(events) = agent_events {
         turn["agentEvents"] = events;
+    }
+    if let Some(replied) = replied {
+        turn["repliedAt"] = json!(replied);
     }
     turn
 }
@@ -6145,7 +6432,7 @@ impl LiveJudge {
             return pointed;
         }
         judges
-            .relayed(transcript.session.as_str())
+            .relayed(transcript.session.as_str(), JUDGE_PARTY)
             .iter()
             .copied()
             .map(|event| {
@@ -6232,9 +6519,10 @@ fn live_judge_conversation(
         .into_iter()
         .enumerate()
         .map(|(index, judged)| {
-            let served = judged
-                .history
-                .and_then(|(history, located)| harness_session(located, &history, &judged.at));
+            let served = judged.history.and_then(|(history, located)| {
+                let clock = judges.clock(&located.0);
+                harness_session(located, clock, &history, &judged.at)
+            });
             let mut turn = served
                 .and_then(|mut served| served["turns"].as_array_mut()?.pop())
                 .unwrap_or_else(|| {
@@ -6386,7 +6674,9 @@ pub(crate) fn artifact_over(view: &Run<'_>, id: &ArtifactId) -> Option<Value> {
         Some((event, recorded))
             if ReferenceKind::of(&recorded.kind) == ReferenceKind::OneharnessSession =>
         {
-            return harness_session(relayed_location(event)?, id, &event.ts);
+            let located = relayed_location(event)?;
+            let clock = JudgeSources::of(*view).clock(&located.0);
+            return harness_session(located, clock, id, &event.ts);
         }
         // A refused edit's complete refusal, which the engine kept as a JSON
         // string in the run's reports directory: served whole, as the text it is.
@@ -6411,7 +6701,8 @@ pub(crate) fn artifact_over(view: &Run<'_>, id: &ArtifactId) -> Option<Value> {
         // exactly as the `oneharness-session` record does.
         None => {
             let (location, started) = pointed_location(view.paths, id)?;
-            return harness_session(location, id, &started);
+            let clock = JudgeSources::of(*view).clock(&location.0);
+            return harness_session(location, clock, id, &started);
         }
     };
     // A transcript and a report are served whole; a log is served as its end,
@@ -6642,6 +6933,23 @@ impl Located {
     }
     // llmlint: ignore-end[authorization_enforced_server_side]
 
+    /// The history file this names, proved to land under its store.
+    fn file(&self) -> Option<std::path::PathBuf> {
+        let location = &self.0;
+        let store = StoreRoot::read(Path::new(&location.history_dir))?;
+        let listed = history::find_session_path(
+            Path::new(&location.history_dir),
+            Some(&location.history_project),
+            &location.history_session,
+        )
+        .ok()
+        .flatten()?;
+        match store.confine(&listed) {
+            Confined::Under(path) => Some(path.as_path().to_owned()),
+            Confined::Escaped | Confined::Missing => None,
+        }
+    }
+
     /// The record oneharness closed the invocation `id` with, read from the file
     /// this names ([`closing_record`]).
     fn closing_record(&self, id: &ArtifactId) -> Option<HistoryRecord> {
@@ -6652,6 +6960,17 @@ impl Located {
             id,
         )
     }
+}
+
+/// The history file `location` names, held to the confinement every history read is.
+fn session_file(location: &oneagentgraph::event::Transcript) -> Option<std::path::PathBuf> {
+    Located::of(
+        Some(&location.history_dir),
+        &location.history_project,
+        &location.history_session,
+        &location.history_id.to_string(),
+    )?
+    .file()
 }
 
 /// What one oneharness invocation's closing record says *about* it — when it
@@ -6669,18 +6988,7 @@ fn closing_record(
     id: &ArtifactId,
 ) -> Option<HistoryRecord> {
     let located = Located::of(history_dir, history_project, history_session, id.as_str())?;
-    let location = located.0;
-    let store = StoreRoot::read(Path::new(&location.history_dir))?;
-    let listed = history::find_session_path(
-        Path::new(&location.history_dir),
-        Some(&location.history_project),
-        &location.history_session,
-    )
-    .ok()
-    .flatten()?;
-    let Confined::Under(path) = store.confine(&listed) else {
-        return None;
-    };
+    let path = located.file()?;
     // Only a finished run carries a `history_id`: an entry still in flight is
     // keyed by its `run_id` and has no closing stamps to read.
     history::read_session_display(path.as_path())
@@ -6706,6 +7014,8 @@ struct RecordedTurn {
     tools: Vec<Value>,
     /// Its words in their place among those tools (schema 30).
     agent_events: Option<Value>,
+    /// When it said what it closed with, where a record places that.
+    replied: Option<String>,
     /// The resolver's line, where nothing at all of the invocation could be read.
     unavailable: Option<String>,
 }
@@ -6714,7 +7024,8 @@ impl RecordedTurn {
     /// `read`, with each tool entry's terminal `status` and call identity taken
     /// from `record`'s events where the record carries them — the resolver
     /// reads neither, and a failed call must read as failed.
-    fn of(read: &transcript::Session, record: Option<&HistoryRecord>) -> Self {
+    /// Each call carries when it ran, off `clock`.
+    fn of(read: &transcript::Session, record: Option<&HistoryRecord>, clock: calls::Clock) -> Self {
         let recorded = |index: u64| {
             record
                 .and_then(|record| record.events.as_deref())
@@ -6732,7 +7043,7 @@ impl RecordedTurn {
             }
             _ => None,
         };
-        let words = Words::recorded(read);
+        let words = Words::recorded(read).placed(|index| clock.said(index));
         let mut tools = Vec::new();
         for (index, event) in &read.events {
             match event.text() {
@@ -6759,26 +7070,31 @@ impl RecordedTurn {
                                 tool["toolCallId"] = json!(identity);
                             }
                         }
-                        tools.push(tool);
+                        tools.push(calls::Entry::recorded(tool, 0));
                     }
                 }
-                None => tools.push(json!({
-                    "index": index,
-                    "kind": graph::TOOL_RESULT,
-                    "name": null,
-                    "input": null,
-                    "output": event.description(),
-                })),
+                None => tools.push(calls::Entry::recorded(
+                    json!({
+                        "index": index,
+                        "kind": graph::TOOL_RESULT,
+                        "name": null,
+                        "input": null,
+                        "output": event.description(),
+                    }),
+                    0,
+                )),
             }
         }
+        let tools = calls::Calls::of(tools).timed(&[clock]);
         let said = read.closed.as_ref().map(transcript::Read::words);
-        let agent_events =
+        let (agent_events, replied) =
             words.agent_events(said.as_deref().filter(|said| !said.is_empty()), &tools);
         Self {
             prompt: read.instruction.words(),
             said,
             tools,
             agent_events,
+            replied,
             unavailable,
         }
     }
@@ -6807,6 +7123,7 @@ struct HarnessTurn {
 fn harness_turn(
     location: &oneagentgraph::event::Transcript,
     record: Option<&HistoryRecord>,
+    clock: calls::Clock,
     id: &str,
     at: &str,
 ) -> HarnessTurn {
@@ -6816,8 +7133,9 @@ fn harness_turn(
         said,
         tools,
         agent_events,
+        replied,
         unavailable,
-    } = RecordedTurn::of(&read, record);
+    } = RecordedTurn::of(&read, record, clock);
     let fact = |name: &str| {
         record
             .and_then(|record| serde_json::to_value(record).ok())
@@ -6854,6 +7172,9 @@ fn harness_turn(
     if let Some(events) = agent_events {
         turn["agentEvents"] = events;
     }
+    if let Some(replied) = replied {
+        turn["repliedAt"] = json!(replied);
+    }
     HarnessTurn {
         turn,
         prompt,
@@ -6874,7 +7195,12 @@ fn harness_turn(
 /// the prompt's place, which is the resolver's own line, so a reader is told what
 /// is gone rather than shown nothing. `None` only for a pointer this API will not
 /// follow — one that climbs, carries a separator or resolves out of its store.
-fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value> {
+fn harness_session(
+    located: Located,
+    clock: calls::Clock,
+    id: &ArtifactId,
+    at: &str,
+) -> Option<Value> {
     let location = &located.0;
     let record = closing_record(
         Some(&location.history_dir),
@@ -6887,7 +7213,7 @@ fn harness_session(located: Located, id: &ArtifactId, at: &str) -> Option<Value>
         prompt,
         said,
         unavailable,
-    } = harness_turn(location, record.as_ref(), id.as_str(), at);
+    } = harness_turn(location, record.as_ref(), clock, id.as_str(), at);
     // The invocation's own record of itself, whole: its facts as oneharness
     // closed it, and its prompt and reply as the resolver reads them — its
     // events are the turn's, structured, rather than a second copy here.

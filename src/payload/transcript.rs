@@ -498,6 +498,15 @@ pub(crate) fn session(location: &Transcript) -> Session {
     }
 }
 
+/// One event of the invocation `location` names, by the index it is numbered with.
+pub(crate) fn entry(location: &Transcript, index: u64) -> Read {
+    whole_or_not(&TranscriptRef::Activity(ActivityTranscript {
+        location: location.clone(),
+        index,
+        tool_call_id: None,
+    }))
+}
+
 fn whole_or_not(reference: &TranscriptRef) -> Read {
     match resolve(reference) {
         Ok(resolved) => Read::Whole(resolved),

@@ -22,7 +22,7 @@ use oneharness_core::io::history;
 use onepipeline::views::RunSummary;
 use serde_json::{json, Value};
 
-use super::{harness_turn, launcher_word, now_rfc3339, session_key, HarnessTurn};
+use super::{calls, harness_turn, launcher_word, now_rfc3339, session_key, HarnessTurn};
 use crate::contract::{Confined, RunId, StoreRoot, LAUNCHING_SESSION_CONVERSATION};
 
 /// Why the launching session could not be read: the history directory, named,
@@ -130,7 +130,8 @@ pub(crate) fn conversation(run: &RunId, summary: &RunSummary) -> Result<Option<V
             history_id: *history_id,
         };
         let id = history_id.to_string();
-        let HarnessTurn { turn, .. } = harness_turn(&location, closed.get(&id), &id, at);
+        let clock = calls::Clock::of(Some(location.clone()), None, &[], &[]);
+        let HarnessTurn { turn, .. } = harness_turn(&location, closed.get(&id), clock, &id, at);
         turns.push(turn);
     }
     let last = started

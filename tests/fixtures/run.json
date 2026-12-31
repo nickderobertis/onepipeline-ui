@@ -1,6 +1,6 @@
 {
   "api_version": 2,
-  "telemetry_schema_version": 36,
+  "telemetry_schema_version": 37,
   "observed_at": "2026-08-07T12:00:00Z",
   "run": {
     "run_id": "run-20260807-a1b2c3",
@@ -295,7 +295,7 @@
       "conversation": {
         "canContinue": false,
         "harnesses": [
-          "oneagentgraph"
+          "claude-code"
         ],
         "id": "node-scope-1786925518098-3163646.worker",
         "name": "contract-interface",
@@ -308,7 +308,7 @@
             "durationMs": 900,
             "failureKind": null,
             "finishedAt": "2026-08-07T12:00:03.900Z",
-            "harness": "oneagentgraph",
+            "harness": "claude-code:default",
             "id": "node-scope-1786925518098-3163646.worker.0",
             "model": null,
             "reasoning": null,
@@ -323,7 +323,9 @@
                 "input": {
                   "file_path": "src/api.rs"
                 },
-                "output": null
+                "output": null,
+                "startedAt": "2026-08-07T12:00:03.500Z",
+                "timingSource": "journal"
               },
               {
                 "index": 1,
@@ -397,7 +399,7 @@
             "durationMs": 100,
             "failureKind": null,
             "finishedAt": null,
-            "harness": "oneagentgraph",
+            "harness": "claude-code:default",
             "id": "node-scope-1786925518098-3163646.worker.1",
             "model": null,
             "reasoning": null,
@@ -412,7 +414,9 @@
                 "input": {
                   "command": "just gate"
                 },
-                "output": null
+                "output": null,
+                "startedAt": "2026-08-07T12:00:04.500Z",
+                "timingSource": "journal"
               },
               {
                 "index": 1,
@@ -482,7 +486,7 @@
             "durationMs": 2600,
             "failureKind": null,
             "finishedAt": null,
-            "harness": "oneagentgraph",
+            "harness": "claude-code:default",
             "id": "node-scope-1786925518098-3163646.worker.2",
             "model": "claude-opus-5",
             "reasoning": null,
@@ -497,7 +501,8 @@
                 "input": {
                   "file_path": "docs/contract.md"
                 },
-                "output": null
+                "output": null,
+                "timingSource": "none"
               },
               {
                 "index": 1,
@@ -725,7 +730,7 @@
       "conversation": {
         "canContinue": false,
         "harnesses": [
-          "oneagentgraph"
+          "codex"
         ],
         "id": "node-scope-1786925518102-3163741.judge",
         "name": "review",
@@ -738,7 +743,7 @@
             "durationMs": 2800,
             "failureKind": null,
             "finishedAt": null,
-            "harness": "oneagentgraph",
+            "harness": "codex:default",
             "id": "node-scope-1786925518102-3163741.judge.0",
             "model": null,
             "reasoning": null,

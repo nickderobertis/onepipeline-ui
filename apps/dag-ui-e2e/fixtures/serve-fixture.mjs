@@ -25,7 +25,7 @@
  *                      | --conversation-focus-corpus
  *                      | --judge-turns-corpus | --readable-tools-corpus
  *                      | --event-order-corpus
- *                      | --transcripts-corpus
+ *                      | --transcripts-corpus | --turn-times-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
  *                      | --readability-corpus | --human-items-world NAME
@@ -80,6 +80,7 @@
  *                     | --record-activity NAME --activity-detail TEXT
  *                     | --record-words KIND --words-text TEXT
  *                     | --judge-turns-step dispatch|judge:N|rule
+ *                     | --settle-turn-times
  *                     | --record-driver-write
  *                     | --churn-live N --churn-interval MS
  *   serve-fixture.mjs --stall --port N [--refuse-port N]
@@ -141,6 +142,7 @@ import {
   buildShutdownRuns,
   buildSkillLinksRuns,
   buildTranscriptRuns,
+  buildTurnTimesRuns,
   churnLive,
   commandStepsFacts,
   conversationFocusFacts,
@@ -178,6 +180,8 @@ import {
   shutdownFacts,
   skillLinksFacts,
   transcriptFacts,
+  turnTimesFacts,
+  turnTimesStep,
 } from "./runs.mjs";
 import { thisHost } from "./this-host.mjs";
 
@@ -689,6 +693,8 @@ function parseArgs(argv) {
     "--conversation-focus-corpus",
     "--judge-turns-corpus",
     "--readable-tools-corpus",
+    "--turn-times-corpus",
+    "--settle-turn-times",
     "--event-order-corpus",
     "--event-list-corpus",
     "--message-drawer-corpus",
@@ -761,6 +767,7 @@ const ACTIONS = [
   "record-words",
   "record-driver-write",
   "judge-turns-step",
+  "settle-turn-times",
 ];
 const asked = ACTIONS.filter((action) => args[action] !== undefined);
 if (args.ui && asked.length > 0) {
@@ -1016,6 +1023,8 @@ if (args.stall) {
       // One step of the judge-turns corpus's live dispatch: its opening, its
       // supervisor's history record growing, or its ruling.
       judgeTurnsStep(runsRoot, args["judge-turns-step"]);
+    } else if (args["settle-turn-times"]) {
+      turnTimesStep(runsRoot);
     } else if (args["record-words"] !== undefined) {
       // Both halves or neither, as a tool summary is: a word's kind and what was
       // said, and the half that arrived alone is a mistyped command.
@@ -1160,6 +1169,8 @@ if (args.stall) {
         corpus = { build: buildJudgeTurnsRuns, facts: judgeTurnsFacts };
       } else if (args["readable-tools-corpus"]) {
         corpus = { build: buildReadableToolsRuns, facts: readableToolsFacts };
+      } else if (args["turn-times-corpus"]) {
+        corpus = { build: buildTurnTimesRuns, facts: turnTimesFacts };
       } else if (args["event-order-corpus"]) {
         corpus = { build: buildEventOrderRuns, facts: eventOrderFacts };
       } else if (args["event-list-corpus"]) {

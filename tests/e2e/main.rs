@@ -88,6 +88,7 @@ mod semver_check;
 mod server;
 mod surface_records;
 mod transcripts;
+mod turn_times;
 mod ui;
 mod workspace_install;
 

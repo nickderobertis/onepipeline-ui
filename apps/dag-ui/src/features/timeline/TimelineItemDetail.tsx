@@ -70,6 +70,7 @@ import {
   LLMLINT_TRANSPORT,
   type TimelineRow,
 } from "./timeline-model";
+import { timelineTurns } from "./turn-times";
 import { useConversation } from "./useConversation";
 import { useHeadingRoom } from "./useHeadingRoom";
 import { isJudgeConversation } from "./useJudgeConversations";
@@ -585,11 +586,30 @@ function Session({
   // While the opened turn is not there, the pinned plot draws the turns that are,
   // so it stands at the height it keeps once the turn arrives and replaces the note.
   const plotted = turns.length === 0 ? availableTurns : turns;
+  const timed = useMemo(
+    () =>
+      served === undefined
+        ? []
+        : timelineTurns(
+            served.conversation,
+            served.attribution.agentRole,
+            served.attribution.transportRole,
+          ),
+    [served],
+  );
+  const drawnTurns = useMemo(
+    () =>
+      plotted.length === timed.length
+        ? timed
+        : timed.filter(({ id }) => plotted.some((turn) => turn.id === id)),
+    [plotted, timed],
+  );
   const sync = useTimelineScrollSync(
     useStableEntries(
       plotted.map((turn) => ({
         id: turn.id,
-        time: Date.parse(turn.timestamp),
+        // Where the plot draws the turn's bar.
+        time: Date.parse(turn.startedAt ?? turn.timestamp),
       })),
     ),
   );
@@ -706,7 +726,7 @@ function Session({
                         { expanded: !fromJudgeRow })}
                   focusExpands={!fromJudgeRow}
                   onSelectTurn={sync.scrollTo}
-                  turns={[...plotted]}
+                  turns={[...drawnTurns]}
                 />
               </ConversationPlotHover>
             </div>
@@ -871,6 +891,17 @@ function sameFocus(was?: ConversationFocus, now?: ConversationFocus): boolean {
 }
 
 /**
+ * What the server serves for a turn whose harness no record names: `unknown`, or on
+ * a sealed turn the relay that recorded it. Neither ran the turn.
+ */
+const NO_HARNESS: ReadonlySet<string> = new Set(["unknown", "oneagentgraph"]);
+
+/** Who took a turn, and the harness that ran it where the run's records name one. */
+function ranBy(taker: string, harness: string): string {
+  return NO_HARNESS.has(harness) ? taker : `${taker} · ${harness}`;
+}
+
+/**
  * One turn of an open session, drawn again only when the turn, its author or the
  * item marked in it changed.
  *
@@ -886,7 +917,12 @@ const SessionTurn = memo(
       <>
         <RecorderCut turn={turn} />
         <TurnCard
-          author={{ label: kind === undefined ? author : JUDGE_HEADINGS[kind] }}
+          author={{
+            label: ranBy(
+              kind === undefined ? author : JUDGE_HEADINGS[kind],
+              turn.harness,
+            ),
+          }}
           {...(focus === undefined ? {} : { focus })}
           turn={shown}
         />

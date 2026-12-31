@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(36), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(37), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -9444,7 +9444,7 @@ fn a_turn_whose_invocation_was_classified_serves_the_kind_oneharness_gave_it() {
         "{}",
         turns[0]
     );
-    assert_eq!(turns[0]["harness"], json!("oneagentgraph"));
+    assert_eq!(turns[0]["harness"], json!("claude-code:default"));
     assert_eq!(turns[0]["durationMs"], json!(4_200));
     assert_eq!(
         turns[0]["unknown"]["attribution"]["candidates"][0]["failure_kind"],
@@ -12132,6 +12132,8 @@ fn a_live_turn_answers_for_the_records_a_recorded_run_has_none_of() {
 fn an_agents_relayed_words_are_its_text_and_reasoning_and_never_its_tool_calls() {
     const WORDS: &str = "node-scope-1786925518999-3163555.worker";
     const TOOLS_ONLY: &str = "node-scope-1786925518999-3163556.worker";
+    /// When the fixture's journal stamps every record it relays.
+    const RECORDED: &str = "2026-08-07T12:01:00.000Z";
 
     let serving = Serving::start(|root| {
         let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
@@ -12230,6 +12232,11 @@ fn an_agents_relayed_words_are_its_text_and_reasoning_and_never_its_tool_calls()
         "input": "{\"command\":\"just check\"}",
         "output": "check passed",
         "toolCallId": "t1",
+        // No history names this call, so the journal's records of it time it.
+        "startedAt": RECORDED,
+        "finishedAt": RECORDED,
+        "durationMs": 0,
+        "timingSource": "journal",
     }]);
     assert_eq!(tools_only[0]["tools"], expected_tools);
     assert_eq!(tools_only[0]["assistant"], json!(null));
@@ -12249,9 +12256,9 @@ fn an_agents_relayed_words_are_its_text_and_reasoning_and_never_its_tool_calls()
     assert_eq!(
         words[0]["agentEvents"],
         json!([
-            { "index": 0, "kind": "reasoning", "text": "The gate is the quickest proof." },
-            { "index": 1, "kind": "message", "text": "Running the gate first." },
-            { "index": 4, "kind": "reasoning", "text": "Nothing else needs running." },
+            { "index": 0, "kind": "reasoning", "text": "The gate is the quickest proof.", "finishedAt": RECORDED },
+            { "index": 1, "kind": "message", "text": "Running the gate first.", "finishedAt": RECORDED },
+            { "index": 4, "kind": "reasoning", "text": "Nothing else needs running.", "finishedAt": RECORDED },
         ])
     );
     assert_eq!(words[0]["assistant"], json!("The gate passed."));
@@ -12380,9 +12387,12 @@ fn a_reports_recorded_words_are_its_text_and_reasoning_and_never_its_tool_calls(
 
     // The second turn's history holds tool activity only, and is served as a
     // report's tool events always were: each event as recorded, and no reasoning.
+    // Neither a history nor the journal records the call, so it has no time.
     let expected_tools = json!([
-        { "index": 1, "kind": "tool_call", "name": "bash", "input": { "command": "just check" }, "output": null },
-        { "index": 2, "kind": "tool_result", "name": null, "input": null, "output": "check passed" },
+        { "index": 1, "kind": "tool_call", "name": "bash", "input": { "command": "just check" }, "output": null,
+          "toolCallId": "t1", "timingSource": "none" },
+        { "index": 2, "kind": "tool_result", "name": null, "input": null, "output": "check passed",
+          "toolCallId": "t1" },
     ]);
     assert_eq!(turns[1]["tools"], expected_tools);
     assert_eq!(turns[1]["assistant"], json!("The docs build."));
@@ -12439,6 +12449,13 @@ fn a_members_words_are_served_in_the_order_its_history_recorded_them() {
         { "index": 1, "kind": "message", "text": "Running the gate first." },
         { "index": 4, "kind": "reasoning", "text": "Nothing else needs running." },
     ]);
+
+    // On the conversation each word also carries when the journal recorded it: this
+    // history measured no event, and the artifact's reading has no journal to ask.
+    let mut placed = expected.clone();
+    for word in placed.as_array_mut().expect("the words") {
+        word["finishedAt"] = json!("2026-08-07T12:01:00.000Z");
+    }
 
     // The settled member's report, as onejudge writes one: the tool activity of
     // the turn and its reply, and none of the words.
@@ -12600,11 +12617,7 @@ fn a_members_words_are_served_in_the_order_its_history_recorded_them() {
             .as_array()
             .expect("the transcript");
         assert_eq!(turns.len(), 1, "{reading}: {turns:?}");
-        assert_eq!(
-            turns[0]["agentEvents"], expected,
-            "{reading}: {:?}",
-            turns[0]
-        );
+        assert_eq!(turns[0]["agentEvents"], placed, "{reading}: {:?}", turns[0]);
         assert_eq!(turns[0]["assistant"], json!(REPLY), "{reading}");
         assert_eq!(turns[0]["reasoning"], json!(null), "{reading}");
         // The words and the calls share one index, so read together they are the

@@ -322,8 +322,12 @@ export const API_V2_FILTER_PROFILES = {
  * (`./llmlint.ts`); every field `34` served is served unchanged.
  * `36` is the step that launched a run: a sidebar row's `parent` falls back to the
  * run the engine recorded as having launched it, and the row gains `parent_node`.
+ * `37` is when each turn and each tool call ran: a call carries its recorded times
+ * and `timingSource`, a turn every call any record holds, the harness that ran it
+ * and `repliedAt`. The literal moves because a client written against `36` has no
+ * time for a call.
  */
-export const TELEMETRY_SCHEMA_VERSION = 36;
+export const TELEMETRY_SCHEMA_VERSION = 37;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -1362,6 +1366,12 @@ export const conversationToolEventSchema = openObject({
   status: optionalNonEmptyString,
   output_truncated: z.literal(true).optional(),
   input_truncated: z.literal(true).optional(),
+  /** When the call ran (schema 37); a call may carry its end alone. */
+  startedAt: timestamp.optional(),
+  finishedAt: timestamp.optional(),
+  durationMs: z.number().nonnegative().optional(),
+  /** Which record the times are from; absent on a result served beside its call. */
+  timingSource: z.enum(["history", "journal", "none"]).optional(),
 });
 /**
  * What one judge of a stacked panel decided on the turn it is served on: its label
@@ -1390,6 +1400,9 @@ export const conversationAgentEventSchema = openObject({
   index: z.number().int().nonnegative(),
   kind: z.enum(["message", "reasoning"]),
   text: anyString,
+  /** When it was said (schema 37), where a record says. */
+  startedAt: timestamp.optional(),
+  finishedAt: timestamp.optional(),
 });
 /**
  * Which of the judge's turns a `<session>.judge` turn is (schema 31, plan `a0`):
@@ -1435,6 +1448,8 @@ export const conversationTurnSchema = openObject({
   model: nullableString,
   modelMs: usageValue.optional(),
   reasoning: nullableString,
+  /** When the reply in `assistant` was said (schema 37), where a record says. */
+  repliedAt: timestamp.optional(),
   startedAt: timestamp.nullable().optional(),
   status: anyString,
   timestamp,

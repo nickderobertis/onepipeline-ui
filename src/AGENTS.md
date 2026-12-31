@@ -436,11 +436,19 @@ a session's own records are the whole of what a reader of a dispatch still in
 flight can be shown. `payload::live_transcript` fills those turns from them, into
 the fields the report fills.
 
-**Where a session has both, the report wins and the live records are not read at
-all.** A merge of the two can disagree with itself about one turn — a text the
-journal bounds against the whole of it — so `payload::conversation_document`
-builds the live reading only where no readable report was found, which makes the
-precedence a property of that function rather than a habit of its callers.
+**Where a session has both, the report wins every text and total.** A merge of the
+two can disagree with itself about one turn — a text the journal bounds against the
+whole of it — so `payload::conversation_document` reads those live only where no
+readable report was found. The other records only add what the report does not say:
+when each call and message happened, and the calls the report lacks.
+
+**A turn's calls are joined in one place, `payload::calls`,** by call id, else by
+event index within one invocation; a call served from two records there is one
+served twice. Which record times a call is the contract's (schema 37). A Codex call
+is journalled once, when it is over, and a Claude Code call as it begins, so the
+same single record is an end for one and a start for the other: read the harness
+before reading the time. The history readings are kept per file and dropped when the
+file's length or modification time moves, because a live view asks on every poll.
 
 **Two records describe one turn, and one turn is one row.** Everything that lists,
 counts or numbers a turn goes through one fold, `payload::Transcripts`, so the count

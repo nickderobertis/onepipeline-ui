@@ -102,6 +102,7 @@
       "{workspaceRoot}/tests/e2e/surface_records.rs",
       "{workspaceRoot}/tests/e2e/transcripts.rs",
       "{workspaceRoot}/tests/fixtures/history/**",
+      "{workspaceRoot}/tests/e2e/turn_times.rs",
       "{workspaceRoot}/tests/e2e/ui.rs",
       "{workspaceRoot}/tests/support/answered.rs",
       "{workspaceRoot}/tests/support/fixture_run.rs",

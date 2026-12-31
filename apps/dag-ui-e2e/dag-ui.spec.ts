@@ -763,7 +763,7 @@ test("opens a node's timeline, reads one recorded moment, and returns", async ({
     conversationTimeline.getByRole("button", { name: "Collapse timeline" }),
   ).toBeVisible();
   await conversationTimeline
-    .getByRole("button", { name: /oneagentgraph turn/ })
+    .getByRole("button", { name: /^Worker turn \d+, / })
     .last()
     .click();
   await expect.poll(readingTop).toBeGreaterThan(opened);
@@ -1848,7 +1848,7 @@ test("reads each judge's decision beneath the turn it judged", async ({
   );
 
   const turn = itemDetail(page).getByRole("article", {
-    name: `Turn ${judged.turn} from oneagentgraph`,
+    name: `Turn ${judged.turn} from unknown`,
   });
   await expect(turn).toBeVisible();
   // The element straight after the turn, so the decisions read as part of that
@@ -2297,11 +2297,15 @@ test("keeps a node of hundreds of recorded sessions scannable", async ({
     `${groupedBookmark.pathname}${groupedBookmark.search}`,
   );
   await expect(itemDetail(page)).toContainText("Swept batch 7 (0)");
-  await expect(itemDetail(page)).not.toContainText("Swept batch 7 (29)");
+  // The pinned plot draws every turn's reply; the turns themselves are paged.
+  const last = itemDetail(page)
+    .getByRole("article", { name: /^Turn / })
+    .filter({ hasText: "Swept batch 7 (29)" });
+  await expect(last).toHaveCount(0);
   await itemDetail(page)
     .getByRole("button", { name: /Show more of 30 turns/ })
     .click();
-  await expect(itemDetail(page)).toContainText("Swept batch 7 (29)");
+  await expect(last).toHaveCount(1);
 });
 
 /**

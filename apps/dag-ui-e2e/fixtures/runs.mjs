@@ -6120,6 +6120,24 @@ function recordedLines({ project, session }) {
     .map((line) => JSON.parse(line));
 }
 
+/** When the recorded judge turn began, as its session's name says. */
+const RECORDED_JUDGE_STARTED = Date.parse("2026-10-08T23:29:56Z");
+
+/**
+ * A recorded event as far into a run begun at `started` as it was into its own: the
+ * recording's measured times are a day of their own, and a conversation draws each
+ * call at the time its history measured.
+ */
+function onClockOf(started, event) {
+  const moved = (at) =>
+    stamp(Date.parse(at) - RECORDED_JUDGE_STARTED + Date.parse(started));
+  return {
+    ...event,
+    ...(event.started_at ? { started_at: moved(event.started_at) } : {}),
+    ...(event.finished_at ? { finished_at: moved(event.finished_at) } : {}),
+  };
+}
+
 /** `text`, grown past `bytes` with `filler`, ending on `sentinel`. */
 function grown(text, filler, bytes, sentinel) {
   let whole = `${text}\n`;
@@ -6152,7 +6170,7 @@ function writeSession(store, { session, historyId, started, closed, prompt }) {
         ...line,
         run_id: historyId,
         event: {
-          ...line.event,
+          ...onClockOf(started, line.event),
           output:
             line.event.index === 1
               ? grown(
@@ -6264,7 +6282,7 @@ function writeNarratedSession(
     ...narratedEvents().map((recorded) => ({
       ...event,
       run_id: historyId,
-      event: recorded,
+      event: onClockOf(started, recorded),
     })),
     ...(closed ? [{ ...close, history_id: historyId, session, prompt }] : []),
   ];
@@ -6408,18 +6426,6 @@ export function buildTranscriptRuns(root) {
   });
   writeSession(store, {
     ...S.live,
-    started: stamp(start),
-    closed: false,
-    prompt: instruction,
-  });
-  writeNarratedSession(store, {
-    ...S.narrated,
-    started: stamp(start),
-    closed: true,
-    prompt: instruction,
-  });
-  writeNarratedSession(store, {
-    ...S.narratedLive,
     started: stamp(start),
     closed: false,
     prompt: instruction,
@@ -6611,6 +6617,13 @@ export function buildTranscriptRuns(root) {
   // its turn.
   const narrated = narratedEvents().map((event) => ({ event }));
   const narratedGraph = new Journal(dir, NARRATED_STREAM, journal.at);
+  // Each invocation begins with its turn, so its calls are inside it.
+  writeNarratedSession(store, {
+    ...S.narrated,
+    started: stamp(narratedGraph.at),
+    closed: true,
+    prompt: instruction,
+  });
   // Its turn names its model and closes with what it used, so the conversation
   // view draws a turn whole: its model chip and its token chips.
   relayedSession(NARRATED_STREAM, "narrated", "worker", S.narrated, {
@@ -6669,6 +6682,12 @@ export function buildTranscriptRuns(root) {
       { status: "done", outcome: "merged" },
     );
   const narratedLiveGraph = new Journal(dir, NARRATED_LIVE_STREAM, journal.at);
+  writeNarratedSession(store, {
+    ...S.narratedLive,
+    started: stamp(narratedLiveGraph.at),
+    closed: false,
+    prompt: instruction,
+  });
   relayedSession(
     NARRATED_LIVE_STREAM,
     "narrated-live",
@@ -9725,4 +9744,630 @@ export function judgeTurnsStep(root, step) {
   } else {
     throw new Error(`'${step}' is not a step of the live dispatch`);
   }
+}
+
+// The turn-times corpus, which `dag-ui-turn-times.spec.ts` reads: one judged worker
+// under Claude Code and one under Codex, each of three turns with a start and a
+// length of its own, the third still running until `turnTimesStep` settles both; and
+// a run recorded before records named their transcripts. Every command, file and
+// reply is invented.
+
+const TT_RUN = "dag-ui-turn-times";
+const TT_BEFORE_RUN = "dag-ui-turn-times-before";
+const TT_STEPS = "turn-times-steps.json";
+
+/**
+ * How long after the journal's clock a history file's measurement of the same call
+ * is: far enough that a drawn time says which of the two it was read from.
+ */
+const TT_JOURNAL_LAG = 2_000;
+
+/**
+ * The turns of each worker. A call runs `from`–`to` seconds into its turn, and `by`
+ * says which record times it: `history` measured both; `length` is Codex's call the
+ * history measured only the length of; `journal` is a call no history times. `omitted`
+ * is one the member's readable report does not hold (issue #941), and `unnamed` one
+ * it holds under no call id. `until` is how far
+ * into its turn the running third turn has got.
+ */
+const TT_WORKERS = [
+  {
+    node: "claude-worker",
+    harness: "claude",
+    stream: "node-scope-1794000000021-4721",
+    turns: [
+      {
+        seconds: 94,
+        said: [4, "Reading the telescope's schedule first."],
+        reply: "The schedule is read and its check passes.",
+        calls: [
+          { name: "Read", from: 6, to: 9, by: "history" },
+          { name: "Bash", from: 14, to: 61, by: "history" },
+        ],
+      },
+      {
+        seconds: 41,
+        reply: "The mirror's schedule is written.",
+        calls: [
+          { name: "Write", from: 5, to: 8, by: "journal" },
+          { name: "Grep", from: 11, to: 30, by: "journal", omitted: true },
+        ],
+      },
+      {
+        seconds: 73,
+        until: 40,
+        reply: "Every dome is scheduled.",
+        calls: [
+          { name: "Glob", from: 7, to: 19, by: "journal" },
+          { name: "Edit", from: 32, to: 55, by: "journal" },
+        ],
+      },
+    ],
+  },
+  {
+    node: "codex-worker",
+    harness: "codex",
+    stream: "node-scope-1794000000022-4722",
+    turns: [
+      {
+        seconds: 58,
+        said: [3, "Listing the lenses before cleaning any."],
+        reply: "The lenses are listed.",
+        calls: [
+          {
+            name: "list_lenses",
+            from: 8,
+            to: 35,
+            by: "history",
+            unnamed: true,
+          },
+          { name: "read_lens", from: 38, to: 44, by: "history" },
+        ],
+      },
+      {
+        seconds: 127,
+        reply: "Both lenses are clean.",
+        calls: [
+          { name: "clean_lens", from: 12, to: 74, by: "length" },
+          {
+            name: "check_lens",
+            from: 80,
+            to: 103,
+            by: "history",
+            omitted: true,
+          },
+        ],
+      },
+      {
+        seconds: 66,
+        until: 36,
+        reply: "The lenses are back in the dome.",
+        calls: [
+          { name: "mount_lens", from: 9, to: 28, by: "length" },
+          { name: "test_lens", from: 31, to: 52, by: "history" },
+        ],
+      },
+    ],
+  },
+];
+
+/** A worker whose turns run on a schedule, their records split where it is read live. */
+class ScheduledDispatch extends JudgedDispatch {
+  constructor({ worker, ...options }) {
+    super({ ...options, node: worker.node, stream: worker.stream });
+    this.worker = worker;
+    this.messages = [];
+    /** What the settling step writes: history lines, by file. */
+    this.later = [];
+    this.expected = { turns: [], calls: [] };
+  }
+
+  callId(turn, position) {
+    return `${this.worker.harness === "codex" ? "item" : "toolu"}_${this.worker.node}_${turn}_${position + 1}`;
+  }
+
+  /** The history's events of one turn, each with the moment it was written. */
+  scheduledEvents(turn, { said, reply, calls, seconds }, startedAt) {
+    const words = (output, after) => ({
+      at: startedAt + after * 1_000,
+      event: { kind: "message", name: null, input: null, output },
+    });
+    const events = said === undefined ? [] : [words(said[1], said[0])];
+    calls.forEach(({ name, from, to, by }, position) => {
+      const start = startedAt + from * 1_000;
+      const end = startedAt + to * 1_000;
+      const identity = {
+        name,
+        tool_call_id: this.callId(turn, position),
+      };
+      const times =
+        by === "history"
+          ? {
+              started_at: stamp(start),
+              finished_at: stamp(end),
+              duration_ms: end - start,
+            }
+          : by === "length"
+            ? { duration_ms: end - start }
+            : {};
+      const input = { target: `observatory/${name.toLowerCase()}.txt` };
+      const output = `${name} finished`;
+      // Codex reports a call once, when it is over; Claude Code reports the call as
+      // it begins and what it returned as a record of its own.
+      if (this.worker.harness === "codex")
+        events.push({
+          at: end,
+          event: {
+            kind: "tool_call",
+            ...identity,
+            input,
+            output,
+            status: "completed",
+            ...times,
+          },
+        });
+      else
+        events.push(
+          {
+            at: start,
+            event: {
+              kind: "tool_call",
+              ...identity,
+              input,
+              output: null,
+              ...times,
+            },
+          },
+          {
+            at: end,
+            event: {
+              kind: "tool_result",
+              ...identity,
+              input: null,
+              output,
+              ...times,
+            },
+          },
+        );
+    });
+    events.push(words(reply, seconds - 1));
+    return events
+      .sort((left, right) => left.at - right.at)
+      .map(({ at, event }, index) => ({ at, event: { ...event, index } }));
+  }
+
+  scheduledTurn(turn, scheduled) {
+    const { seconds, reply, calls, until } = scheduled;
+    const written = this.located("skill");
+    this.journal.advance(1);
+    const startedAt = this.journal.at;
+    const finishedAt = startedAt + seconds * 1_000;
+    const cut = until === undefined ? finishedAt : startedAt + until * 1_000;
+    const who = JT_HARNESS[this.worker.harness];
+    const prompt =
+      turn === 1
+        ? "## What\nLook after the observatory."
+        : `Now part ${turn} of the observatory.`;
+    const events = this.scheduledEvents(turn, scheduled, startedAt);
+    const lines = jtHistoryLines({
+      session: written.session,
+      historyId: written.historyId,
+      started: startedAt,
+      prompt,
+      events: events.map(({ event }) => event),
+      text: reply,
+      harness: this.worker.harness,
+      labels: {},
+    });
+    Object.assign(lines.at(-1), {
+      timestamp: stamp(finishedAt),
+      duration_ms: seconds * 1_000,
+      finished_at: stamp(finishedAt),
+    });
+    const early = 1 + events.filter(({ at }) => at <= cut).length;
+    this.write(
+      written.path,
+      until === undefined ? lines : lines.slice(0, early),
+    );
+    if (until !== undefined)
+      this.later.push({
+        path: written.path,
+        lines: lines.slice(early).map((line) => JSON.stringify(line)),
+      });
+
+    this.invoked("agent", turn, written, who.harness_id);
+    this.journal.at = startedAt;
+    this.journal.emit("agentgraph", "turn-started", this.labels, {
+      transcript: written.at(),
+      turn,
+      role: "assistant",
+      started_at: stamp(startedAt),
+      origin: turn === 1 ? "task" : "supervisor",
+    });
+    // The journal's clock reads a history-measured call late, so a bar drawn at the
+    // measured time was not drawn from the journal.
+    const measured = new Set(
+      calls.flatMap(({ by }, position) =>
+        by === "history" ? [this.callId(turn, position)] : [],
+      ),
+    );
+    const relay = ({ at, event }) => {
+      this.journal.at =
+        at + (measured.has(event.tool_call_id) ? TT_JOURNAL_LAG : 0);
+      this.journal.emit("agentgraph", "turn-activity", this.labels, {
+        transcript: written.at({
+          index: event.index,
+          ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+        }),
+        kind: event.kind,
+        name: event.name,
+        ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+        index: event.index,
+        ...(event.status ? { status: event.status } : {}),
+      });
+    };
+    events.filter(({ at }) => at <= cut).forEach(relay);
+    const close = () => {
+      events.filter(({ at }) => at > cut).forEach(relay);
+      this.journal.at = finishedAt - 1_000;
+      this.journal.emit("agentgraph", "turn-message", this.labels, {
+        transcript: written.at(),
+        turn,
+        role: "assistant",
+      });
+      this.journal.at = finishedAt;
+      this.journal.emit("agentgraph", "turn-completed", this.labels, {
+        turn,
+        role: "assistant",
+        usage: FOCUS_USAGE,
+        started_at: stamp(startedAt),
+        finished_at: stamp(finishedAt),
+      });
+    };
+    const held = until === undefined ? [] : this.hold(close);
+    if (until === undefined) close();
+
+    // The member's readable report: the tool activity onejudge kept, less what it
+    // dropped.
+    const idsWhere = (which) =>
+      new Set(
+        calls.flatMap((call, position) =>
+          call[which] ? [this.callId(turn, position)] : [],
+        ),
+      );
+    const omitted = idsWhere("omitted");
+    const unnamed = idsWhere("unnamed");
+    this.messages.push(
+      { role: "user", content: prompt },
+      {
+        role: "assistant",
+        content: reply,
+        events: events
+          .map(({ event }) => event)
+          .filter(
+            ({ kind, tool_call_id }) =>
+              kind !== "message" && !omitted.has(tool_call_id),
+          )
+          .map(({ kind, name, input, output, index, tool_call_id }) => ({
+            kind,
+            name,
+            input,
+            output,
+            index,
+            ...(unnamed.has(tool_call_id) ? {} : { tool_call_id }),
+          })),
+      },
+    );
+    this.expected.turns.push({
+      turn,
+      startedAt: stamp(startedAt),
+      seconds,
+      // The last thing the running turn recorded.
+      ...(until === undefined
+        ? {}
+        : {
+            runningSeconds:
+              (Math.max(
+                ...events.filter(({ at }) => at <= cut).map(({ at }) => at),
+              ) -
+                startedAt) /
+              1_000,
+          }),
+      reply,
+      repliedAt: stamp(finishedAt - 1_000),
+    });
+    calls.forEach(({ name, from, to }, position) => {
+      const codex = this.worker.harness === "codex";
+      this.expected.calls.push({
+        id: this.callId(turn, position),
+        turn,
+        name,
+        startedAt: stamp(startedAt + from * 1_000),
+        seconds: to - from,
+        running:
+          until === undefined || to <= until
+            ? "finished"
+            : from <= until && !codex
+              ? "in-flight"
+              : "unrecorded",
+      });
+    });
+    return held;
+  }
+
+  /** The report, with the worker's own transcript as onejudge writes one. */
+  report(...given) {
+    const report = JSON.parse(super.report(...given));
+    report.transcript.messages = this.messages;
+    // Only the judge's sessions are linked, as in every report on this host.
+    report.telemetry.sessions = report.telemetry.sessions.filter(
+      ({ role }) => role === "judge",
+    );
+    return `${JSON.stringify(report)}\n`;
+  }
+
+  /** The member settling, held back: its record and the report the run will keep. */
+  settledLater() {
+    const report = this.report(this.worker.turns.length, JT_CRITERIA(true));
+    this.journal.advance(2);
+    const seq = this.journal.lines.length + (this.journal.held ?? 0);
+    const lines = this.hold(() =>
+      this.journal.emit(
+        "agentgraph",
+        "member-settled",
+        this.unsessioned,
+        {
+          completed: true,
+          completion_reason: "the observatory is looked after",
+          report_path: "/a/producing/librarys/scratch/report.json",
+        },
+        [{ id: `report-${this.stream}`, kind: "report", bytes: 0 }],
+      ),
+    );
+    return { lines, report: { stream: this.stream, seq, text: report } };
+  }
+}
+
+let turnTimes;
+
+export function buildTurnTimesRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const store = join(root, "..", "turn-times-history");
+  const { dir, journal } = plannedRun(
+    root,
+    TT_RUN,
+    TT_WORKERS.map(({ node }) => [node, "Look after the observatory."]),
+    now() - 20 * 60 * 1000,
+  );
+  const members = TT_WORKERS.map((worker, place) => {
+    declareGraph(root, worker.stream, ["worker"]);
+    journal
+      .advance(1)
+      .emit(
+        "pipeline",
+        "node-dispatched",
+        { run_id: TT_RUN, node: worker.node, persona: "engineer" },
+        { attempt: 1, persona: "engineer" },
+      );
+    const member = new ScheduledDispatch({
+      store,
+      dispatch: place + 1,
+      start: journal.at + 1_000,
+      run: TT_RUN,
+      worker,
+    });
+    member.started();
+    const [first, second, third] = worker.turns;
+    member.scheduledTurn(1, first);
+    member.supervisorTurn(1, '{"completion":false,"message":"Go on."}');
+    member.scheduledTurn(2, second);
+    member.supervisorTurn(2, '{"completion":false,"message":"Finish it."}');
+    const held = member.scheduledTurn(3, third);
+    const settled = member.settledLater();
+    return {
+      member,
+      lines: [...held, ...settled.lines],
+      report: settled.report,
+    };
+  });
+  Journal.writeMerged(journal.path, [
+    journal,
+    ...members.map(({ member }) => member.journal),
+  ]);
+  writeJson(join(root, "..", TT_STEPS), {
+    dir,
+    journal: journal.path,
+    lines: members.flatMap(({ lines }) => lines),
+    histories: members.flatMap(({ member }) => member.later),
+    reports: members.map(({ report }) => report),
+  });
+  turnTimes = {
+    run: TT_RUN,
+    workers: members.map(({ member }) => ({
+      node: member.worker.node,
+      session: member.session,
+      harness: JT_HARNESS[member.worker.harness].harness_id,
+      ...member.expected,
+    })),
+    before: writeRunBeforeReferences(root),
+  };
+}
+
+/**
+ * A run recorded before turn records named their transcripts: each record holds a
+ * copy of its text, no history file is named by any, and the report holds one call
+ * the journal never relayed.
+ */
+function writeRunBeforeReferences(root) {
+  const node = "before";
+  const stream = "node-scope-1793000000001-4731";
+  const session = `${stream}.worker`;
+  const { dir, journal } = plannedRun(
+    root,
+    TT_BEFORE_RUN,
+    [[node, "Sweep the dome."]],
+    now() - 3 * 60 * 60 * 1000,
+  );
+  declareGraph(root, stream, ["worker"]);
+  journal
+    .advance(1)
+    .emit(
+      "pipeline",
+      "node-dispatched",
+      { run_id: TT_BEFORE_RUN, node, persona: "engineer" },
+      { attempt: 1, persona: "engineer" },
+    );
+  const relayed = new Journal(dir, stream, journal.at + 1_000);
+  const unsessioned = {
+    run_id: stream,
+    node,
+    member: "worker",
+    persona: "engineer",
+    "onepipeline.run_id": TT_BEFORE_RUN,
+    "onepipeline.node": node,
+    "onepipeline.persona": "engineer",
+  };
+  const labels = { ...unsessioned, session };
+  relayed.emit("agentgraph", "member-started", unsessioned, {});
+  const startedAt = relayed.advance(1).at;
+  const instruction = "Sweep the dome, then say it is swept.";
+  const reply = "The dome is swept.";
+  const at = (seconds, kind, payload) => {
+    relayed.at = startedAt + seconds * 1_000;
+    relayed.emit("agentgraph", kind, labels, payload);
+  };
+  at(0, "turn-started", {
+    turn: 1,
+    role: "assistant",
+    instruction,
+    started_at: stamp(startedAt),
+  });
+  at(9, "turn-activity", {
+    kind: "tool_call",
+    name: "sweep_floor",
+    detail: '{"target":"dome/floor"}',
+    tool_call_id: "before_1",
+    index: 0,
+  });
+  at(33, "turn-activity", {
+    kind: "tool_result",
+    name: null,
+    detail: "",
+    output: "swept",
+    tool_call_id: "before_1",
+    index: 1,
+  });
+  // One finished record for the whole call, as Codex relays one: its end, and no
+  // length anywhere.
+  at(47, "turn-activity", {
+    kind: "tool_call",
+    name: "sweep_stairs",
+    detail: '{"target":"dome/stairs"}',
+    output: "swept",
+    status: "completed",
+    tool_call_id: "before_2",
+    index: 2,
+  });
+  at(51, "turn-message", { turn: 1, role: "assistant", text: reply });
+  at(52, "turn-completed", {
+    turn: 1,
+    role: "assistant",
+    usage: FOCUS_USAGE,
+    started_at: stamp(startedAt),
+    finished_at: stamp(startedAt + 52_000),
+  });
+  const call = (index, name, target, id, output) => ({
+    kind: "tool_call",
+    name,
+    input: { target },
+    output,
+    index,
+    tool_call_id: id,
+  });
+  const seq = relayed.advance(2).lines.length;
+  relayed.emit(
+    "agentgraph",
+    "member-settled",
+    unsessioned,
+    {
+      completed: true,
+      completion_reason: "the dome is swept",
+      report_path: "/a/producing/librarys/scratch/report.json",
+    },
+    [{ id: `report-${stream}`, kind: "report", bytes: 0 }],
+  );
+  retainReport(
+    dir,
+    stream,
+    seq,
+    `${JSON.stringify({
+      schema_version: 14,
+      transcript: {
+        messages: [
+          { role: "user", content: instruction },
+          {
+            role: "assistant",
+            content: reply,
+            events: [
+              call(0, "sweep_floor", "dome/floor", "before_1", "swept"),
+              call(2, "sweep_stairs", "dome/stairs", "before_2", "swept"),
+              call(3, "lock_door", "dome/door", "before_3", "locked"),
+            ],
+          },
+        ],
+      },
+      verdicts: [],
+      completion_reason: "the dome is swept",
+      telemetry: null,
+      processes: [],
+      control: null,
+      supervisor_control: null,
+    })}\n`,
+  );
+  Journal.writeMerged(journal.path, [journal, relayed]);
+  return {
+    run: TT_BEFORE_RUN,
+    node,
+    session,
+    turn: { startedAt: stamp(startedAt), seconds: 52 },
+    spanned: {
+      name: "sweep_floor",
+      startedAt: stamp(startedAt + 9_000),
+      seconds: 24,
+    },
+    ended: { name: "sweep_stairs", at: stamp(startedAt + 47_000) },
+    untimed: { name: "lock_door", id: "before_3" },
+  };
+}
+
+export function turnTimesFacts() {
+  return turnTimes;
+}
+
+const turnTimesStepsSchema = z.object({
+  dir: z.string().min(1),
+  journal: z.string().min(1),
+  lines: z.array(z.string()).min(1),
+  histories: z.array(
+    z.object({ path: z.string().min(1), lines: z.array(z.string()).min(1) }),
+  ),
+  reports: z.array(
+    z.object({
+      stream: z.string().min(1),
+      seq: z.number().int().nonnegative(),
+      text: z.string().min(1),
+    }),
+  ),
+});
+
+/** End both workers' running turns and settle their members, as their graphs would. */
+export function turnTimesStep(root) {
+  const steps = turnTimesStepsSchema.parse(
+    JSON.parse(readFileSync(join(root, "..", TT_STEPS), "utf8")),
+  );
+  for (const { path, lines } of steps.histories)
+    appendFileSync(path, lines.map((line) => `${line}\n`).join(""));
+  for (const { stream, seq, text } of steps.reports)
+    retainReport(steps.dir, stream, seq, text);
+  appendLines(steps.journal, steps.lines);
 }
