@@ -23,6 +23,7 @@ import {
   startLlmlintWorld,
 } from "./llmlint-world";
 import {
+  dispatchCards,
   graphNodes,
   loadRunRecords,
   metrics,
@@ -901,10 +902,9 @@ const SURFACES: readonly Surface[] = [
     title: "Recorded session-closed fields",
     open: async (page) => {
       await visit(page, `/?run=${recorded.run_id}&node=${recorded.node}`);
-      // A record of the session's own, in its card's Session turn.
+      // A record of the session's own, in a Session turn of one of its cards.
       // llmlint: ignore-block[e2e_uses_accessible_selectors] a row of a folded turn is out of the accessibility tree until its turn is opened, so it is found by the name the list gives it and opened through its turn's own control.
-      const closed = page
-        .getByRole("region", { name: "Dispatch 1", exact: true })
+      const closed = dispatchCards(page, 1)
         .locator("article.transcript-item[aria-label='session-closed']")
         .first();
       // llmlint: ignore-end[e2e_uses_accessible_selectors]
