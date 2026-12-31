@@ -1,13 +1,17 @@
+import type { TimelineEvent } from "@onepipeline-ui/dag-model";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { repoFile } from "../../test/repo-file";
 import {
+  cardTitle,
   conversationItemId,
   conversationItemRow,
+  dispatchList,
   foldTools,
   toolLine,
   workerTurnNumber,
 } from "./dispatch-list";
+import { eventAsRow, type TimelineRow } from "./timeline-model";
 
 /**
  * The shared fixture the read API's own `tools` fold is held to as well
@@ -139,5 +143,103 @@ describe("a tool call's line", () => {
       command: "src/lib.rs",
     });
     expect(toolLine(null)).toEqual({});
+  });
+});
+
+describe("a node's list in the order things happened", () => {
+  const at = (second: number) =>
+    new Date(Date.UTC(2030, 0, 1, 9, 0, second)).toISOString();
+  let recorded = 0;
+  /** One record, numbered in the order it is written here. */
+  const row = (
+    id: string,
+    second: number,
+    kind: string,
+    dispatch?: number,
+    fields: TimelineEvent["fields"] = {},
+  ): TimelineRow => {
+    recorded += 1;
+    return {
+      ...eventAsRow({
+        id,
+        at: at(second),
+        kind,
+        journal_order: recorded,
+        fields,
+      }),
+      ...(dispatch === undefined
+        ? {}
+        : {
+            dispatch: {
+              id: `dispatch-${dispatch}`,
+              label: `Dispatch ${dispatch}`,
+            },
+          }),
+    };
+  };
+  const turn = (number: number, role = "assistant") => ({ turn: number, role });
+  /** What the list draws, top to bottom: each card's title, turns and row ids. */
+  const drawn = (rows: readonly TimelineRow[]) =>
+    dispatchList(rows, new Map(), new Set()).segments.map((segment) =>
+      segment.kind === "rows"
+        ? segment.rows.map(({ id }) => id)
+        : [
+            cardTitle(segment.card),
+            ...segment.card.groups.map(
+              ({ role, turn: number, continued, rows: held }) =>
+                `${role}${number ?? ""}${continued ? "+" : ""}: ${held.map(({ id }) => id).join(" ")}`,
+            ),
+          ],
+    );
+
+  test("ends a card and its turn where another record falls, and continues both after it", () => {
+    expect(
+      drawn([
+        row("begin", 1, "turn-started", 1, turn(1)),
+        row("early", 2, "turn-note", 1, turn(1)),
+        row("late", 6, "turn-note", 1, turn(1)),
+        row("end", 7, "turn-completed", 1, turn(1)),
+        row("after", 9, "node-dispatched", 2),
+        row("inside", 4, "gate-run"),
+        row("between", 8, "gate-run"),
+      ]),
+    ).toEqual([
+      ["Dispatch 1", "worker1: early"],
+      ["inside"],
+      ["Dispatch 1, continued", "worker1+: late"],
+      ["between"],
+      ["Dispatch 2", "session: after"],
+    ]);
+  });
+
+  test("keeps records of one instant in the order they were recorded", () => {
+    expect(
+      drawn([
+        row("first", 3, "gate-run"),
+        row("second", 3, "session-opened", 1),
+        row("third", 3, "gate-run"),
+        row("fourth", 3, "session-closed", 1),
+      ]),
+    ).toEqual([
+      ["first"],
+      ["Dispatch 1", "session: second"],
+      ["third"],
+      ["Dispatch 1, continued", "session: fourth"],
+    ]);
+  });
+
+  test("files a record made after a ruling ended with the session, not the ruling", () => {
+    expect(
+      drawn([
+        row("begin", 1, "turn-started", 1, turn(1)),
+        row("end", 2, "turn-completed", 1, turn(1)),
+        row("ruling", 3, "turn-started", 1, turn(1, "user")),
+        row("said", 4, "turn-message", 1, turn(1, "user")),
+        row("ruled", 5, "turn-completed", 1, turn(1, "user")),
+        row("settled", 6, "member-settled", 1),
+      ]),
+    ).toEqual([
+      ["Dispatch 1", "worker1: ", "supervisor1: said", "session: settled"],
+    ]);
   });
 });

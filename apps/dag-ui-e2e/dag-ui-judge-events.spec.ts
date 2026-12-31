@@ -21,7 +21,12 @@ import {
 import { z } from "zod";
 import { type FixtureServer, startFixtureServer } from "./fixture-server";
 import { MARKED } from "./focus-recorder";
-import { turnGroups, turnGroupToggle } from "./observatory-locators";
+import {
+  dispatchCards,
+  SHOW_REST,
+  turnGroups,
+  turnGroupToggle,
+} from "./observatory-locators";
 
 /**
  * A node's event list read as its dispatches' turns: every dispatch a card, every
@@ -111,15 +116,14 @@ async function openList(page: Page, query = ""): Promise<Locator> {
   return list;
 }
 
-const card = (list: Locator, n: number) =>
-  list.getByRole("region", { name: `Dispatch ${n}` });
+const card = dispatchCards;
 const groups = turnGroups;
 const head = turnGroupToggle;
 /** The rows `group` shows: a folded group's, or a closed block's, are hidden. */
 const rows = (group: Locator) => group.getByRole("article");
-/** The dispatch cards of `list`, newest first. */
+/** Every dispatch card of `list`, the continued ones among them, oldest first. */
 const cards = (list: Locator) =>
-  list.getByRole("region", { name: /^Dispatch \d+$/ });
+  list.getByRole("region", { name: /^Dispatch \d+(, continued)?$/ });
 /** The rows of one kind `scope` shows, by the word its label reads. */
 const rowsOf = (scope: Locator, word: string) =>
   rows(scope).filter({
@@ -131,13 +135,28 @@ async function openWhole(group: Locator): Promise<void> {
   if ((await head(group).getAttribute("aria-expanded")) === "false")
     await head(group).click();
   await expect(head(group)).toHaveAttribute("aria-expanded", "true");
-  const more = group.getByRole("button", { name: /^Show \d+ more$/ });
+  const more = group.getByRole("button", { name: SHOW_REST });
   if ((await more.count()) > 0) await more.click();
   // And every repeat block open into each row it stands for.
   for (const block of await group
     .getByRole("button", { name: /^Show all \d+$/ })
     .all())
     await block.click();
+}
+
+/**
+ * Open every folded group of `list`, and show every row each holds: from the keyboard,
+ * so an open filter over the list does not stand between a key and the group.
+ */
+async function openEvery(list: Locator): Promise<void> {
+  const all = groups(list);
+  for (const closed of [
+    all.getByRole("button", { expanded: false }),
+    all.getByRole("button", { name: SHOW_REST }),
+    // The repeat blocks among the rows only then shown.
+    all.getByRole("button", { expanded: false }),
+  ])
+    while ((await closed.count()) > 0) await closed.first().press("Enter");
 }
 
 /** The worker turn number a turn id names: `<session>.<n>` is turn `n + 1`. */
@@ -251,41 +270,46 @@ async function cardsOfTurns(
   list: Locator,
   conversations: readonly string[],
 ): Promise<void> {
-  await expect(cards(list)).toHaveCount(3);
-  expect(
-    await cards(list).evaluateAll((all) =>
-      all.map((card) => card.getAttribute("aria-label")),
-    ),
-  ).toEqual(["Dispatch 3", "Dispatch 2", "Dispatch 1"]);
+  // Oldest first, each dispatch opening once and continued after each check its
+  // node made meanwhile, all of one dispatch's cards before the next's.
+  const named = await cards(list).evaluateAll((all) =>
+    all.map((card) => card.getAttribute("aria-label") ?? ""),
+  );
+  expect(named.filter((name) => !name.endsWith(", continued"))).toEqual([
+    "Dispatch 1",
+    "Dispatch 2",
+    "Dispatch 3",
+  ]);
+  for (const n of [1, 2, 3])
+    expect(named).toContain(`Dispatch ${n}, continued`);
+  const dispatchOf = (name: string) => name.replace(", continued", "");
+  expect(named.map(dispatchOf)).toEqual(named.map(dispatchOf).sort());
 
-  // Each card's groups: its session, then each worker turn with the rulings on
-  // it — a ruling's turn the one its served `rules_on` names, its word its
-  // ruling's, the claude-code verdict judge's its member's settled verdict.
+  // Each dispatch's turns in the order they were taken: each worker turn, then the
+  // rulings made after it — a ruling's turn the one its served `rules_on` names,
+  // its word its ruling's, the claude-code verdict judge's its member's settled
+  // verdict. The session's own records read between and inside them.
   const settled = { 1: true, 2: false, 3: false } as const;
   for (const n of [1, 2, 3] as const) {
     const served = await judge(page, facts.sessions[n - 1] ?? "");
     const workers = tiedWorkers(served);
-    const expected: string[] = ["Session"];
-    for (let worker = 1; worker <= workers; worker += 1) {
-      expected.push(`Worker turn ${worker}`);
-      for (const turn of served)
-        if (
-          (turn.judge?.kind === "supervisor" ||
-            turn.judge?.kind === "verdict") &&
-          turn.judge.rules_on !== undefined &&
-          workerTurn(turn.judge.rules_on.turn) === worker
-        )
-          expected.push(
-            turn.user === "" && turn.tools.length === 0
-              ? `Judge ruling on turn ${worker}${
-                  // A ruling whose history is gone takes its word from the
-                  // journal's own message, which says it in the same JSON.
-                  " · not done"
-                }`
-              : rulingTitle(turn, settled[n]),
-          );
+    const expected: string[] = [];
+    let taken = 0;
+    for (const turn of served) {
+      if (turn.judge?.kind !== "supervisor" && turn.judge?.kind !== "verdict")
+        continue;
+      const on = rulingOn(served, turn, workers);
+      for (; taken < Math.min(on, workers); taken += 1)
+        expected.push(`Worker turn ${taken + 1}`);
+      expected.push(
+        turn.user === "" && turn.tools.length === 0
+          ? // A ruling whose history is gone takes its word from the journal's
+            // own message, which says it in the same JSON.
+            `Judge ruling on turn ${on} · not done`
+          : rulingTitle(turn, settled[n], on),
+      );
     }
-    // A ruling tied to no worker turn still reads, after the turns, under its
+    // A ruling tied to no worker turn still reads where it was made, under its
     // own count: dispatch 2's second ruling, on a turn its worker never took.
     const untied = served.filter(
       (turn) =>
@@ -295,13 +319,13 @@ async function cardsOfTurns(
     expect(untied, `dispatch ${n}'s untied rulings`).toHaveLength(
       n === 2 ? 1 : 0,
     );
-    for (const turn of untied)
-      expected.push(
-        rulingTitle(turn, settled[n], rulingOn(served, turn, workers)),
-      );
+    const drawn = await groups(card(list, n)).evaluateAll((all) =>
+      all.map((group) => group.getAttribute("aria-label") ?? ""),
+    );
+    expect(drawn[0]).toBe("Session");
     expect(
-      await groups(card(list, n)).evaluateAll((all) =>
-        all.map((group) => group.getAttribute("aria-label")),
+      drawn.filter(
+        (name) => name !== "Session" && !name.endsWith(", continued"),
       ),
     ).toEqual(expected);
   }
@@ -317,7 +341,8 @@ async function cardsOfTurns(
     }),
   ).toBeVisible();
 
-  // Only the newest dispatch's newest worker turn and the rulings on it are open.
+  // Only the newest dispatch's newest worker turn and the rulings on it are open,
+  // and, the node still running, the list's last group with its newest record.
   const open = await groups(list).evaluateAll((all) =>
     all
       .filter((group) => group.getAttribute("data-open") === "true")
@@ -327,6 +352,7 @@ async function cardsOfTurns(
     `Worker turn ${facts.newestTurns}`,
     `Judge ruling on turn ${facts.newestTurns} · done`,
     `Final verdict on turn ${facts.newestTurns} · criteria not met`,
+    "Session",
   ]);
 
   // Opening the list read each dispatch's judge conversation exactly once, and
@@ -342,40 +368,41 @@ async function cardsOfTurns(
   );
 
   // A folded group says, per kind, how many rows it holds, and when and how long.
-  for (const n of [3, 2, 1]) {
-    const all = groups(card(list, n));
-    for (let at = 0; at < (await all.count()); at += 1) {
-      const group = all.nth(at);
-      if ((await head(group).getAttribute("aria-expanded")) === "true")
-        continue;
-      // llmlint: ignore-block[e2e_uses_accessible_selectors] a folded header's counts are each a kind's glyph, drawn aria-hidden, beside a number, and its start and duration one span of its button's text: the criterion is how many of each kind it paints and that it shows when and how long, and none of those parts has a role or name of its own.
-      const counts = Object.fromEntries(
-        await group
-          .locator(".turn-group-count")
-          .evaluateAll((badges) =>
-            badges.map((badge) => [
-              badge.getAttribute("data-kind"),
-              Number(badge.textContent),
-            ]),
-          ),
-      );
-      await expect(group.locator(".turn-group-meta")).toHaveText(
-        /\d{1,2}:\d{2}(:\d{2})?( [AP]M)?( · \S+)?$/,
-      );
-      if ((await group.getAttribute("data-role")) !== "session")
-        await expect(group.locator(".turn-group-meta")).toContainText(" · ");
-      // llmlint: ignore-end[e2e_uses_accessible_selectors]
-      await openWhole(group);
-      const held = await rows(group).evaluateAll((all) =>
-        all.map((row) => row.getAttribute("data-kind")),
-      );
-      const tally: Record<string, number> = {};
-      for (const kind of held)
-        if (kind !== null) tally[kind] = (tally[kind] ?? 0) + 1;
-      expect(counts, (await group.getAttribute("aria-label")) ?? "").toEqual(
-        tally,
-      );
-    }
+  const all = groups(list);
+  for (let at = 0; at < (await all.count()); at += 1) {
+    const group = all.nth(at);
+    if ((await head(group).getAttribute("aria-expanded")) === "true") continue;
+    // llmlint: ignore-block[e2e_uses_accessible_selectors] a folded header's counts are each a kind's glyph, drawn aria-hidden, beside a number, and its start and duration one span of its button's text: the criterion is how many of each kind it paints and that it shows when and how long, and none of those parts has a role or name of its own.
+    const counts = Object.fromEntries(
+      await group
+        .locator(".turn-group-count")
+        .evaluateAll((badges) =>
+          badges.map((badge) => [
+            badge.getAttribute("data-kind"),
+            Number(badge.textContent),
+          ]),
+        ),
+    );
+    await expect(group.locator(".turn-group-meta")).toHaveText(
+      /\d{1,2}:\d{2}(:\d{2})?( [AP]M)?( · \S+)?$/,
+    );
+    // How long a turn took is said once, on the part of it that opens it.
+    if (
+      (await group.getAttribute("data-role")) !== "session" &&
+      !(await group.getAttribute("aria-label"))?.endsWith(", continued")
+    )
+      await expect(group.locator(".turn-group-meta")).toContainText(" · ");
+    // llmlint: ignore-end[e2e_uses_accessible_selectors]
+    await openWhole(group);
+    const held = await rows(group).evaluateAll((all) =>
+      all.map((row) => row.getAttribute("data-kind")),
+    );
+    const tally: Record<string, number> = {};
+    for (const kind of held)
+      if (kind !== null) tally[kind] = (tally[kind] ?? 0) + 1;
+    expect(counts, (await group.getAttribute("aria-label")) ?? "").toEqual(
+      tally,
+    );
   }
 }
 
@@ -383,6 +410,7 @@ async function cardsOfTurns(
 async function rulingRows(page: Page, list: Locator): Promise<void> {
   const settled = { 1: true, 2: false, 3: false } as const;
   const served = await timeline(page);
+  await openEvery(list);
   const bounds = new Set(
     served.spans
       .flatMap((span) => span.events)
@@ -400,19 +428,27 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
         continue;
       const missing = turn.user === "" && turn.tools.length === 0;
       const on = rulingOn(conversation, turn, workers);
-      const group = card(list, n).getByRole("region", {
-        name: missing
-          ? `Judge ruling on turn ${on} · not done`
-          : rulingTitle(turn, settled[n], on),
-      });
-      await openWhole(group);
-      const shown = await rows(group).evaluateAll((all) =>
+      const title = missing
+        ? `Judge ruling on turn ${on} · not done`
+        : rulingTitle(turn, settled[n], on);
+      // A ruling another record interrupted reads on in a continued group.
+      const parts = card(list, n)
+        .getByRole("region", { name: title, exact: true })
+        .or(
+          card(list, n).getByRole("region", {
+            name: `${title}, continued`,
+            exact: true,
+          }),
+        );
+      const listed = await rows(parts).evaluateAll((all) =>
         all.map((row) => ({
           kind: row.getAttribute("data-kind") ?? "",
           // llmlint: ignore[e2e_uses_accessible_selectors] a row's content is the span its label and time sit beside, which has no role of its own, and the criterion is that content exactly, a judge's Markdown as recorded.
           text: row.querySelector(".group-row-text")?.textContent ?? "",
         })),
       );
+      // The session's own records made while the judge worked read among its rows.
+      const shown = listed.filter(({ kind }) => kind !== "session-record");
       if (missing) {
         // Its history is gone: the journal's supervisor message is its one row.
         expect(shown).toEqual([
@@ -486,9 +522,7 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
   await expect(failed).toContainText("failed");
 
   // No row is a turn's start or end, and every label is a kind's or a category's.
-  for (const n of [1, 2, 3])
-    for (const group of await groups(card(list, n)).all())
-      await openWhole(group);
+  await openEvery(list);
   const every = await rows(groups(list)).evaluateAll((all) =>
     all.map((row) => ({
       // llmlint: ignore-block[e2e_uses_accessible_selectors] the served record a row stands for is the property under test, and only its row id carries it; the label is a span of the row's button, which is named for its content, so its word has no name of its own.
@@ -504,7 +538,7 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
     expect(["EVENT", "TURN", "JUDGE"]).not.toContain(label);
   }
 
-  // A retried dispatch is opened by its records, in its own Session group.
+  // A retried dispatch is opened by its records, in its own Session groups.
   for (const kind of ["node-dispatched", "retry-requested"]) {
     const record = served.spans
       .flatMap((span) => span.events)
@@ -529,9 +563,7 @@ async function rulingRows(page: Page, list: Locator): Promise<void> {
 
 /** Colour says what happened, never who: muted kinds, the base label's type, nothing clipped. */
 async function colourSaysWhat(page: Page, list: Locator): Promise<void> {
-  for (const n of [1, 2, 3])
-    for (const group of await groups(card(list, n)).all())
-      await openWhole(group);
+  await openEvery(list);
 
   const style = (locator: Locator) =>
     locator.evaluate((element) => {
@@ -826,9 +858,7 @@ test("the filter offers the four kinds, shows one alone, and reads the old sessi
 
   await filter.getByRole("button", { name: "Clear" }).click();
   await filter.getByRole("checkbox", { name: "Reasoning" }).check();
-  for (const n of [1, 2, 3])
-    for (const group of await groups(card(list, n)).all())
-      await openWhole(group);
+  await openEvery(list);
   const kinds = await rows(groups(list)).evaluateAll((all) =>
     all.map((row) => row.getAttribute("data-kind")),
   );

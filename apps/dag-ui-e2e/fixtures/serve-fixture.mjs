@@ -24,6 +24,7 @@
  *                      | --message-drawer-corpus
  *                      | --conversation-focus-corpus
  *                      | --judge-turns-corpus | --readable-tools-corpus
+ *                      | --event-order-corpus
  *                      | --transcripts-corpus | --turn-times-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
@@ -121,6 +122,7 @@ import {
   buildCommandStepsRuns,
   buildConversationFocusRuns,
   buildEventListRuns,
+  buildEventOrderRuns,
   buildHeldTurnRuns,
   buildJudgeTurnsRuns,
   buildLargeRunViews,
@@ -145,6 +147,7 @@ import {
   commandStepsFacts,
   conversationFocusFacts,
   eventListFacts,
+  eventOrderFacts,
   facts,
   graphRecordsFor,
   growTranscript,
@@ -692,6 +695,7 @@ function parseArgs(argv) {
     "--readable-tools-corpus",
     "--turn-times-corpus",
     "--settle-turn-times",
+    "--event-order-corpus",
     "--event-list-corpus",
     "--message-drawer-corpus",
     "--held-turn-corpus",
@@ -1167,6 +1171,8 @@ if (args.stall) {
         corpus = { build: buildReadableToolsRuns, facts: readableToolsFacts };
       } else if (args["turn-times-corpus"]) {
         corpus = { build: buildTurnTimesRuns, facts: turnTimesFacts };
+      } else if (args["event-order-corpus"]) {
+        corpus = { build: buildEventOrderRuns, facts: eventOrderFacts };
       } else if (args["event-list-corpus"]) {
         corpus = { build: buildEventListRuns, facts: eventListFacts };
       } else if (args["message-drawer-corpus"]) {

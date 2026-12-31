@@ -8,7 +8,7 @@ import type { RowLabelKind } from "./event-category";
 import {
   cycleRow,
   type DispatchGroup,
-  flattenRows,
+  inTimeOrder,
   joinRows,
   repeatRuns,
   type TimelineRow,
@@ -20,13 +20,17 @@ import {
  * Each dispatch is a card; inside it, each turn is a group whose header says who
  * acted — the worker, the supervisor ruling on a worker turn, or the verdict judge
  * — and whose rows say only what happened, in one of four kinds. The records a
- * dispatch made outside every turn are its first group, `Session`. A turn's own
- * start and end records are its group's span and never rows.
+ * dispatch made outside every turn are `Session` groups. A turn's own start and end
+ * records are its group's span and never rows.
+ *
+ * Every record is read at its own time, oldest first. A card and a turn hold only
+ * records next to each other in that order: where another record falls between two
+ * of theirs, they end there and continue after it, marked as continued.
  *
  * The judge's rows are not the journal's: the journal records none of a judge's
  * tool calls, reasoning or messages, so they are the served judge conversation's
- * own turns (`GET …/conversations/{session}.judge`), each placed after the worker
- * turn its `judge.rules_on` names. Until that conversation is read — or where a
+ * own turns (`GET …/conversations/{session}.judge`), each at the time the ruling
+ * was made. Until that conversation is read — or where a
  * ruling's history was lost — the journal's own supervisor message stands in.
  *
  * Pure: what the reader has opened is passed to the renderer, and nothing here
@@ -63,6 +67,8 @@ export type GroupRole = "session" | "worker" | "supervisor" | "verdict";
 /** One turn of a dispatch, or the dispatch's own session records. */
 export interface TurnGroup {
   readonly id: string;
+  /** The rest of a turn an earlier group began, after a record that fell inside it. */
+  readonly continued: boolean;
   readonly role: GroupRole;
   /** The worker turn the group is, or rules on; absent for the session. */
   readonly turn?: number;
@@ -104,11 +110,6 @@ export type GroupEntry =
       readonly members: readonly ListRow[];
     };
 
-/** How many rows an entry holds: one, or every row its block stands for. */
-export function entryRows(entry: GroupEntry): number {
-  return entry.kind === "row" ? 1 : entry.members.length;
-}
-
 /** What two rows must share to be one row of a loop: kind, label and words. */
 function rowSameness(row: ListRow): string {
   return JSON.stringify([row.label, row.row.kind, row.title, row.command]);
@@ -139,9 +140,14 @@ function groupEntries(rows: readonly ListRow[]): GroupEntry[] {
 
 export interface DispatchCard {
   readonly id: string;
+  /** The dispatch the card is of, which every card continuing it shares. */
+  readonly dispatch: string;
   readonly label: string;
+  /** The rest of a dispatch an earlier card began. */
+  readonly continued: boolean;
+  /** When the first thing this card holds happened. */
   readonly startedAt: string;
-  /** How many worker turns it holds. */
+  /** How many worker turns the whole dispatch took. */
   readonly turns: number;
   readonly groups: readonly TurnGroup[];
   /** The worker conversation's id, where a record named it. */
@@ -178,7 +184,7 @@ type ConversationTurn = JudgeConversation["turns"][number];
 type ToolEntry = ConversationTurn["tools"][number];
 
 export interface DispatchList {
-  /** Reading order: newest dispatch first, each quiet stretch in time order. */
+  /** Reading order: oldest first, each segment ending where the next begins. */
   readonly segments: readonly ListSegment[];
   /** Every row of every kind, whatever the filter hides. */
   readonly counts: ReadonlyMap<EventType, number>;
@@ -194,8 +200,8 @@ export interface DispatchList {
 const SUPERVISOR_ROLE = "user";
 
 /**
- * Records a dispatch makes about its session rather than inside a turn: they are
- * the `Session` group's whatever moment they fall in.
+ * Records a dispatch makes about its session rather than about a turn: read in the
+ * turn under way when they were made, and in a `Session` group between turns.
  */
 const SESSION_KINDS: ReadonlySet<string> = new Set([
   "session-opened",
@@ -447,10 +453,15 @@ export function conversationItemId(
   ].join(ITEM_MARK);
 }
 
+/** Where an item reads in the list: its instant, then the order it was recorded in. */
+type Place = readonly [time: number, order: number];
+
 /** One worker turn, or one ruling read from the journal, as it is gathered. */
 interface Gathering {
   startedAt?: string;
   endedAt?: string;
+  start?: Place;
+  end?: Place;
   /** The turn's own `turn-started` record, which opens it at its prompt. */
   opener?: string;
   /** A sealed turn's token usage, from its `turn-completed` record. */
@@ -460,9 +471,11 @@ interface Gathering {
 
 interface CardGathering {
   readonly dispatch: DispatchGroup;
+  /** Where each record of the node reads. */
+  readonly placeOf: (row: TimelineRow) => Place;
   conversation?: string;
-  startedAt: string;
-  readonly session: TimelineRow[];
+  /** The records naming no turn, which read in whichever is under way. */
+  readonly loose: TimelineRow[];
   readonly workers: Map<number, Gathering>;
   /** The journal's supervisor turns, by the worker turn each ruled on. */
   readonly rulings: Map<number, Gathering>;
@@ -503,23 +516,19 @@ function conversationOf(row: TimelineRow): string | undefined {
   return row.event.conversation_item?.conversation;
 }
 
-/** Which worker turn a record falls inside by time, where it names none. */
-function turnAt(workers: ReadonlyMap<number, Gathering>, at: string) {
-  const moment = Date.parse(at);
-  let found: number | undefined;
-  for (const [turn, held] of workers) {
-    const start =
-      held.startedAt === undefined ? Number.NaN : Date.parse(held.startedAt);
-    const end =
-      held.endedAt === undefined
-        ? Number.POSITIVE_INFINITY
-        : Date.parse(held.endedAt);
-    if (start <= moment && moment <= end) found = turn;
-  }
-  return found;
-}
-
-function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
+function gatherCard(
+  dispatch: DispatchGroup,
+  rows: readonly TimelineRow[],
+  placeOf: CardGathering["placeOf"],
+): CardGathering {
+  const card: CardGathering = {
+    dispatch,
+    placeOf,
+    loose: [],
+    workers: new Map(),
+    rulings: new Map(),
+    supervisorEnds: 0,
+  };
   // The worker's own conversation first: every turn record is told apart by it.
   for (const row of rows) {
     if (
@@ -532,10 +541,9 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
   for (const row of rows)
     if (row.rowKind === "event" && row.event.fields?.role === "assistant")
       card.conversation ??= row.event.conversation_item?.conversation;
-  const pending: TimelineRow[] = [];
   for (const row of rows) {
     if (row.rowKind !== "event") {
-      card.session.push(row);
+      card.loose.push(row);
       continue;
     }
     const { event } = row;
@@ -549,7 +557,7 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
       card.judgeSession = true;
     if (event.kind === "turn-started" || event.kind === "turn-completed") {
       if (turn === undefined) {
-        card.session.push(row);
+        card.loose.push(row);
         continue;
       }
       const held =
@@ -558,9 +566,11 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
           : gathering(card.workers, turn);
       if (event.kind === "turn-started") {
         held.startedAt ??= row.startedAt;
+        held.start ??= placeOf(row);
         held.opener ??= row.id;
       } else {
         held.endedAt = row.startedAt;
+        held.end = placeOf(row);
         if (event.sealed !== undefined) held.sealedUsage = usageLine(event);
         if (fields.role === SUPERVISOR_ROLE) card.supervisorEnds += 1;
       }
@@ -568,7 +578,7 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
     }
     if (event.kind === "turn-message" && fields.role === SUPERVISOR_ROLE) {
       if (turn !== undefined) gathering(card.rulings, turn).rows.push(row);
-      else card.session.push(row);
+      else card.loose.push(row);
       continue;
     }
     if (event.kind === "turn-activity") {
@@ -577,26 +587,18 @@ function gatherCard(card: CardGathering, rows: readonly TimelineRow[]): void {
           ? undefined
           : workerTurnNumber(card.conversation, event.tool.turn);
       if (named !== undefined) gathering(card.workers, named).rows.push(row);
-      else card.session.push(row);
+      else card.loose.push(row);
       continue;
     }
-    if (SESSION_KINDS.has(event.kind)) {
-      card.session.push(row);
-      continue;
-    }
-    if (turn !== undefined && fields.role !== SUPERVISOR_ROLE) {
+    if (
+      !SESSION_KINDS.has(event.kind) &&
+      turn !== undefined &&
+      fields.role !== SUPERVISOR_ROLE
+    )
       gathering(card.workers, turn).rows.push(row);
-      continue;
-    }
-    pending.push(row);
+    else card.loose.push(row);
   }
-  // A record naming no turn — a failure, a death — belongs to the turn it fell
-  // inside, which is known only once every turn's bounds are.
-  for (const row of pending) {
-    const inside = turnAt(card.workers, row.startedAt);
-    if (inside === undefined) card.session.push(row);
-    else gathering(card.workers, inside).rows.push(row);
-  }
+  return card;
 }
 
 /** A journal row as a list row: a tool call carries its result folded on. */
@@ -799,19 +801,37 @@ function transcribed(turn: ConversationTurn): boolean {
   );
 }
 
-/** The rulings a judge conversation serves, each on the worker turn it ruled on. */
+/** A turn's header, whichever of its parts it is drawn over. */
+type TurnHead = Omit<
+  TurnGroup,
+  "id" | "rows" | "entries" | "continued" | "opener" | "sealedUsage"
+> & { readonly key: string } & Pick<TurnGroup, "opener" | "sealedUsage">;
+
+/** One ruling, with where it began and where it ended in the list. */
+interface PlacedRuling {
+  readonly head: TurnHead;
+  readonly rows: readonly ListRow[];
+  readonly start: Place;
+  readonly end?: Place;
+}
+
+/**
+ * Where a served judge turn reads. The judge's history carries instants and no
+ * place in the journal, so one sharing an instant with the end of the turn it
+ * ruled on reads right after it.
+ */
+function servedPlace(card: CardGathering, turn: number, at: string): Place {
+  const ruled = card.workers.get(turn)?.end;
+  return [Date.parse(at), ruled === undefined ? 0 : ruled[1] + 0.5];
+}
+
+/** The rulings a judge conversation serves, each at the time it was made. */
 function servedRulings(
   card: CardGathering,
   conversation: JudgeConversation,
   lastWorker: number | undefined,
-): {
-  readonly turn: number;
-  readonly group: Omit<TurnGroup, "id" | "entries"> & { readonly key: string };
-}[] {
-  const placed: {
-    turn: number;
-    group: Omit<TurnGroup, "id" | "entries"> & { key: string };
-  }[] = [];
+): PlacedRuling[] {
+  const placed: PlacedRuling[] = [];
   let supervisors = 0;
   for (const turn of conversation.turns) {
     const kind = turn.judge?.kind;
@@ -824,12 +844,18 @@ function servedRulings(
     const number =
       ruled ??
       (kind === "supervisor" ? supervisors : (lastWorker ?? supervisors));
-    const read = transcribed(turn)
+    const said = transcribed(turn);
+    const read = said
       ? judgeRows(turn, card.settledVerdict)
       : missingHistory(card, number, turn, card.settledVerdict);
     placed.push({
-      turn: number,
-      group: {
+      start: servedPlace(card, number, turn.startedAt ?? turn.timestamp),
+      // A turn whose history is gone is served with no more than its start.
+      end:
+        (said ? undefined : card.rulings.get(number)?.end) ??
+        servedPlace(card, number, turn.timestamp),
+      rows: read.rows,
+      head: {
         key: turn.id,
         role: kind,
         turn: number,
@@ -839,7 +865,6 @@ function servedRulings(
           ? {}
           : { startedAt: turn.startedAt }),
         endedAt: turn.timestamp,
-        rows: read.rows,
       },
     });
   }
@@ -873,18 +898,21 @@ function missingHistory(
 }
 
 /** The journal's own rulings, for a dispatch whose judge conversation is not read. */
-function journalRulings(card: CardGathering) {
-  return [...card.rulings.entries()]
-    .sort(([left], [right]) => left - right)
-    .map(([turn, held]) => {
-      const rows = held.rows.map((row) => journalRow(row));
-      const first = held.rows[0];
-      const text =
-        first?.rowKind === "event" ? first.event.description : undefined;
-      const ruling = text === undefined ? undefined : readRuling(text);
-      return {
-        turn,
-        group: {
+function journalRulings(card: CardGathering): PlacedRuling[] {
+  return [...card.rulings.entries()].flatMap(([turn, held]) => {
+    const first = held.rows[0];
+    const start =
+      held.start ?? (first === undefined ? held.end : card.placeOf(first));
+    if (start === undefined) return [];
+    const text =
+      first?.rowKind === "event" ? first.event.description : undefined;
+    const ruling = text === undefined ? undefined : readRuling(text);
+    return [
+      {
+        start,
+        ...(held.end === undefined ? {} : { end: held.end }),
+        rows: held.rows.map((row) => journalRow(row)),
+        head: {
           key: `journal.${turn}`,
           role: "supervisor" as const,
           turn,
@@ -896,98 +924,283 @@ function journalRulings(card: CardGathering) {
             ? {}
             : { startedAt: held.startedAt }),
           ...(held.endedAt === undefined ? {} : { endedAt: held.endedAt }),
-          rows,
         },
-      };
-    });
+      },
+    ];
+  });
 }
 
-function filtered(
-  rows: readonly ListRow[],
-  hidden: ReadonlySet<EventType>,
-): ListRow[] {
-  return hidden.size === 0
-    ? [...rows]
-    : rows.filter((row) => !hidden.has(row.type));
+/** One thing the list places: a row outside every card, or a piece of a card. */
+type Item =
+  | {
+      readonly place: Place;
+      readonly kind: "outside";
+      readonly row: TimelineRow;
+    }
+  | {
+      readonly place: Place;
+      readonly kind: "open" | "close";
+      readonly card: GatheredCard;
+      readonly head: TurnHead;
+    }
+  | {
+      readonly place: Place;
+      readonly kind: "row";
+      readonly card: GatheredCard;
+      /** Absent for a record naming no turn. */
+      readonly head?: TurnHead;
+      readonly row: ListRow;
+    };
+
+/** One dispatch gathered, and what every card of it says. */
+interface GatheredCard {
+  readonly shared: Omit<
+    DispatchCard,
+    "id" | "continued" | "startedAt" | "groups"
+  >;
+  readonly items: readonly Item[];
 }
 
-function buildCard(
+/** One dispatch's turns, rulings and loose records, each at its place. */
+function gatherItems(
   card: CardGathering,
   judge: JudgeRead | undefined,
-  hidden: ReadonlySet<EventType>,
-  every: ListRow[],
-): DispatchCard {
-  const id = card.dispatch.id;
-  const groups: TurnGroup[] = [];
-  const keep = (
-    group: Omit<TurnGroup, "id" | "rows" | "entries"> & {
-      readonly key: string;
-      readonly rows: readonly ListRow[];
+): GatheredCard {
+  const items: Item[] = [];
+  const made: GatheredCard = {
+    shared: {
+      dispatch: card.dispatch.id,
+      label: card.dispatch.label,
+      turns: card.workers.size,
+      ...(card.conversation === undefined
+        ? {}
+        : { conversation: card.conversation }),
+      judgeStamp: `${card.supervisorEnds}|${card.settled === true ? "settled" : "live"}`,
+      judged:
+        card.rulings.size > 0 ||
+        card.judgeSession === true ||
+        card.settledVerdict !== undefined,
     },
-  ) => {
-    every.push(...group.rows);
-    const rows = filtered(group.rows, hidden);
-    // A group the filter emptied goes with its rows; one that holds nothing yet
-    // is a turn still starting, and stays.
-    if (rows.length === 0 && group.rows.length > 0) return;
-    const { key, ...rest } = group;
-    groups.push({
-      ...rest,
-      id: `${id}~${key}`,
-      rows,
-      entries: groupEntries(rows),
-    });
+    items,
   };
-  keep({
-    key: "session",
-    role: "session",
-    ...(card.startedAt === "" ? {} : { startedAt: card.startedAt }),
-    rows: card.session.map((row) => journalRow(row)),
-  });
+  const place = (
+    head: TurnHead,
+    rows: readonly ListRow[],
+    start: Place | undefined,
+    end: Place | undefined,
+  ) => {
+    if (start !== undefined)
+      items.push({ kind: "open", place: start, card: made, head });
+    for (const row of rows)
+      items.push({
+        kind: "row",
+        place: listPlace(row, start, end, card.placeOf),
+        card: made,
+        head,
+        row,
+      });
+    if (end !== undefined)
+      items.push({ kind: "close", place: end, card: made, head });
+  };
   const workers = [...card.workers.entries()].sort(([a], [b]) => a - b);
-  const lastWorker = workers.at(-1)?.[0];
+  for (const [turn, held] of workers)
+    place(
+      {
+        key: `worker.${turn}`,
+        role: "worker",
+        turn,
+        ...(held.opener === undefined ? {} : { opener: held.opener }),
+        ...(held.startedAt === undefined ? {} : { startedAt: held.startedAt }),
+        ...(held.endedAt === undefined ? {} : { endedAt: held.endedAt }),
+        ...(held.sealedUsage === undefined
+          ? {}
+          : { sealedUsage: held.sealedUsage }),
+      },
+      workerRows(held.rows),
+      held.start,
+      held.end,
+    );
   const rulings =
     judge?.state === "served"
-      ? servedRulings(card, judge.conversation, lastWorker)
+      ? servedRulings(card, judge.conversation, workers.at(-1)?.[0])
       : journalRulings(card);
-  const placed = new Set<number>();
-  for (const [turn, held] of workers) {
-    keep({
-      key: `worker.${turn}`,
-      role: "worker",
-      turn,
-      ...(held.opener === undefined ? {} : { opener: held.opener }),
-      ...(held.startedAt === undefined ? {} : { startedAt: held.startedAt }),
-      ...(held.endedAt === undefined ? {} : { endedAt: held.endedAt }),
-      ...(held.sealedUsage === undefined
-        ? {}
-        : { sealedUsage: held.sealedUsage }),
-      rows: workerRows(held.rows),
+  for (const { head, rows, start, end } of rulings)
+    place(head, rows, start, end);
+  for (const row of card.loose)
+    items.push({
+      kind: "row",
+      place: card.placeOf(row),
+      card: made,
+      row: journalRow(row),
     });
-    rulings.forEach((ruling, index) => {
-      if (ruling.turn !== turn) return;
-      placed.add(index);
-      keep(ruling.group);
-    });
+  return made;
+}
+
+/**
+ * Where a turn's row reads: at its own record's place. A judge's steps are stamped
+ * by nothing, so they read where its turn began, in the order it took them, and its
+ * ruling where the turn ended.
+ */
+function listPlace(
+  row: ListRow,
+  start: Place | undefined,
+  end: Place | undefined,
+  placeOf: CardGathering["placeOf"],
+): Place {
+  if (row.row.rowKind === "event" && !row.id.startsWith(ITEM_MARK))
+    return placeOf(row.row);
+  const at = Date.parse(row.row.startedAt);
+  if (end !== undefined && at === end[0]) return end;
+  return start ?? [at, 0];
+}
+
+/** A run of items one card or one stretch between cards holds, being filled. */
+type OpenSegment =
+  | { readonly kind: "rows"; readonly rows: TimelineRow[] }
+  | {
+      readonly kind: "card";
+      readonly card: GatheredCard;
+      readonly continued: boolean;
+      readonly startedAt: number;
+      readonly groups: OpenGroup[];
+    };
+
+interface OpenGroup {
+  readonly head: TurnHead;
+  readonly continued: boolean;
+  readonly at: number;
+  readonly rows: ListRow[];
+}
+
+/** The turns under way in one dispatch as the list is walked, latest last. */
+function underWay(open: TurnHead[], ended: Set<TurnHead>, item: Item): void {
+  if (item.kind === "outside" || item.kind === "row") {
+    // A turn whose start this window does not hold is under way from its first row.
+    if (
+      item.kind === "row" &&
+      item.head !== undefined &&
+      !ended.has(item.head) &&
+      !open.some(({ key }) => key === item.head?.key)
+    )
+      open.push(item.head);
+    return;
   }
-  // A ruling on a turn this window does not hold still reads, after the rest.
-  rulings.forEach((ruling, index) => {
-    if (!placed.has(index)) keep(ruling.group);
-  });
+  if (item.kind === "close") ended.add(item.head);
+  const { head } = item;
+  const kept = open.filter(
+    ({ key, role }) =>
+      key !== head.key &&
+      // A worker turn no record closed ends where the next begins.
+      !(item.kind === "open" && head.role === "worker" && role === "worker"),
+  );
+  open.splice(0, open.length, ...kept, ...(item.kind === "open" ? [head] : []));
+}
+
+/** The items, in order, as the cards and the stretches between them. */
+function segmentsOf(
+  items: readonly Item[],
+  hidden: ReadonlySet<EventType>,
+): OpenSegment[] {
+  const segments: OpenSegment[] = [];
+  const open = new Map<GatheredCard, TurnHead[]>();
+  const ended = new Set<TurnHead>();
+  const begun = new Set<string>();
+  // A group the filter emptied goes with its rows; one that holds nothing yet is a
+  // turn still starting, and stays.
+  const emptied = new Set<TurnHead>();
+  if (hidden.size > 0) {
+    const kept = new Set<TurnHead>();
+    for (const item of items) {
+      if (item.kind !== "row" || item.head === undefined) continue;
+      emptied.add(item.head);
+      if (!hidden.has(item.row.type)) kept.add(item.head);
+    }
+    for (const head of kept) emptied.delete(head);
+  }
+  for (const item of items) {
+    if (item.kind === "outside") {
+      if (hidden.has(item.row.type)) continue;
+      const last = segments.at(-1);
+      if (last?.kind === "rows") last.rows.push(item.row);
+      else segments.push({ kind: "rows", rows: [item.row] });
+      continue;
+    }
+    const { card } = item;
+    const turns = open.get(card) ?? [];
+    open.set(card, turns);
+    underWay(turns, ended, item);
+    if (item.kind === "close") continue;
+    if (item.kind === "row" && hidden.has(item.row.type)) continue;
+    if (item.kind === "open" && emptied.has(item.head)) continue;
+    const head = item.head ??
+      turns.findLast((turn) => !emptied.has(turn)) ?? {
+        key: "session",
+        role: "session" as const,
+      };
+    const at = item.place[0];
+    let segment = segments.at(-1);
+    if (segment?.kind !== "card" || segment.card !== card) {
+      segment = {
+        kind: "card",
+        card,
+        continued: begun.has(card.shared.dispatch),
+        startedAt: at,
+        groups: [],
+      };
+      begun.add(card.shared.dispatch);
+      segments.push(segment);
+    }
+    let group = segment.groups.at(-1);
+    if (group?.head.key !== head.key) {
+      const key = `${card.shared.dispatch}${ITEM_MARK}${head.key}`;
+      group = { head, continued: begun.has(key), at, rows: [] };
+      begun.add(key);
+      segment.groups.push(group);
+    }
+    if (item.kind === "row") group.rows.push(item.row);
+  }
+  return segments;
+}
+
+/** A gathered card as the list draws it. */
+function drawnCard(
+  segment: Extract<OpenSegment, { kind: "card" }>,
+): DispatchCard {
+  const { shared } = segment.card;
+  // A later part is named after the first thing it holds, so records appended to it
+  // leave its name, and what the reader did to it, alone.
+  const named = (key: string, continued: boolean, first: string | undefined) =>
+    continued ? `${key}${ITEM_MARK}${first ?? "open"}` : key;
   return {
-    id,
-    label: card.dispatch.label,
-    startedAt: card.startedAt,
-    turns: workers.length,
-    groups,
-    ...(card.conversation === undefined
-      ? {}
-      : { conversation: card.conversation }),
-    judgeStamp: `${card.supervisorEnds}|${card.settled === true ? "settled" : "live"}`,
-    judged:
-      card.rulings.size > 0 ||
-      card.judgeSession === true ||
-      card.settledVerdict !== undefined,
+    ...shared,
+    id: named(
+      shared.dispatch,
+      segment.continued,
+      segment.groups[0]?.rows[0]?.id ?? segment.groups[0]?.head.opener,
+    ),
+    continued: segment.continued,
+    startedAt: new Date(segment.startedAt).toISOString(),
+    groups: segment.groups.map(({ head, continued, at, rows }): TurnGroup => {
+      const { key, opener, sealedUsage, ...rest } = head;
+      const session = head.role === "session";
+      return {
+        ...rest,
+        id: named(
+          `${shared.dispatch}${ITEM_MARK}${key}`,
+          continued,
+          rows[0]?.id,
+        ),
+        // Each stretch between turns is a stretch of its own, not the rest of one.
+        continued: continued && !session,
+        ...(continued || session
+          ? { startedAt: new Date(at).toISOString() }
+          : {}),
+        ...(continued || opener === undefined ? {} : { opener }),
+        ...(continued || sealedUsage === undefined ? {} : { sealedUsage }),
+        rows,
+        entries: groupEntries(rows),
+      };
+    }),
   };
 }
 
@@ -1013,86 +1226,76 @@ function inCard(row: TimelineRow): boolean {
 const quiet = (row: TimelineRow): boolean => !inCard(row);
 
 /**
- * The event list of one node: its dispatches as cards of turns, and every record
- * outside a dispatch as the quiet rows between them.
+ * The event list of one node, oldest first: its dispatches as cards of turns, and
+ * every record outside a dispatch as the quiet rows between them. A record made
+ * inside a dispatch's time and outside its session ends the card, which continues
+ * after it.
  *
- * `judges` is each card's served judge conversation, by the card's id.
+ * `judges` is each dispatch's served judge conversation, by the dispatch's id.
  */
 export function dispatchList(
   tree: readonly TimelineRow[],
   judges: ReadonlyMap<string, JudgeRead>,
   hidden: ReadonlySet<EventType>,
 ): DispatchList {
-  const chronological: (
-    | { kind: "card"; card: CardGathering; members: TimelineRow[] }
-    | { kind: "rows"; rows: TimelineRow[] }
-  )[] = [];
-  const cards = new Map<
+  const items: Item[] = [];
+  const members = new Map<
     string,
-    { card: CardGathering; members: TimelineRow[] }
+    { readonly dispatch: DispatchGroup; readonly rows: TimelineRow[] }
   >();
-  for (const top of joinRows(tree)) {
-    if (top.dispatch === undefined || quiet(top)) {
-      const last = chronological.at(-1);
-      const row = top.dispatch === undefined ? top : withoutDispatch(top);
-      if (last?.kind === "rows") last.rows.push(row);
-      else chronological.push({ kind: "rows", rows: [row] });
-      continue;
-    }
-    const members = flattenRows([top]).filter((row) => !quiet(row));
-    const quietMembers = flattenRows([top]).filter(quiet);
-    const held = cards.get(top.dispatch.id);
-    if (held === undefined) {
-      const made = {
-        card: {
-          dispatch: top.dispatch,
-          startedAt: top.startedAt,
-          session: [],
-          workers: new Map(),
-          rulings: new Map(),
-          supervisorEnds: 0,
-        } satisfies CardGathering,
-        members,
-      };
-      cards.set(top.dispatch.id, made);
-      chronological.push({ kind: "card", ...made });
-    } else held.members.push(...members);
-    if (quietMembers.length > 0)
-      chronological.push({
-        kind: "rows",
-        rows: quietMembers.map(withoutDispatch),
-      });
-  }
-  const every: ListRow[] = [];
-  const held: string[] = [];
   const counts = new Map<EventType, number>();
-  const segments: ListSegment[] = [];
-  for (const part of chronological) {
-    if (part.kind === "rows") {
-      for (const row of flattenRows(part.rows))
-        counts.set(row.type, (counts.get(row.type) ?? 0) + 1);
-      segments.push({
-        kind: "rows",
-        id: part.rows[0]?.id ?? "rows",
-        rows: part.rows,
+  const count = (type: EventType) =>
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  const held: string[] = [];
+  const listed = joinRows(inTimeOrder(tree));
+  const placed = new Map(listed.map(({ id }, at) => [id, at]));
+  const placeOf = (row: TimelineRow): Place => [
+    Date.parse(row.startedAt),
+    placed.get(row.id) ?? listed.length,
+  ];
+  for (const row of listed) {
+    if (row.dispatch === undefined || quiet(row)) {
+      count(row.type);
+      items.push({
+        kind: "outside",
+        place: placeOf(row),
+        row: row.dispatch === undefined ? row : withoutDispatch(row),
       });
       continue;
     }
-    gatherCard(part.card, part.members);
-    for (const member of part.members)
-      held.push(member.id, ...(member.aliases ?? []));
-    const before = every.length;
-    const card = buildCard(
-      part.card,
-      judges.get(part.card.dispatch.id),
-      hidden,
-      every,
-    );
-    for (const row of every.slice(before))
-      counts.set(row.type, (counts.get(row.type) ?? 0) + 1);
-    segments.push({ kind: "card", card });
+    held.push(row.id, ...(row.aliases ?? []));
+    const card = members.get(row.dispatch.id);
+    if (card === undefined)
+      members.set(row.dispatch.id, { dispatch: row.dispatch, rows: [row] });
+    else card.rows.push(row);
   }
-  return { segments: segments.reverse(), counts, rows: every, held };
+  const rows: ListRow[] = [];
+  for (const { dispatch, rows: own } of members.values()) {
+    const card = gatherItems(
+      gatherCard(dispatch, own, placeOf),
+      judges.get(dispatch.id),
+    );
+    for (const item of card.items) {
+      items.push(item);
+      if (item.kind !== "row") continue;
+      rows.push(item.row);
+      count(item.row.type);
+    }
+  }
+  items.sort(
+    ({ place: left }, { place: right }) =>
+      left[0] - right[0] || left[1] - right[1],
+  );
+  return {
+    segments: segmentsOf(items, hidden).map((segment) =>
+      segment.kind === "rows"
+        ? { ...segment, id: segment.rows[0]?.id ?? "rows" }
+        : { kind: "card", card: drawnCard(segment) },
+    ),
+    counts,
+    rows,
+    held,
+  };
 }
 
 function withoutDispatch(row: TimelineRow): TimelineRow {
@@ -1106,30 +1309,31 @@ function withoutDispatch(row: TimelineRow): TimelineRow {
 }
 
 /**
- * Which groups are open before the reader opens or folds any: the newest
- * dispatch's newest worker turn and the rulings on it, and nothing else.
+ * Which groups are open before the reader opens or folds any: every part of the
+ * newest dispatch's newest worker turn and of the rulings on it. While the node is
+ * still running the list's last group is open too, so its newest record is in view.
  */
-export function openByDefault(list: DispatchList): ReadonlySet<string> {
-  const newest = list.segments
-    .flatMap((segment) => (segment.kind === "card" ? [segment.card] : []))
-    .reduce<DispatchCard | undefined>(
-      (latest, card) =>
-        latest === undefined ||
-        Date.parse(card.startedAt) > Date.parse(latest.startedAt)
-          ? card
-          : latest,
-      undefined,
-    );
-  if (newest === undefined) return new Set();
-  const last = newest.groups.findLast((group) => group.role === "worker")?.turn;
-  return new Set(
-    newest.groups
-      .filter(
-        (group) =>
-          last !== undefined && group.role !== "session" && group.turn === last,
-      )
-      .map(({ id }) => id),
+export function openByDefault(
+  list: DispatchList,
+  live = false,
+): ReadonlySet<string> {
+  const cards = list.segments.flatMap((segment) =>
+    segment.kind === "card" ? [segment.card] : [],
   );
+  const newest = cards.findLast((card) => !card.continued)?.dispatch;
+  const groups = cards
+    .filter((card) => card.dispatch === newest)
+    .flatMap((card) => card.groups);
+  const last = Math.max(
+    ...groups.map((group) => (group.role === "worker" ? (group.turn ?? 0) : 0)),
+  );
+  const newestGroup = live ? cards.at(-1)?.groups.at(-1) : undefined;
+  return new Set([
+    ...groups
+      .filter((group) => group.role !== "session" && group.turn === last)
+      .map(({ id }) => id),
+    ...(newestGroup === undefined ? [] : [newestGroup.id]),
+  ]);
 }
 
 /** The group holding the row an address names, so a folded one opens on it. */
@@ -1168,6 +1372,54 @@ export function blockHolding(
 
 /** How many entries an open group shows before the reader asks for the rest. */
 export const GROUP_ROW_LIMIT = 8;
+
+/** Where a group read from its newest rows back starts. */
+export interface Tail {
+  readonly group: string;
+  readonly row: string;
+}
+
+/** The newest group's last rows, as many as a group shows: a live list's end. */
+export function newestTail(list: DispatchList): Tail | undefined {
+  const last = list.segments.findLast((segment) => segment.kind === "card");
+  const group = last?.kind === "card" ? last.card.groups.at(-1) : undefined;
+  const entry = group?.entries.at(-GROUP_ROW_LIMIT) ?? group?.entries[0];
+  if (group === undefined || entry === undefined) return undefined;
+  const row = entry.kind === "row" ? entry.row : entry.members[0];
+  return row === undefined ? undefined : { group: group.id, row: row.id };
+}
+
+/**
+ * Which of a group's entries are shown: its first few, or — read from its newest
+ * rows back — every one from the row `from` names.
+ */
+export function shownEntries(
+  group: TurnGroup,
+  from: string | undefined,
+): readonly [start: number, end: number] {
+  const start =
+    from === undefined
+      ? -1
+      : group.entries.findIndex((entry) =>
+          entry.kind === "row"
+            ? entry.row.id === from
+            : entry.members.some((row) => row.id === from),
+        );
+  return start < 0 ? [0, GROUP_ROW_LIMIT] : [start, group.entries.length];
+}
+
+/** How many rows some of a group's entries hold. */
+export function rowsHeld(entries: readonly GroupEntry[]): number {
+  return entries.reduce(
+    (total, entry) => total + (entry.kind === "row" ? 1 : entry.members.length),
+    0,
+  );
+}
+
+/** What a card is called: its dispatch, and that it is the rest of it. */
+export function cardTitle(card: DispatchCard): string {
+  return card.continued ? `${card.label}, continued` : card.label;
+}
 
 /** What a group's header calls it. */
 export function groupTitle(group: TurnGroup): string {

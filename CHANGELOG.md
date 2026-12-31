@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.6...v0.103.0) - 2026-12-31
+
+### Added
+
+- *(dag-ui)* [**breaking**] show the run a step launched, on the step and nested in the navigation ([#1030](https://github.com/nickderobertis/onepipeline-ui/pull/1030))
+
 ## [0.102.6](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.5...v0.102.6) - 2026-12-31
 
 ### Added

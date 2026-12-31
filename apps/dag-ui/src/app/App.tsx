@@ -52,6 +52,7 @@ import { RulesPage } from "../features/llmlint";
 import { RunNavigation } from "../features/navigation/RunNavigation";
 import { useNavigationDrawer } from "../features/navigation/useNavigationDrawer";
 import { ProjectPage } from "../features/projects/ProjectPage";
+import { ConnectionStatus, ConnectionToast } from "../features/runs/Connection";
 import { useDagTelemetry } from "../features/runs/useDagTelemetry";
 import {
   HostShutdownButtons,
@@ -403,28 +404,39 @@ export function App({
         )}
       </div>
       {views}
-      {!rulesPage.active && (
+      {(!rulesPage.active || telemetry.lost) && (
         <div className="main-updates">
-          <UpdateSetting
-            caption="Updates"
-            name="Main area updates"
-            onChange={updates.setMain}
-            setting={updates.main}
-            waiting={telemetry.mainWaiting}
-          />
-          <Button
-            onClick={() => {
-              setHostRefresh((value) => value + 1);
-              telemetry.refresh();
-              // The status is read on request, never on a change: Refresh is one.
-              if (!runless) control.reread();
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <RefreshCw size={14} /> Refresh
-          </Button>
+          {telemetry.lost && (
+            <ConnectionStatus
+              {...(telemetry.lastUpdated === undefined
+                ? {}
+                : { lastUpdated: telemetry.lastUpdated })}
+            />
+          )}
+          {!rulesPage.active && (
+            <>
+              <UpdateSetting
+                caption="Updates"
+                name="Main area updates"
+                onChange={updates.setMain}
+                setting={updates.main}
+                waiting={telemetry.mainWaiting}
+              />
+              <Button
+                onClick={() => {
+                  setHostRefresh((value) => value + 1);
+                  telemetry.refresh();
+                  // The status is read on request, never on a change: Refresh is one.
+                  if (!runless) control.reread();
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <RefreshCw size={14} /> Refresh
+              </Button>
+            </>
+          )}
         </div>
       )}
     </section>
@@ -473,11 +485,6 @@ export function App({
             </Button>
           </AlertDescription>
         </Alert>
-      )}
-      {telemetry.notice && (
-        <p className="live-notice" role="status">
-          {telemetry.notice}
-        </p>
       )}
       <ShutdownStatus
         label="Shutdown of the entire host"
@@ -748,6 +755,15 @@ export function App({
                 </Tabs>
               )}
             </main>
+            {telemetry.connection !== undefined && (
+              <ConnectionToast
+                message={telemetry.connection}
+                onClose={telemetry.dismissConnection}
+                {...(telemetry.lastUpdated === undefined
+                  ? {}
+                  : { lastUpdated: telemetry.lastUpdated })}
+              />
+            )}
             {historyLoading && historyFailed === undefined && (
               <p className="history-loading" role="status">
                 {HISTORY_LOADING_TEXT}

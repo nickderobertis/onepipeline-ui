@@ -130,9 +130,14 @@ export async function nodeTimelineHeld(page: Page): Promise<void> {
  * run's other records, arrive when a person asks for them.
  */
 export async function loadRunRecords(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: "Load the run's own records" })
-    .click();
+  const load = page.getByRole("button", { name: "Load the run's own records" });
+  // A run still under way reads its newest records as it opens, and offers the rest
+  // only where there are more.
+  const listed = page
+    .getByRole("region", { name: "Run events" })
+    .getByRole("article");
+  await expect(load.or(listed).first()).toBeAttached();
+  if ((await load.count()) > 0) await load.click();
 }
 
 /**
@@ -152,7 +157,7 @@ export async function openRepeatedLoops(page: Page): Promise<void> {
  */
 export const turnGroups = (scope: Locator): Locator =>
   scope.getByRole("region", {
-    name: /^(Session|Worker turn|Judge ruling on turn|Final verdict on turn)( \d+)?( · .+)?$/u,
+    name: /^(Session|Worker turn|Judge ruling on turn|Final verdict on turn)( \d+)?( · .+?)?(, continued)?$/u,
   });
 
 /**
@@ -164,6 +169,18 @@ export const turnGroupToggle = (group: Locator): Locator =>
     .getByRole("button", { expanded: true })
     .or(group.getByRole("button", { expanded: false }))
     .first();
+
+/**
+ * Every card of the node's dispatch `n`, oldest first: the one it opens in, and each
+ * that continues it after a record made outside it.
+ */
+export const dispatchCards = (scope: Locator | Page, n: number): Locator =>
+  scope.getByRole("region", {
+    name: new RegExp(`^Dispatch ${n}(, continued)?$`, "u"),
+  });
+
+/** The control for a turn's rows not shown: after its first ones, or before its newest. */
+export const SHOW_REST = /^Show \d+ (more|earlier)$/;
 
 /**
  * Open every folded turn of a node's event list, and show every row of each, as
@@ -183,7 +200,7 @@ export async function unfoldTurns(page: Page): Promise<void> {
       await toggle.press("Enter");
   }
   const more = list
-    .getByRole("button", { name: /^Show \d+ more$/ })
+    .getByRole("button", { name: SHOW_REST })
     .filter({ visible: true });
   while ((await more.count()) > 0) await more.first().press("Enter");
 }
@@ -202,11 +219,13 @@ export async function revealRow(row: Locator): Promise<void> {
   // llmlint: ignore-end[e2e_uses_accessible_selectors]
   const head = turnGroupToggle(group);
   if ((await head.getAttribute("aria-expanded")) === "false")
-    await head.click();
-  const more = group.getByRole("button", { name: /^Show \d+ more$/ });
-  if (!(await row.isVisible()) && (await more.count()) > 0) await more.click();
+    await head.press("Enter");
+  const more = group.getByRole("button", { name: SHOW_REST });
+  if (!(await row.isVisible()) && (await more.count()) > 0)
+    await more.press("Enter");
   const all = block.getByRole("button", { name: /^Show all \d+$/ });
-  if (!(await row.isVisible()) && (await all.count()) > 0) await all.click();
+  if (!(await row.isVisible()) && (await all.count()) > 0)
+    await all.press("Enter");
 }
 
 /**

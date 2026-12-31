@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  CornerLeftUp,
   Gavel,
   Power,
   SquareArrowOutUpRight,
@@ -9,11 +10,12 @@ import { memo, useCallback, useMemo } from "react";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
 import {
+  cardTitle,
   type DispatchCard,
-  entryRows,
-  GROUP_ROW_LIMIT,
   groupTitle,
   type ListRow,
+  rowsHeld,
+  shownEntries,
   type TurnGroup,
 } from "./dispatch-list";
 import { CycleBlock } from "./EventList";
@@ -31,6 +33,8 @@ export interface GroupState {
   readonly isOpen: (group: TurnGroup) => boolean;
   readonly onToggle: (group: TurnGroup, open: boolean) => void;
   readonly widened: ReadonlySet<string>;
+  /** The first row shown of a group read from its newest rows back. */
+  readonly from: ReadonlyMap<string, string>;
   readonly onWiden: (group: TurnGroup) => void;
   /** Which repeat blocks are open into every row they stand for. */
   readonly openBlocks: ReadonlySet<string>;
@@ -39,7 +43,8 @@ export interface GroupState {
 
 /**
  * One dispatch, read as its turns: headed `Dispatch N` with when it began and how
- * many worker turns it took, and each turn a group that folds.
+ * many worker turns it took, and each turn a group that folds. A card another
+ * record cut in two is followed by one marked as the rest of the same dispatch.
  */
 export function DispatchCardView({
   card,
@@ -61,17 +66,31 @@ export function DispatchCardView({
   readonly selectedItemId?: string;
 }) {
   return (
-    <section aria-label={card.label} className="dispatch-card">
+    <section
+      aria-label={cardTitle(card)}
+      className="dispatch-card"
+      data-continued={card.continued}
+    >
       <header className="dispatch-card-head">
         <h3>{card.label}</h3>
+        {card.continued && <ContinuedMark />}
         <span className="dispatch-card-meta">
-          <Timestamp at={card.startedAt} /> ·{" "}
-          {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
+          {card.continued ? (
+            <>
+              same dispatch, from <Timestamp at={card.startedAt} />
+            </>
+          ) : (
+            <>
+              <Timestamp at={card.startedAt} /> ·{" "}
+              {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
+            </>
+          )}
         </span>
       </header>
       {card.groups.map((group) => (
         <TurnGroupView
           dispatch={card.label}
+          from={groups.from.get(group.id)}
           group={group}
           key={group.id}
           onOpen={onOpen}
@@ -90,6 +109,16 @@ export function DispatchCardView({
   );
 }
 
+/** Says that a card or a turn is the rest of the one above the record between them. */
+function ContinuedMark() {
+  return (
+    <span className="continued-mark">
+      <CornerLeftUp aria-hidden="true" size={10} />
+      continued
+    </span>
+  );
+}
+
 /** Each kind a group's rows are, with how many rows are of it, in first-seen order. */
 function kindCounts(rows: readonly ListRow[]) {
   const counts = new Map<RowLabelKind, number>();
@@ -100,6 +129,7 @@ function kindCounts(rows: readonly ListRow[]) {
 
 function TurnGroupView({
   dispatch,
+  from,
   group,
   open,
   onToggle,
@@ -114,6 +144,7 @@ function TurnGroupView({
 }: {
   /** The dispatch the turn is of, which each of its rows names. */
   readonly dispatch: string;
+  readonly from: string | undefined;
   readonly group: TurnGroup;
   readonly open: boolean;
   readonly onToggle: (group: TurnGroup, open: boolean) => void;
@@ -136,16 +167,21 @@ function TurnGroupView({
   const counts = useMemo(() => kindCounts(group.rows), [group.rows]);
   // Cut by entries, and counted by the rows those entries hold: a block past the
   // cut is every row it stands for.
-  const rest = widened
-    ? 0
-    : group.entries
-        .slice(GROUP_ROW_LIMIT)
-        .reduce((total, entry) => total + entryRows(entry), 0);
+  const [start, end] = widened
+    ? [0, group.entries.length]
+    : shownEntries(group, from);
+  const earlier = rowsHeld(group.entries.slice(0, start));
+  const rest = rowsHeld(group.entries.slice(end));
   const duration =
-    group.startedAt === undefined || group.endedAt === undefined
+    group.continued ||
+    group.startedAt === undefined ||
+    group.endedAt === undefined
       ? undefined
       : Date.parse(group.endedAt) - Date.parse(group.startedAt);
-  const named = group.word === undefined ? title : `${title} · ${group.word}`;
+  const named = [
+    group.word === undefined ? title : `${title} · ${group.word}`,
+    ...(group.continued ? ["continued"] : []),
+  ].join(", ");
   return (
     <section
       aria-current={
@@ -177,6 +213,7 @@ function TurnGroupView({
           {group.word !== undefined && (
             <span className="turn-group-word">· {group.word}</span>
           )}
+          {group.continued && <ContinuedMark />}
           {!open && counts.length > 0 && (
             <span className="turn-group-counts">
               {counts.map(([kind, count]) => (
@@ -223,8 +260,17 @@ function TurnGroupView({
           long node's thousands of unseen labels, glyphs and times weighing on
           its page. */}
       <div className="turn-group-rows" hidden={!open}>
+        {open && earlier > 0 && (
+          <button
+            className="turn-group-more"
+            onClick={() => onWiden(group)}
+            type="button"
+          >
+            Show {earlier} earlier
+          </button>
+        )}
         {group.entries.map((entry, at) => {
-          const shown = open && (widened || at < GROUP_ROW_LIMIT);
+          const shown = open && at >= start && at < end;
           const row = (listed: ListRow, visible: boolean) => (
             <GroupRow
               dispatch={dispatch}

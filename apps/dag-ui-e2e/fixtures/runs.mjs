@@ -9402,6 +9402,113 @@ export function judgeTurnsFacts() {
   return JUDGE_TURNS;
 }
 
+// The event-order corpus: one live run whose node was dispatched twice, the second
+// dispatch's worker still in its first turn. Others record throughout: checks the
+// node made inside a worker's turn, inside a ruling and between the two dispatches,
+// and records of the run's own beside every one of them — two of them made at the
+// instant of the record before. The run is long enough that neither the node's list
+// nor the run's fits a screen. `dag-ui-event-order.spec.ts` reads it and appends to it.
+
+const EVENT_ORDER = {
+  run: "dag-ui-event-order",
+  node: "woven",
+  streams: ["node-scope-1794000000021-4721", "node-scope-1794000000022-4722"],
+};
+
+export function buildEventOrderRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const { run: runId, node, streams } = EVENT_ORDER;
+  const store = join(root, "..", "event-order-history");
+  const start = now() - 20 * 60 * 1000;
+  const { dir, journal } = plannedRun(
+    root,
+    runId,
+    [[node, "Weave the two halves together."]],
+    start,
+  );
+  for (const stream of streams) declareGraph(root, stream, ["worker"]);
+  const run = { run_id: runId };
+  // A word for each list, since every other letter of one can repeat.
+  const nodeLetters = squareFree(40);
+  const runLetters = squareFree(40);
+  // One record of the node's and one of the run's, `seconds` after `from`.
+  const others = (from, seconds) => {
+    for (const second of seconds) {
+      journal.at = from + second * 1_000 - 1_000;
+      emitVaried(journal, nodeLetters.shift(), { ...run, node });
+      journal.at -= 1_000;
+      emitVaried(journal, runLetters.shift(), run);
+    }
+  };
+  const dispatched = (attempt) =>
+    journal
+      .advance(1)
+      .emit(
+        "pipeline",
+        "node-dispatched",
+        { ...run, node, persona: "engineer" },
+        { attempt, persona: "engineer" },
+      );
+  const dispatch = (n) =>
+    new JudgedDispatch({
+      store,
+      dispatch: n,
+      start: journal.at + 1_000,
+      run: runId,
+      node,
+      stream: streams[n - 1],
+    });
+
+  dispatched(1);
+  const first = dispatch(1);
+  first.started();
+  const turnAt = first.journal.at;
+  first.workerTurn(1, { reads: 4 });
+  const rulingAt = first.journal.at;
+  first.supervisorTurn(
+    1,
+    '{"completion":false,"message":"Weave the second half as well."}',
+  );
+  first.workerTurn(2);
+  first.supervisorTurn(
+    2,
+    '{"completion":true,"reason":"Both halves are woven."}',
+  );
+  first.settle(dir, 2, JT_CRITERIA(false));
+  const settledAt = first.journal.at;
+  // Inside the worker's turn, inside the ruling, then after the dispatch settled.
+  others(turnAt, [6, 9]);
+  others(rulingAt, [8, 14]);
+  others(settledAt, [3, 5, 9]);
+
+  journal
+    .advance(1)
+    .emit(
+      "pipeline",
+      "retry-requested",
+      { ...run, node },
+      { reason: "a criterion was not met" },
+    );
+  dispatched(2);
+  const second = dispatch(2);
+  second.started();
+  const liveAt = second.journal.at;
+  second.workerTurn(1, { reads: 40 });
+  // Still in that turn: its commit, its last words and its end have not been written.
+  second.journal.lines.splice(-6);
+  others(
+    liveAt,
+    Array.from({ length: 24 }, (_, n) => 5 + n * 3),
+  );
+  Journal.writeMerged(journal.path, [journal, first.journal, second.journal]);
+}
+
+/** What the event-order journey is told: its run, and the session still at work. */
+export function eventOrderFacts() {
+  const { run, node, streams } = EVENT_ORDER;
+  return { run, node, stream: streams[1], session: `${streams[1]}.worker` };
+}
+
 // The readable-tools corpus: one judged dispatch whose worker turns hold every
 // shape a tool row is read in — a claude-code `Bash` call with a description and
 // one without, an `Edit`, and a codex `command_execution` of several hundred

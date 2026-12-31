@@ -1157,6 +1157,29 @@ export function cycleRow(
   };
 }
 
+/** A row's place in the journal, on the scale the server orders dispatches by. */
+function recordedOrder(row: TimelineRow): number {
+  if (row.rowKind === "event") return (row.event.journal_order ?? 0) * 3;
+  return row.rowKind === "span" ? (row.span.dispatch_group?.order ?? 0) : 0;
+}
+
+/**
+ * Every row of a tree in one list, oldest first by its own time, with rows of one
+ * instant in recorded order. The tree nests a session under the work that opened it,
+ * so reading it depth-first would list a session's records before an earlier one of
+ * its parent's.
+ */
+export function inTimeOrder(rows: readonly TimelineRow[]): TimelineRow[] {
+  return flattenRows(rows)
+    .map((row) => ({
+      time: Date.parse(row.startedAt),
+      order: recordedOrder(row),
+      row: row.children.length === 0 ? row : { ...row, children: [] },
+    }))
+    .sort((left, right) => left.time - right.time || left.order - right.order)
+    .map(({ row }) => row);
+}
+
 export function flattenRows(
   rows: readonly TimelineRow[],
   includeGroupChildren = true,

@@ -28,13 +28,16 @@ import {
   useState,
 } from "react";
 import {
+  cardTitle,
   type DispatchCard,
   dispatchList,
-  entryRows,
-  GROUP_ROW_LIMIT,
   groupTitle,
   type ListRow,
+  newestTail,
   openByDefault,
+  rowsHeld,
+  shownEntries,
+  type Tail,
 } from "../features/timeline/dispatch-list";
 import { graphTimeline } from "../features/timeline/graph-timeline";
 import {
@@ -523,6 +526,7 @@ function Overall({
 function useFirstNodeTimeline(
   timeline: RunTimeline | undefined,
   nodeId: string,
+  live: boolean,
 ) {
   const projection = nodeTimelineV2(timeline, nodeId);
   // The event list as the app reads it under the address's filter, so the swap
@@ -546,7 +550,8 @@ function useFirstNodeTimeline(
         }
       : segment,
   );
-  const opened = openByDefault(list);
+  const opened = openByDefault(list, live);
+  const tail = live ? newestTail(list) : undefined;
   const rows = segments.flatMap((segment) =>
     segment.kind === "rows" ? readingRows(segment.entries) : [],
   );
@@ -569,7 +574,7 @@ function useFirstNodeTimeline(
       return [[Date.parse(span.started_at), Date.parse(earliest.at)]];
     },
   );
-  return { projection, rows, segments, opened, range, unheld };
+  return { projection, rows, segments, opened, tail, range, unheld };
 }
 
 function NodeTimeline({
@@ -579,10 +584,9 @@ function NodeTimeline({
   readonly timeline?: RunTimeline;
   readonly node: NodeView;
 }) {
-  const { projection, segments, opened, range, unheld } = useFirstNodeTimeline(
-    timeline,
-    node.id,
-  );
+  const live = node.status === "running";
+  const { projection, segments, opened, tail, range, unheld } =
+    useFirstNodeTimeline(timeline, node.id, live);
   const toLoad = (timeline?.spans ?? []).some(
     (span) =>
       span.events_total !== undefined && span.events_total > span.events.length,
@@ -651,7 +655,12 @@ function NodeTimeline({
                 />
               </section>
             </section>
-            <section aria-label="Node transcript" className="node-transcript">
+            <section
+              aria-label="Node transcript"
+              className="node-transcript"
+              // At its end from its first frame, where the app lands a live node.
+              ref={live ? landAtEnd : undefined}
+            >
               {toLoad && (
                 <button className="load-earlier" disabled type="button">
                   Load earlier rows
@@ -673,6 +682,7 @@ function NodeTimeline({
                       card={segment.card}
                       key={segment.card.id}
                       opened={opened}
+                      tail={tail}
                     />
                   )
                 ) : (
@@ -691,6 +701,14 @@ function NodeTimeline({
   );
 }
 
+/** Scroll a list to its last row, short of the room the list keeps below it. */
+function landAtEnd(list: HTMLElement | null) {
+  const last = list?.lastElementChild;
+  if (list === null || last === null || last === undefined) return;
+  list.scrollTop +=
+    last.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+}
+
 /**
  * One dispatch as the app draws it: its heading, and each turn's header with the
  * groups the app opens first drawn open — the rows a reader is shown first, in
@@ -699,23 +717,46 @@ function NodeTimeline({
 function FirstCard({
   card,
   opened,
+  tail,
 }: {
   readonly card: DispatchCard;
   readonly opened: ReadonlySet<string>;
+  readonly tail: Tail | undefined;
 }) {
   return (
-    <section aria-label={card.label} className="dispatch-card">
+    <section
+      aria-label={cardTitle(card)}
+      className="dispatch-card"
+      data-continued={card.continued}
+    >
       <header className="dispatch-card-head">
         <h3>{card.label}</h3>
+        {card.continued && <FirstContinued />}
         <span className="dispatch-card-meta">
-          <Timestamp at={card.startedAt} /> ·{" "}
-          {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
+          {card.continued ? (
+            <>
+              same dispatch, from <Timestamp at={card.startedAt} />
+            </>
+          ) : (
+            <>
+              <Timestamp at={card.startedAt} /> ·{" "}
+              {card.turns === 1 ? "1 turn" : `${card.turns} turns`}
+            </>
+          )}
         </span>
       </header>
       {card.groups.map((group) => {
         const open = opened.has(group.id);
+        const [start, end] = shownEntries(
+          group,
+          tail?.group === group.id ? tail.row : undefined,
+        );
+        const earlier = rowsHeld(group.entries.slice(0, start));
+        const rest = rowsHeld(group.entries.slice(end));
         const duration =
-          group.startedAt === undefined || group.endedAt === undefined
+          group.continued ||
+          group.startedAt === undefined ||
+          group.endedAt === undefined
             ? undefined
             : Date.parse(group.endedAt) - Date.parse(group.startedAt);
         const title = groupTitle(group);
@@ -737,6 +778,7 @@ function FirstCard({
                 {group.word !== undefined && (
                   <span className="turn-group-word">· {group.word}</span>
                 )}
+                {group.continued && <FirstContinued />}
                 {!open && <span className="turn-group-counts" />}
                 <span className="turn-group-meta">
                   {group.startedAt !== undefined && (
@@ -755,7 +797,12 @@ function FirstCard({
             </div>
             {open && (
               <div className="turn-group-rows">
-                {group.entries.slice(0, GROUP_ROW_LIMIT).map((entry) =>
+                {earlier > 0 && (
+                  <span className="turn-group-more">
+                    Show {earlier} earlier
+                  </span>
+                )}
+                {group.entries.slice(start, end).map((entry) =>
                   entry.kind === "row" ? (
                     <FirstGroupRow key={entry.row.id} row={entry.row} />
                   ) : (
@@ -781,17 +828,8 @@ function FirstCard({
                     </section>
                   ),
                 )}
-                {group.entries.length > GROUP_ROW_LIMIT && (
-                  <span className="turn-group-more">
-                    Show{" "}
-                    {group.entries
-                      .slice(GROUP_ROW_LIMIT)
-                      .reduce(
-                        (total, entry) => total + entryRows(entry),
-                        0,
-                      )}{" "}
-                    more
-                  </span>
+                {rest > 0 && (
+                  <span className="turn-group-more">Show {rest} more</span>
                 )}
               </div>
             )}
@@ -799,6 +837,16 @@ function FirstCard({
         );
       })}
     </section>
+  );
+}
+
+/** The mark the app draws on the rest of a card or a turn. */
+function FirstContinued() {
+  return (
+    <span className="continued-mark">
+      <IconRoom size={10} />
+      continued
+    </span>
   );
 }
 

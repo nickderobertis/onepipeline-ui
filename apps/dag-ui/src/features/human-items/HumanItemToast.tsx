@@ -1,8 +1,8 @@
-import { X } from "lucide-react";
 import { useId } from "react";
+import { Toast as ToastFrame } from "../../lib/toast/Toast";
 import { ReopenAction } from "./ReopenAction";
 import type { Toast } from "./useHumanItems";
-import { useToastLifecycle } from "./useToastLifecycle";
+import { useToastNote } from "./useToastNote";
 
 const PAST = {
   complete: "Completed",
@@ -44,8 +44,9 @@ function sentence(toast: Toast): string {
 
 /**
  * The last write's toast: muted green once it went through, muted red when it or
- * what followed it failed. When it leaves, and what it holds meanwhile, is
- * {@link useToastLifecycle}'s.
+ * what followed it failed. It never leaves while its write or a follow-up is still
+ * sending, so a late receipt finds its undo and a late refusal its reason, nor
+ * after a follow-up failed, until it is sent again or closed.
  */
 export function HumanItemToast({
   toast,
@@ -61,13 +62,9 @@ export function HumanItemToast({
   /** The toast's height in CSS pixels, or 0 once it is gone. */
   readonly onRoom: (height: number) => void;
 }) {
-  const { holds, writing, setWriting, text, setText } = useToastLifecycle(
-    toast,
-    onClose,
-    onRoom,
-  );
+  const { writing, setWriting, text, setText } = useToastNote(toast);
   const noteId = useId();
-  const { action, phase, followUp } = toast;
+  const { key, action, phase, followUp } = toast;
   const failed = phase === "failed" || followUp?.phase === "failed";
 
   // A reopen is the undo itself: nothing follows it.
@@ -78,31 +75,34 @@ export function HumanItemToast({
   const noting = followUp?.kind === "note" && followUp.phase === "sending";
   const undoing = followUp?.kind === "undo" && followUp.phase === "sending";
   return (
-    <section
-      aria-label="Action result"
-      className="human-items-toast"
-      data-phase={followUp?.phase ?? phase}
-      data-tone={failed ? "failure" : "success"}
-      {...holds}
+    <ToastFrame
+      held={writing}
+      label="Action result"
+      message={sentence(toast)}
+      onClose={onClose}
+      onRoom={onRoom}
+      persistent={
+        phase === "sending" ||
+        followUp?.phase === "failed" ||
+        followUp?.phase === "sending"
+      }
+      phase={followUp?.phase ?? phase}
+      // The receipt or refusal landing, and a follow-up settling, are each a new state.
+      signature={`${key}:${phase}:${followUp?.kind ?? ""}:${followUp?.phase ?? ""}`}
+      tone={failed ? "failure" : "success"}
     >
-      <p
-        className="human-items-toast-message"
-        role={failed ? "alert" : "status"}
-      >
-        {sentence(toast)}
-      </p>
       {followUp?.kind === "note" && followUp.saved !== undefined && (
         <blockquote
           aria-label={`Saved ${noteName.toLowerCase()}`}
-          className="human-items-toast-saved"
+          className="toast-saved"
         >
           {followUp.saved}
         </blockquote>
       )}
       {resolving && !undone && (
-        <div className="human-items-toast-actions">
+        <div className="toast-actions">
           <ReopenAction
-            className="human-items-toast-action"
+            className="toast-action"
             disabled={undoing}
             label={action === "dismiss" ? "Restore" : "Reopen"}
             onPress={onUndo}
@@ -111,7 +111,7 @@ export function HumanItemToast({
           />
           {!writing && (
             <button
-              className="human-items-toast-action"
+              className="toast-action"
               onClick={() => setWriting(true)}
               type="button"
             >
@@ -122,7 +122,7 @@ export function HumanItemToast({
       )}
       {resolving && !undone && writing && (
         <form
-          className="human-items-toast-note"
+          className="toast-note"
           onSubmit={(event) => {
             event.preventDefault();
             if (text.trim() !== "") onNote(text);
@@ -142,7 +142,7 @@ export function HumanItemToast({
           />
           <button
             aria-busy={noting}
-            className="human-items-toast-action"
+            className="toast-action"
             disabled={noting}
             type="submit"
           >
@@ -154,14 +154,6 @@ export function HumanItemToast({
           </button>
         </form>
       )}
-      <button
-        aria-label="Close"
-        className="human-items-toast-close"
-        onClick={onClose}
-        type="button"
-      >
-        <X aria-hidden="true" size={14} />
-      </button>
-    </section>
+    </ToastFrame>
   );
 }

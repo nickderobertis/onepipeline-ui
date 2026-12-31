@@ -1412,8 +1412,7 @@ test("scrolls the transcript to the journal record a marker names", async ({
   await expect(focused).toHaveCount(1);
   await expect(focused).toHaveAccessibleName(marked.replace(", marker", ""));
   // Focusing is a move, not just a highlight: the reading position follows, to
-  // wherever the record sits — the newest dispatch reads first, so the latest
-  // marker's record can be above where the reader was.
+  // wherever the record sits.
   await expect
     .poll(() => transcript.evaluate((element) => element.scrollTop))
     .not.toBe(before);
@@ -2552,8 +2551,8 @@ test("draws what a ready node was waiting for as spans of its own", async ({
     ).toHaveCount(1);
   }
   // And the queue clears before the dispatch it was holding: the last of them ends
-  // where the run said the hold cleared, and the session opens after that — its
-  // card reading above the queue, as the newest dispatch reads first.
+  // where the run said the hold cleared, and the session opens after that, its
+  // card reading below the queue.
   const stamps = await reading(page)
     .getByRole("article")
     .evaluateAll((rows) =>
@@ -2565,7 +2564,7 @@ test("draws what a ready node was waiting for as spans of its own", async ({
   const dispatched = stamps.findIndex((label) => label.startsWith("worker ("));
   expect(last).toBeGreaterThanOrEqual(0);
   expect(dispatched).toBeGreaterThanOrEqual(0);
-  expect(dispatched).toBeLessThan(last);
+  expect(dispatched).toBeGreaterThan(last);
 
   // The plot draws it in a lane of its own, so the gap that used to read as the
   // harness having done nothing is now the queue it really was.
@@ -3597,6 +3596,10 @@ test("reflows navigation, detail, and metrics at a narrow viewport", async ({
   // one row, the card spanning the tiles' two.
   await page.getByRole("tab", { name: "Overall" }).click();
   await expect(metrics).toHaveCount(4);
+  // A live run opens at its newest event; the tiles are above it, a scroll away.
+  await page.mouse.move((280 + 1400) / 2, 450);
+  await page.mouse.wheel(0, -10_000);
+  await expect(metricTile(page, "Nodes")).toBeInViewport();
   const top = async (name: string) =>
     (await metricTile(page, name).boundingBox())?.y;
   expect(await top("Wall time")).toBe(await top("Nodes"));

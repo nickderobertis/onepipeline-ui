@@ -236,7 +236,13 @@ test("a node timeline's span page that failed is said in its panel alone, read a
   );
   // The open panel covers the list at this width, so the next row is reached as a
   // keyboard user reaches it.
-  const checkIn = view.getByRole("button", { name: /^Open check-in/ }).first();
+  // llmlint: ignore-block[e2e_uses_accessible_selectors] a row of a folded turn is out of the accessibility tree until its turn is opened, so it is found by the name the list gives it, and then opened through its turn's own control.
+  const checkInRow = view
+    .locator("article.transcript-item[aria-label^='check-in']")
+    .first();
+  // llmlint: ignore-end[e2e_uses_accessible_selectors]
+  await revealRow(checkInRow);
+  const checkIn = checkInRow.getByRole("button");
   await checkIn.focus();
   await checkIn.press("Enter");
   expect((await other).status()).toBe(200);
