@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.1](https://github.com/nickderobertis/onepipeline-ui/compare/v0.103.0...v0.103.1) - 2026-12-31
+
+### Fixed
+
+- *(dag-ui)* list every event oldest first, and show a lost or restored connection as a toast ([#1029](https://github.com/nickderobertis/onepipeline-ui/pull/1029))
+
 ## [0.103.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.6...v0.103.0) - 2026-12-31
 
 ### Added
