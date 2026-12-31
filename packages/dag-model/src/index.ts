@@ -320,8 +320,10 @@ export const API_V2_FILTER_PROFILES = {
  * own (`./budgets.ts`); every field `33` served is served unchanged.
  * `35` is what llmlint decided in a judge's session, on routes of its own
  * (`./llmlint.ts`); every field `34` served is served unchanged.
+ * `36` is the step that launched a run: a sidebar row's `parent` falls back to the
+ * run the engine recorded as having launched it, and the row gains `parent_node`.
  */
-export const TELEMETRY_SCHEMA_VERSION = 35;
+export const TELEMETRY_SCHEMA_VERSION = 36;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -2817,8 +2819,16 @@ export const sidebarRowSchema = z.strictObject({
       launcher: z.enum(["claude-code", "codex", "unknown"]),
     })
     .nullable(),
-  /** The run id the run's `labels.parent` names (schema 32), else `null`. */
+  /**
+   * The run id the run's `labels.parent` names (schema 32), else the run the
+   * engine recorded as having launched it (schema 36), else `null`.
+   */
   parent: z.string().min(1).nullable(),
+  /**
+   * The node of `parent` that launched the run (schema 36), or `null` where no
+   * node did, or where `parent` is a label naming a run that did not launch it.
+   */
+  parent_node: z.string().min(1).nullable(),
 });
 /** The fields a sidebar row carries, in the order the contract lists them. */
 export const SIDEBAR_ROW_FIELDS = Object.keys(sidebarRowSchema.shape);
