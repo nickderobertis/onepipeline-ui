@@ -589,8 +589,11 @@ impl Calls {
                 let result = event.kind == graph::TOOL_RESULT;
                 let id = event.id.as_deref();
                 if let Some(at) = self.holding(ran, index, id, result) {
+                    // Known by its id from here on, so the journal's record of the
+                    // same call, which names it, joins this entry too.
                     if let (None, Some(id)) = (self.entries[at].id(), id) {
                         self.entries[at].value["toolCallId"] = json!(id);
+                        self.by_id.insert((id.to_owned(), result), at);
                     }
                     continue;
                 }
