@@ -34,6 +34,7 @@ import { LOADING_TEXT, loaded } from "../../lib/loading";
 import { RunStateBadge } from "../../lib/RunStateBadge";
 import {
   doneCount,
+  graphOf,
   launchLabel,
   type NodeView,
   type RunState,
@@ -369,6 +370,7 @@ export function OverallView({
           </div>
           <TimelineItemDetail
             client={client}
+            graph={{ nodes, decisions: graphOf(detail)?.decisions ?? [] }}
             onOpenItem={onSelectItem}
             row={opened}
             runId={runId}

@@ -1,0 +1,571 @@
+{
+  "run_id": "seat-booking-messages",
+  "stream": "seat-booking-messages-driver",
+  "launch": {
+    "run_id": "seat-booking-messages",
+    "plan": "plan.json",
+    "graph": "graphs/dag-scope.yaml",
+    "launcher": "claude-code",
+    "session": "claude-code-top-session",
+    "pid": 4265,
+    "host": "a-recording-host",
+    "started_at": "2026-08-07T12:00:00.000Z",
+    "heartbeat_interval": 1800,
+    "adoptions": 0
+  },
+  "records": [
+    {
+      "source": "pipeline",
+      "kind": "run-started",
+      "payload": {
+        "plan": {
+          "schema_version": 3,
+          "goal": {
+            "text": "Let guests choose a seat and pay for it"
+          },
+          "name": "seat-booking-messages",
+          "concurrency": 2,
+          "tasks": [
+            {
+              "id": "seat-map",
+              "task": "Draw the seat map.",
+              "persona": "engineer",
+              "deps": []
+            },
+            {
+              "id": "payment-form",
+              "task": "Build the payment form.",
+              "persona": "engineer",
+              "deps": ["seat-map"]
+            },
+            {
+              "id": "checkout-page",
+              "task": "Build the checkout page.",
+              "persona": "engineer",
+              "deps": ["payment-form"]
+            },
+            {
+              "id": "release-notes",
+              "task": "Write what changed for guests.",
+              "persona": "engineer",
+              "deps": ["checkout-page"]
+            },
+            {
+              "id": "ticket-email",
+              "task": "Send the ticket by mail.",
+              "persona": "engineer",
+              "deps": ["seat-map"]
+            }
+          ]
+        },
+        "graph": "graphs/dag-scope.yaml",
+        "dir": "/a-recording-host/workspace/runs/seat-booking-messages",
+        "heartbeat_interval": 1800
+      },
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-ready",
+      "payload": {},
+      "node": "seat-map",
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-dispatched",
+      "payload": {
+        "attempt": 1,
+        "persona": "engineer"
+      },
+      "node": "seat-map",
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 1,
+        "correlation": "q-hall",
+        "kind": "planner-question",
+        "message": "Which hall do we draw first?",
+        "source": "worker",
+        "blocking": true
+      },
+      "node": "seat-map",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 1,
+        "correlation": "q-hall",
+        "kind": "planner-question",
+        "message": "Which hall do we draw first?",
+        "source": "worker",
+        "blocking": true,
+        "queued_at": null
+      },
+      "node": "seat-map",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-settled",
+      "payload": {
+        "status": "done",
+        "outcome": "merged"
+      },
+      "node": "seat-map",
+      "gap": 120
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-ready",
+      "payload": {},
+      "node": "payment-form",
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-dispatched",
+      "payload": {
+        "attempt": 1,
+        "persona": "engineer"
+      },
+      "node": "payment-form",
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-ready",
+      "payload": {},
+      "node": "ticket-email",
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-dispatched",
+      "payload": {
+        "attempt": 1,
+        "persona": "engineer"
+      },
+      "node": "ticket-email",
+      "gap": 1
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 2,
+        "correlation": "q-fee",
+        "kind": "planner-question",
+        "message": "Should the total on the payment form **include the booking fee**, or show it as a line of its own?\n\nA. One total, fee included\nB. The fee on its own line above the total",
+        "source": "worker",
+        "blocking": true
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 2,
+        "correlation": "q-fee",
+        "kind": "planner-question",
+        "message": "Should the total on the payment form **include the booking fee**, or show it as a line of its own?\n\nA. One total, fee included\nB. The fee on its own line above the total",
+        "source": "worker",
+        "blocking": true,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-replied",
+      "payload": {
+        "author": "planner",
+        "completion": null,
+        "reason": null,
+        "correlation": "q-fee",
+        "message": "**B**, the fee on its own line. Keep the wording \"Booking fee\" that the ticket email already uses."
+      },
+      "gap": 300
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 3,
+        "correlation": null,
+        "kind": "check-in",
+        "message": "The form draws and its total is right.\n\n- Two of three card types work\n- Refused cards are next",
+        "source": "check-in",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 3,
+        "correlation": null,
+        "kind": "check-in",
+        "message": "The form draws and its total is right.\n\n- Two of three card types work\n- Refused cards are next",
+        "source": "check-in",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 4,
+        "correlation": null,
+        "kind": "finding",
+        "message": "The seat map asks the server for every seat **twice** when the page opens: once from `SeatMap.tsx` and once from `useSeatHold.ts`.\n\nIt adds about 400 ms on a hall of 900 seats.",
+        "source": "reviewer",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 4,
+        "correlation": null,
+        "kind": "finding",
+        "message": "The seat map asks the server for every seat **twice** when the page opens: once from `SeatMap.tsx` and once from `useSeatHold.ts`.\n\nIt adds about 400 ms on a hall of 900 seats.",
+        "source": "reviewer",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 5,
+        "correlation": null,
+        "kind": "seat-watch",
+        "message": "The `north-hall` map changed while the form was being built.",
+        "source": "sentinel",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 5,
+        "correlation": null,
+        "kind": "seat-watch",
+        "message": "The `north-hall` map changed while the form was being built.",
+        "source": "sentinel",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 6,
+        "correlation": "p-split",
+        "kind": "edit-proposal",
+        "message": "Split the payment form in two: one step for cards, one for vouchers.",
+        "source": "orchestrator",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 6,
+        "correlation": "p-split",
+        "kind": "edit-proposal",
+        "message": "Split the payment form in two: one step for cards, one for vouchers.",
+        "source": "orchestrator",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 7,
+        "correlation": "review-comment:c-1:1",
+        "kind": "review-comment",
+        "message": "Node payment-form, change request https://example.invalid/changes/7: a-reviewer at src/PaymentForm.tsx:12\nhttps://example.invalid/changes/7#c-1\n\nPlease say why a card was refused.",
+        "source": "reconciler",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 7,
+        "correlation": "review-comment:c-1:1",
+        "kind": "review-comment",
+        "message": "Node payment-form, change request https://example.invalid/changes/7: a-reviewer at src/PaymentForm.tsx:12\nhttps://example.invalid/changes/7#c-1\n\nPlease say why a card was refused.",
+        "source": "reconciler",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 8,
+        "correlation": null,
+        "kind": "human-item",
+        "message": "answered: hi-7 \"Which card provider?\" by manager on behalf of user: The one the box office uses",
+        "source": "human-items",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 8,
+        "correlation": null,
+        "kind": "human-item",
+        "message": "answered: hi-7 \"Which card provider?\" by manager on behalf of user: The one the box office uses",
+        "source": "human-items",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 9,
+        "correlation": null,
+        "kind": "check-failed",
+        "message": "check 'browser' failed on https://example.invalid/changes/7. Nothing is held, failed or retried for it.",
+        "source": "proposal",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 9,
+        "correlation": null,
+        "kind": "check-failed",
+        "message": "check 'browser' failed on https://example.invalid/changes/7. Nothing is held, failed or retried for it.",
+        "source": "proposal",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 10,
+        "correlation": null,
+        "kind": "declined-ruling",
+        "message": "node 'payment-form' declined the manager's note.\n\nThe ruling:\nShow the card number in full.\n\nWhy it was declined:\nThe provider forbids it.",
+        "source": "proposal",
+        "blocking": false
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 10,
+        "correlation": null,
+        "kind": "declined-ruling",
+        "message": "node 'payment-form' declined the manager's note.\n\nThe ruling:\nShow the card number in full.\n\nWhy it was declined:\nThe provider forbids it.",
+        "source": "proposal",
+        "blocking": false,
+        "queued_at": null
+      },
+      "node": "payment-form",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 11,
+        "correlation": null,
+        "kind": "finding",
+        "message": "The mail server refuses attachments over 5 MB.",
+        "source": "observer",
+        "blocking": true
+      },
+      "node": "ticket-email",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 11,
+        "correlation": null,
+        "kind": "finding",
+        "message": "The mail server refuses attachments over 5 MB.",
+        "source": "observer",
+        "blocking": true,
+        "queued_at": null
+      },
+      "node": "ticket-email",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 12,
+        "correlation": "q-mail",
+        "kind": "planner-question",
+        "message": "Is the ticket email finished as it stands?",
+        "source": "worker",
+        "blocking": true
+      },
+      "node": "ticket-email",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 12,
+        "correlation": "q-mail",
+        "kind": "planner-question",
+        "message": "Is the ticket email finished as it stands?",
+        "source": "worker",
+        "blocking": true,
+        "queued_at": null
+      },
+      "node": "ticket-email",
+      "gap": 20
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-replied",
+      "payload": {
+        "author": "planner",
+        "completion": true,
+        "reason": null,
+        "correlation": "q-mail",
+        "provenance": "user"
+      },
+      "gap": 300
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surfaced",
+      "payload": {
+        "surface": 13,
+        "correlation": null,
+        "kind": "finding",
+        "message": "Two halls share one name.",
+        "source": "",
+        "blocking": false
+      },
+      "gap": 30
+    },
+    {
+      "source": "pipeline",
+      "kind": "dispatch-stopped",
+      "payload": {
+        "pid": 4321,
+        "interrupt": "delivered",
+        "detail": "the turn was interrupted and ended by itself",
+        "ended": "graceful",
+        "waited_ms": 800
+      },
+      "node": "payment-form",
+      "gap": 30
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-requeued",
+      "payload": {
+        "reason": "workspace-exhausted",
+        "detail": "every workspace of local/tickets is in use"
+      },
+      "node": "payment-form",
+      "gap": 30
+    },
+    {
+      "source": "pipeline",
+      "kind": "node-dispatched",
+      "payload": {
+        "attempt": 1,
+        "persona": "engineer"
+      },
+      "node": "payment-form",
+      "gap": 30
+    },
+    {
+      "source": "pipeline",
+      "kind": "planner-surface-queued",
+      "payload": {
+        "surface": 14,
+        "correlation": "q-pay",
+        "kind": "planner-question",
+        "message": "The plan does not say how guests pay, and I can build it two ways.\n\n1. **Where does the guest type the card number?**\n   - **A.** In our page, in the provider's embedded field (my suggestion: guests never leave)\n   - **B.** On the provider's own page, which sends the guest back to us\n2. **If a card is refused, do we keep the seats held?** Today a hold ends after 8 minutes.\n\nI have finished everything that does not depend on this.",
+        "source": "proposal",
+        "blocking": true
+      },
+      "node": "payment-form",
+      "gap": 60
+    },
+    {
+      "source": "pipeline",
+      "kind": "decision-pending",
+      "payload": {
+        "reference": "surface:14",
+        "kind": "planner-question",
+        "unblocks": ["checkout-page", "release-notes"]
+      },
+      "gap": 1
+    }
+  ]
+}

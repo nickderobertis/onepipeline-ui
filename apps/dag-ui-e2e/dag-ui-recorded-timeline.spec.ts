@@ -360,10 +360,12 @@ for (const terminal of corpus.terminations) {
     const replyPanel = page.getByRole("region", {
       name: "Timeline item detail",
     });
-    // Every field of the reply, nested beneath when the record nests it.
-    await expect(replyPanel.getByRole("term").first()).toHaveText(
-      "Recorded at",
-    );
+    // Read as a letter, with every field of the reply in the record beneath it,
+    // nested when the record nests it.
+    await replyPanel.getByText("Record", { exact: true }).click();
+    await expect(
+      replyPanel.getByRole("region", { name: "Recorded fields" }),
+    ).toBeVisible();
     expect(await replyPanel.getByRole("term").allTextContents()).toEqual(
       expect.arrayContaining(["Author", "Completion", "Reason"]),
     );
@@ -388,10 +390,13 @@ for (const terminal of corpus.terminations) {
     const terminalPanel = page.getByRole("region", {
       name: "Timeline item detail",
     });
-    // Its own fields among every field it holds.
-    await expect(terminalPanel.getByRole("term").first()).toHaveText(
-      "Recorded at",
-    );
+    // Its own fields among every field it holds; a stop reads as a letter, with
+    // them in the record beneath it.
+    if (terminal.kind === "run-stopped")
+      await terminalPanel.getByText("Record", { exact: true }).click();
+    await expect(
+      terminalPanel.getByRole("region", { name: "Recorded fields" }),
+    ).toBeVisible();
     expect(await terminalPanel.getByRole("term").allTextContents()).toEqual(
       expect.arrayContaining([...(terminalFields[terminal.kind] ?? [])]),
     );

@@ -21,6 +21,7 @@
  *                      | --preserved-corpus | --review-corpus
  *                      | --review-loop-corpus | --command-steps-corpus
  *                      | --refusals-corpus | --event-list-corpus
+ *                      | --message-drawer-corpus
  *                      | --conversation-focus-corpus
  *                      | --judge-turns-corpus | --readable-tools-corpus
  *                      | --event-order-corpus
@@ -45,7 +46,10 @@
  *                                                  conversation focus's with
  *                                                  --conversation-focus-corpus, the
  *                                                  event lists' with
- *                                                  --event-list-corpus, and the
+ *                                                  --event-list-corpus, a run of
+ *                                                  every kind of channel message
+ *                                                  with --message-drawer-corpus,
+ *                                                  and the
  *                                                  held turn's with
  *                                                  --held-turn-corpus, and the
  *                                                  large-run views' with
@@ -118,6 +122,7 @@ import {
   buildHeldTurnRuns,
   buildJudgeTurnsRuns,
   buildLargeRunViews,
+  buildMessageDrawerRuns,
   buildParentLoopRuns,
   buildPlanNavigationRuns,
   buildPreservedRuns,
@@ -146,6 +151,7 @@ import {
   judgeTurnsStep,
   largeRunViewsFacts,
   launchingHistoryDir,
+  messageDrawerFacts,
   overridesDir,
   parentLoopFacts,
   planNavigationFacts,
@@ -679,6 +685,7 @@ function parseArgs(argv) {
     "--readable-tools-corpus",
     "--event-order-corpus",
     "--event-list-corpus",
+    "--message-drawer-corpus",
     "--held-turn-corpus",
     "--large-run-views-corpus",
     "--node-timeline-corpus",
@@ -1148,6 +1155,8 @@ if (args.stall) {
         corpus = { build: buildEventOrderRuns, facts: eventOrderFacts };
       } else if (args["event-list-corpus"]) {
         corpus = { build: buildEventListRuns, facts: eventListFacts };
+      } else if (args["message-drawer-corpus"]) {
+        corpus = { build: buildMessageDrawerRuns, facts: messageDrawerFacts };
       } else if (args["large-run-views-corpus"]) {
         corpus = { build: buildLargeRunViews, facts: largeRunViewsFacts };
       } else if (args["node-timeline-corpus"]) {

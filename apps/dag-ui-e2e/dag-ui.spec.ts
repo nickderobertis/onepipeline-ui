@@ -1066,29 +1066,27 @@ test("draws a surface of an unfamiliar kind and an edit by an unfamiliar author"
     .filter({ hasText: `${sentinel.kind}: ${sentinel.message}` });
   await expect(raised).toHaveCount(2);
   await raised.first().getByRole("button").click();
-  await expect(itemDetail(page)).toContainText("Surface");
-  await expect(itemDetail(page).locator(".facts").first()).toContainText(
-    `Kind${sentinel.kind}`,
+  const letter = itemDetail(page).getByRole("article");
+  await expect(letter.getByRole("heading", { level: 2 })).toHaveText(
+    `${sentinel.author} sent a message of the kind “${sentinel.kind}” on ${sentinel.node}`,
   );
-  await expect(itemDetail(page).locator(".facts").first()).toContainText(
-    `Raised by${sentinel.author}`,
+  await expect(letter.getByRole("note", { name: "Status" })).toContainText(
+    "For information. Nobody has to answer.",
   );
-  await expect(itemDetail(page).locator(".facts").first()).toContainText(
-    "Blockingno — nothing waits on it",
+  await expect(letter.getByRole("region", { name: "Message" })).toHaveText(
+    sentinel.message,
   );
-  await expect(itemDetail(page)).toContainText("Message");
-  await expect(itemDetail(page)).toContainText(sentinel.message);
   await page.keyboard.press("Escape");
 
-  // The blocking one says so: it is the fact a reader of a paused run came for.
+  // The blocking one says nothing waits on it any more, and why: its step ended
+  // with no answer recorded.
   const blocking = transcript.getByRole("article").filter({
     hasText: `${sentinel.blocking_kind}: ${sentinel.blocking_message}`,
   });
   await expect(blocking).toHaveCount(2);
   await blocking.first().getByRole("button").click();
-  await expect(itemDetail(page)).toContainText("Blocking surface");
-  await expect(itemDetail(page).locator(".facts").first()).toContainText(
-    "Blockingyes — dependents wait on the answer",
+  await expect(letter.getByRole("note", { name: "Status" })).toContainText(
+    "No longer waiting. No answer was recorded, and its step has ended",
   );
   await page.keyboard.press("Escape");
 
@@ -1108,8 +1106,8 @@ test("draws a surface of an unfamiliar kind and an edit by an unfamiliar author"
     .filter({ hasText: `edit-applied: ${sentinel.edit_applied_message}` });
   await expect(applied).toHaveCount(1);
   await applied.getByRole("button").click();
-  await expect(itemDetail(page).locator(".facts").first()).toContainText(
-    `Raised by${sentinel.author}`,
+  await expect(letter.getByRole("heading", { level: 2 })).toHaveText(
+    new RegExp(`^${sentinel.author} `, "u"),
   );
   // Nothing failed on the way: a record this build had never seen was drawn, not
   // refused.

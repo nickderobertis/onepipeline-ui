@@ -5134,6 +5134,16 @@ export function eventListFacts() {
   return { run: list.run_id, every: every.run_id, every_node: every.node };
 }
 
+/** The message-drawer corpus: one run holding a channel message of each kind. */
+export function buildMessageDrawerRuns(root) {
+  mkdirSync(root, { recursive: true });
+  buildRecordedCorpus(root, recordedCorpus("message-drawer"));
+}
+
+export function messageDrawerFacts() {
+  return { run: recordedCorpus("message-drawer").run_id };
+}
+
 export function commandStepsFacts() {
   return {
     run: COMMAND_STEPS.run_id,

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.6](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.5...v0.102.6) - 2026-12-31
+
+### Added
+
+- *(dag-ui)* redesign the channel message drawer so it reads at a glance ([#1027](https://github.com/nickderobertis/onepipeline-ui/pull/1027))
+
 ## [0.102.5](https://github.com/nickderobertis/onepipeline-ui/compare/v0.102.4...v0.102.5) - 2026-12-29
 
 ### Added
