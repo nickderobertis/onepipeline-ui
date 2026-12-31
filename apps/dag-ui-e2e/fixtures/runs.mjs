@@ -6120,6 +6120,24 @@ function recordedLines({ project, session }) {
     .map((line) => JSON.parse(line));
 }
 
+/** When the recorded judge turn began, as its session's name says. */
+const RECORDED_JUDGE_STARTED = Date.parse("2026-10-08T23:29:56Z");
+
+/**
+ * A recorded event as far into a run begun at `started` as it was into its own: the
+ * recording's measured times are a day of their own, and a conversation draws each
+ * call at the time its history measured.
+ */
+function onClockOf(started, event) {
+  const moved = (at) =>
+    stamp(Date.parse(at) - RECORDED_JUDGE_STARTED + Date.parse(started));
+  return {
+    ...event,
+    ...(event.started_at ? { started_at: moved(event.started_at) } : {}),
+    ...(event.finished_at ? { finished_at: moved(event.finished_at) } : {}),
+  };
+}
+
 /** `text`, grown past `bytes` with `filler`, ending on `sentinel`. */
 function grown(text, filler, bytes, sentinel) {
   let whole = `${text}\n`;
@@ -6152,7 +6170,7 @@ function writeSession(store, { session, historyId, started, closed, prompt }) {
         ...line,
         run_id: historyId,
         event: {
-          ...line.event,
+          ...onClockOf(started, line.event),
           output:
             line.event.index === 1
               ? grown(
@@ -6264,7 +6282,7 @@ function writeNarratedSession(
     ...narratedEvents().map((recorded) => ({
       ...event,
       run_id: historyId,
-      event: recorded,
+      event: onClockOf(started, recorded),
     })),
     ...(closed ? [{ ...close, history_id: historyId, session, prompt }] : []),
   ];
