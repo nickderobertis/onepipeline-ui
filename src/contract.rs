@@ -244,7 +244,13 @@ pub const API_VERSION: u32 = 2;
 /// **Schema 35 is what llmlint decided in a judge's session**, on routes of its own
 /// (`docs/contract.md`, "llmlint results"). Every field 34 served is served
 /// unchanged, and no run payload carries an llmlint result.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 35;
+///
+/// **Schema 36 is when each turn and each tool call ran.** A call carries
+/// `startedAt`, `finishedAt` and `durationMs` where recorded and `timingSource`,
+/// which of oneharness's history, the journal or neither they came from; a turn
+/// serves every call any record of it holds, names the harness that ran it, and
+/// says when its words were said. Every other field 35 served is unchanged.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 36;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness

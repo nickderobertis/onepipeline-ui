@@ -41,7 +41,11 @@
       }
     },
     "additionalProperties": false,
-    "required": ["schema_version", "items", "approval_keys"],
+    "required": [
+      "schema_version",
+      "items",
+      "approval_keys"
+    ],
     "$defs": {
       "HumanItemDetail": {
         "description": "An item and its complete affected-node list.",
@@ -82,7 +86,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["item", "blocked", "nodes", "reopen"]
+        "required": [
+          "item",
+          "blocked",
+          "nodes",
+          "reopen"
+        ]
       },
       "HumanItem": {
         "description": "A stable host-unique human item at schema version one.",
@@ -130,7 +139,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -258,21 +272,33 @@
             "then": {
               "properties": {
                 "state": {
-                  "enum": ["open", "completed", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "completed",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             },
             "else": {
               "properties": {
                 "state": {
-                  "enum": ["open", "answered", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "answered",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             }
           },
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -292,12 +318,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -313,7 +343,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -352,7 +384,9 @@
                       "pattern": "\\S"
                     }
                   },
-                  "required": ["condition"]
+                  "required": [
+                    "condition"
+                  ]
                 }
               }
             },
@@ -365,7 +399,9 @@
                     },
                     {
                       "not": {
-                        "required": ["condition"]
+                        "required": [
+                          "condition"
+                        ]
                       }
                     }
                   ]
@@ -386,7 +422,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -401,7 +440,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["text"]
+                      "required": [
+                        "text"
+                      ]
                     },
                     {
                       "properties": {
@@ -409,7 +450,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["choice"]
+                      "required": [
+                        "choice"
+                      ]
                     }
                   ]
                 }
@@ -452,7 +495,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -490,7 +536,9 @@
                   "not": {
                     "anyOf": [
                       {
-                        "required": ["after_seconds"]
+                        "required": [
+                          "after_seconds"
+                        ]
                       },
                       {
                         "properties": {
@@ -499,7 +547,9 @@
                           }
                         },
                         "not": {
-                          "required": ["cwd"]
+                          "required": [
+                            "cwd"
+                          ]
                         }
                       }
                     ]
@@ -549,7 +599,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -561,15 +615,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -583,7 +647,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -604,7 +670,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -620,7 +690,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -631,7 +704,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -650,7 +725,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -664,11 +742,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -710,19 +793,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -741,7 +836,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -781,13 +881,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -804,7 +910,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -812,7 +921,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -837,7 +950,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -880,7 +997,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -899,7 +1019,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       },
       "HumanItemBlocked": {
         "description": "Affected node counts grouped by plan.",
@@ -920,7 +1043,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["total", "plans"]
+        "required": [
+          "total",
+          "plans"
+        ]
       },
       "HumanItemBlockedPlan": {
         "description": "A plan affected by an item; preview contains its first three nodes.",
@@ -946,7 +1072,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["plan", "count", "preview"]
+        "required": [
+          "plan",
+          "count",
+          "preview"
+        ]
       },
       "HumanItemNode": {
         "description": "An affected step.",
@@ -966,7 +1096,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["run", "node", "title"]
+        "required": [
+          "run",
+          "node",
+          "title"
+        ]
       },
       "HumanItemReopen": {
         "description": "Whether an item can be reopened, and why not when it cannot.",
@@ -978,11 +1112,17 @@
           },
           "reason": {
             "description": "What a reopen refuses with: null exactly when it is available.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["available", "reason"],
+        "required": [
+          "available",
+          "reason"
+        ],
         "allOf": [
           {
             "if": {
@@ -1033,7 +1173,10 @@
           },
           "on_behalf_of": {
             "description": "The human a manager acted for, when one did.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it was. A raise is its asker's own and an auto-resolution\nthe engine's, both read as `manager`, as is every event of schema\nversion 1.",
@@ -1041,7 +1184,13 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "at", "actor", "on_behalf_of", "provenance"]
+        "required": [
+          "action",
+          "at",
+          "actor",
+          "on_behalf_of",
+          "provenance"
+        ]
       },
       "HumanItemEventAction": {
         "description": "The closed action ids transported in human-item event payloads.",
@@ -1110,11 +1259,19 @@
           },
           "detail": {
             "description": "Why it failed, followed by at most the last 2048 bytes of its stderr; null on any\nother outcome.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["condition", "last_run_at", "outcome", "detail"]
+        "required": [
+          "condition",
+          "last_run_at",
+          "outcome",
+          "detail"
+        ]
       },
       "HumanItemCheckOutcome": {
         "description": "What a check's last run came to, in the result protocol's words.",
@@ -1150,11 +1307,18 @@
           },
           "on_behalf_of": {
             "description": "User represented by the actor, if any.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["approval", "actor", "on_behalf_of"]
+        "required": [
+          "approval",
+          "actor",
+          "on_behalf_of"
+        ]
       }
     }
   },
@@ -1172,7 +1336,9 @@
             "const": "unavailable"
           }
         },
-        "required": ["kind"],
+        "required": [
+          "kind"
+        ],
         "additionalProperties": false
       },
       {
@@ -1189,7 +1355,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["kind", "reason"]
+        "required": [
+          "kind",
+          "reason"
+        ]
       }
     ]
   },
@@ -1241,7 +1410,12 @@
       "priority": {
         "description": "Priority.",
         "type": "string",
-        "enum": ["urgent", "high", "medium", "low"]
+        "enum": [
+          "urgent",
+          "high",
+          "medium",
+          "low"
+        ]
       },
       "owner": {
         "description": "Owner.",
@@ -1369,21 +1543,33 @@
         "then": {
           "properties": {
             "state": {
-              "enum": ["open", "completed", "dismissed", "expired"]
+              "enum": [
+                "open",
+                "completed",
+                "dismissed",
+                "expired"
+              ]
             }
           }
         },
         "else": {
           "properties": {
             "state": {
-              "enum": ["open", "answered", "dismissed", "expired"]
+              "enum": [
+                "open",
+                "answered",
+                "dismissed",
+                "expired"
+              ]
             }
           }
         }
       },
       {
         "if": {
-          "required": ["approval_action"]
+          "required": [
+            "approval_action"
+          ]
         },
         "then": {
           "properties": {
@@ -1403,12 +1589,16 @@
         },
         "then": {
           "if": {
-            "required": ["approval_action"]
+            "required": [
+              "approval_action"
+            ]
           },
           "then": {
             "properties": {
               "approval_action": {
-                "required": ["choice"]
+                "required": [
+                  "choice"
+                ]
               }
             }
           },
@@ -1424,7 +1614,9 @@
           "properties": {
             "approval_action": {
               "not": {
-                "required": ["choice"]
+                "required": [
+                  "choice"
+                ]
               }
             }
           }
@@ -1463,7 +1655,9 @@
                   "pattern": "\\S"
                 }
               },
-              "required": ["condition"]
+              "required": [
+                "condition"
+              ]
             }
           }
         },
@@ -1476,7 +1670,9 @@
                 },
                 {
                   "not": {
-                    "required": ["condition"]
+                    "required": [
+                      "condition"
+                    ]
                   }
                 }
               ]
@@ -1497,7 +1693,10 @@
             "resolution": {
               "properties": {
                 "text": {
-                  "type": ["string", "null"],
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "minLength": 1,
                   "pattern": "\\S"
                 },
@@ -1512,7 +1711,9 @@
                       "type": "string"
                     }
                   },
-                  "required": ["text"]
+                  "required": [
+                    "text"
+                  ]
                 },
                 {
                   "properties": {
@@ -1520,7 +1721,9 @@
                       "type": "string"
                     }
                   },
-                  "required": ["choice"]
+                  "required": [
+                    "choice"
+                  ]
                 }
               ]
             }
@@ -1563,7 +1766,10 @@
             "resolution": {
               "properties": {
                 "text": {
-                  "type": ["string", "null"],
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "minLength": 1,
                   "pattern": "\\S"
                 },
@@ -1601,7 +1807,9 @@
               "not": {
                 "anyOf": [
                   {
-                    "required": ["after_seconds"]
+                    "required": [
+                      "after_seconds"
+                    ]
                   },
                   {
                     "properties": {
@@ -1610,7 +1818,9 @@
                       }
                     },
                     "not": {
-                      "required": ["cwd"]
+                      "required": [
+                        "cwd"
+                      ]
                     }
                   }
                 ]
@@ -1660,7 +1870,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -1672,15 +1886,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -1694,7 +1918,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -1715,7 +1941,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -1731,7 +1961,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -1742,7 +1975,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -1761,7 +1996,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -1775,11 +2013,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -1821,19 +2064,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -1852,7 +2107,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -1892,13 +2152,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -1915,7 +2181,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -1923,7 +2192,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -1948,7 +2221,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -1991,7 +2268,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -2010,7 +2290,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       }
     }
   },
@@ -2058,7 +2341,12 @@
       "priority": {
         "description": "Priority.",
         "type": "string",
-        "enum": ["urgent", "high", "medium", "low"]
+        "enum": [
+          "urgent",
+          "high",
+          "medium",
+          "low"
+        ]
       },
       "owner": {
         "description": "Owner.",
@@ -2114,7 +2402,9 @@
     "allOf": [
       {
         "if": {
-          "required": ["approval_action"]
+          "required": [
+            "approval_action"
+          ]
         },
         "then": {
           "properties": {
@@ -2134,12 +2424,16 @@
         },
         "then": {
           "if": {
-            "required": ["approval_action"]
+            "required": [
+              "approval_action"
+            ]
           },
           "then": {
             "properties": {
               "approval_action": {
-                "required": ["choice"]
+                "required": [
+                  "choice"
+                ]
               }
             }
           },
@@ -2155,7 +2449,9 @@
           "properties": {
             "approval_action": {
               "not": {
-                "required": ["choice"]
+                "required": [
+                  "choice"
+                ]
               }
             }
           }
@@ -2218,7 +2514,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -2230,15 +2530,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -2252,7 +2562,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -2273,7 +2585,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -2289,7 +2605,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -2300,7 +2619,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -2319,7 +2640,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -2333,11 +2657,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemExpiryCondition": {
         "description": "One declared condition under which an open item stops mattering, tagged by `when`.",
@@ -2362,13 +2691,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -2385,7 +2720,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -2393,7 +2731,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -2418,7 +2760,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -2461,7 +2807,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -2515,7 +2864,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -2576,7 +2930,9 @@
         "allOf": [
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -2596,12 +2952,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -2617,7 +2977,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -2651,11 +3013,17 @@
           },
           "choice": {
             "description": "The picked choice's id.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "The person's own words.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "actor": {
             "description": "Actor.",
@@ -2663,7 +3031,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words the action is: `manager`, the default, or `user`.",
@@ -2675,7 +3046,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "id", "actor", "on_behalf_of"]
+        "required": [
+          "action",
+          "id",
+          "actor",
+          "on_behalf_of"
+        ]
       },
       {
         "description": "Answer several open questions as one batch, through `apply_batch`.",
@@ -2696,7 +3072,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words the action is: `manager`, the default, or `user`.",
@@ -2708,7 +3087,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "answers", "actor", "on_behalf_of"]
+        "required": [
+          "action",
+          "answers",
+          "actor",
+          "on_behalf_of"
+        ]
       },
       {
         "description": "Complete an open item.",
@@ -2724,7 +3108,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words the action is: `manager`, the default, or `user`.",
@@ -2736,7 +3123,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "id", "actor", "on_behalf_of"]
+        "required": [
+          "action",
+          "id",
+          "actor",
+          "on_behalf_of"
+        ]
       },
       {
         "description": "Dismiss an open item.",
@@ -2748,7 +3140,10 @@
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "actor": {
             "description": "Actor.",
@@ -2756,7 +3151,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words the action is: `manager`, the default, or `user`.",
@@ -2768,7 +3166,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "id", "actor", "on_behalf_of"]
+        "required": [
+          "action",
+          "id",
+          "actor",
+          "on_behalf_of"
+        ]
       },
       {
         "description": "Reopen a completed, dismissed or expired item, taking its resolution back; an\nexpired item's conditions go with it.",
@@ -2784,7 +3187,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words the action is: `manager`, the default, or `user`.",
@@ -2796,7 +3202,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "id", "actor", "on_behalf_of"]
+        "required": [
+          "action",
+          "id",
+          "actor",
+          "on_behalf_of"
+        ]
       },
       {
         "description": "Say something after the fact on a completed or dismissed item: its comment\nor its reason, replacing the stored text and leaving the resolver as it is.",
@@ -2818,7 +3229,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words the action is: `manager`, the default, or `user`.",
@@ -2830,7 +3244,13 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "id", "text", "actor", "on_behalf_of"]
+        "required": [
+          "action",
+          "id",
+          "text",
+          "actor",
+          "on_behalf_of"
+        ]
       }
     ],
     "$defs": {
@@ -2873,7 +3293,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -2885,15 +3309,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -2907,7 +3341,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -2928,7 +3364,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -2944,7 +3384,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -2955,7 +3398,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -2974,7 +3419,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -2988,11 +3436,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemExpiryCondition": {
         "description": "One declared condition under which an open item stops mattering, tagged by `when`.",
@@ -3017,13 +3470,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -3040,7 +3499,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -3048,7 +3510,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -3073,7 +3539,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -3116,7 +3586,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -3146,15 +3619,23 @@
           },
           "choice": {
             "description": "The picked choice's id.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "The person's own words.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["id"]
+        "required": [
+          "id"
+        ]
       }
     }
   },
@@ -3177,12 +3658,24 @@
       },
       "blocking": {
         "description": "Blocking.",
-        "type": ["boolean", "null"]
+        "type": [
+          "boolean",
+          "null"
+        ]
       },
       "priority": {
         "description": "Priority.",
-        "type": ["string", "null"],
-        "enum": [null, "urgent", "high", "medium", "low"]
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          null,
+          "urgent",
+          "high",
+          "medium",
+          "low"
+        ]
       },
       "state": {
         "description": "State: open, answered, completed, dismissed or expired.",
@@ -3197,19 +3690,31 @@
       },
       "session": {
         "description": "Session.",
-        "type": ["string", "null"]
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "run": {
         "description": "Run.",
-        "type": ["string", "null"]
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "plan": {
         "description": "Plan.",
-        "type": ["string", "null"]
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "host": {
         "description": "Host.",
-        "type": ["boolean", "null"]
+        "type": [
+          "boolean",
+          "null"
+        ]
       }
     },
     "additionalProperties": false,
@@ -3288,7 +3793,11 @@
       }
     },
     "additionalProperties": false,
-    "required": ["item", "blocked", "reopen"],
+    "required": [
+      "item",
+      "blocked",
+      "reopen"
+    ],
     "$defs": {
       "HumanItem": {
         "description": "A stable host-unique human item at schema version one.",
@@ -3336,7 +3845,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -3464,21 +3978,33 @@
             "then": {
               "properties": {
                 "state": {
-                  "enum": ["open", "completed", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "completed",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             },
             "else": {
               "properties": {
                 "state": {
-                  "enum": ["open", "answered", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "answered",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             }
           },
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -3498,12 +4024,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -3519,7 +4049,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -3558,7 +4090,9 @@
                       "pattern": "\\S"
                     }
                   },
-                  "required": ["condition"]
+                  "required": [
+                    "condition"
+                  ]
                 }
               }
             },
@@ -3571,7 +4105,9 @@
                     },
                     {
                       "not": {
-                        "required": ["condition"]
+                        "required": [
+                          "condition"
+                        ]
                       }
                     }
                   ]
@@ -3592,7 +4128,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -3607,7 +4146,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["text"]
+                      "required": [
+                        "text"
+                      ]
                     },
                     {
                       "properties": {
@@ -3615,7 +4156,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["choice"]
+                      "required": [
+                        "choice"
+                      ]
                     }
                   ]
                 }
@@ -3658,7 +4201,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -3696,7 +4242,9 @@
                   "not": {
                     "anyOf": [
                       {
-                        "required": ["after_seconds"]
+                        "required": [
+                          "after_seconds"
+                        ]
                       },
                       {
                         "properties": {
@@ -3705,7 +4253,9 @@
                           }
                         },
                         "not": {
-                          "required": ["cwd"]
+                          "required": [
+                            "cwd"
+                          ]
                         }
                       }
                     ]
@@ -3755,7 +4305,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -3767,15 +4321,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -3789,7 +4353,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -3810,7 +4376,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -3826,7 +4396,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -3837,7 +4410,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -3856,7 +4431,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -3870,11 +4448,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -3916,19 +4499,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -3947,7 +4542,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -3987,13 +4587,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -4010,7 +4616,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -4018,7 +4627,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -4043,7 +4656,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -4086,7 +4703,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -4105,7 +4725,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       },
       "HumanItemBlocked": {
         "description": "Affected node counts grouped by plan.",
@@ -4126,7 +4749,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["total", "plans"]
+        "required": [
+          "total",
+          "plans"
+        ]
       },
       "HumanItemBlockedPlan": {
         "description": "A plan affected by an item; preview contains its first three nodes.",
@@ -4152,7 +4778,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["plan", "count", "preview"]
+        "required": [
+          "plan",
+          "count",
+          "preview"
+        ]
       },
       "HumanItemNode": {
         "description": "An affected step.",
@@ -4172,7 +4802,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["run", "node", "title"]
+        "required": [
+          "run",
+          "node",
+          "title"
+        ]
       },
       "HumanItemReopen": {
         "description": "Whether an item can be reopened, and why not when it cannot.",
@@ -4184,11 +4818,17 @@
           },
           "reason": {
             "description": "What a reopen refuses with: null exactly when it is available.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["available", "reason"],
+        "required": [
+          "available",
+          "reason"
+        ],
         "allOf": [
           {
             "if": {
@@ -4239,11 +4879,19 @@
           },
           "detail": {
             "description": "Why it failed, followed by at most the last 2048 bytes of its stderr; null on any\nother outcome.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["condition", "last_run_at", "outcome", "detail"]
+        "required": [
+          "condition",
+          "last_run_at",
+          "outcome",
+          "detail"
+        ]
       },
       "HumanItemCheckOutcome": {
         "description": "What a check's last run came to, in the result protocol's words.",
@@ -4308,7 +4956,12 @@
       }
     },
     "additionalProperties": false,
-    "required": ["item", "blocked", "nodes", "reopen"],
+    "required": [
+      "item",
+      "blocked",
+      "nodes",
+      "reopen"
+    ],
     "$defs": {
       "HumanItem": {
         "description": "A stable host-unique human item at schema version one.",
@@ -4356,7 +5009,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -4484,21 +5142,33 @@
             "then": {
               "properties": {
                 "state": {
-                  "enum": ["open", "completed", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "completed",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             },
             "else": {
               "properties": {
                 "state": {
-                  "enum": ["open", "answered", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "answered",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             }
           },
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -4518,12 +5188,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -4539,7 +5213,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -4578,7 +5254,9 @@
                       "pattern": "\\S"
                     }
                   },
-                  "required": ["condition"]
+                  "required": [
+                    "condition"
+                  ]
                 }
               }
             },
@@ -4591,7 +5269,9 @@
                     },
                     {
                       "not": {
-                        "required": ["condition"]
+                        "required": [
+                          "condition"
+                        ]
                       }
                     }
                   ]
@@ -4612,7 +5292,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -4627,7 +5310,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["text"]
+                      "required": [
+                        "text"
+                      ]
                     },
                     {
                       "properties": {
@@ -4635,7 +5320,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["choice"]
+                      "required": [
+                        "choice"
+                      ]
                     }
                   ]
                 }
@@ -4678,7 +5365,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -4716,7 +5406,9 @@
                   "not": {
                     "anyOf": [
                       {
-                        "required": ["after_seconds"]
+                        "required": [
+                          "after_seconds"
+                        ]
                       },
                       {
                         "properties": {
@@ -4725,7 +5417,9 @@
                           }
                         },
                         "not": {
-                          "required": ["cwd"]
+                          "required": [
+                            "cwd"
+                          ]
                         }
                       }
                     ]
@@ -4775,7 +5469,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -4787,15 +5485,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -4809,7 +5517,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -4830,7 +5540,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -4846,7 +5560,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -4857,7 +5574,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -4876,7 +5595,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -4890,11 +5612,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -4936,19 +5663,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -4967,7 +5706,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -5007,13 +5751,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -5030,7 +5780,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -5038,7 +5791,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -5063,7 +5820,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -5106,7 +5867,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -5125,7 +5889,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       },
       "HumanItemBlocked": {
         "description": "Affected node counts grouped by plan.",
@@ -5146,7 +5913,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["total", "plans"]
+        "required": [
+          "total",
+          "plans"
+        ]
       },
       "HumanItemBlockedPlan": {
         "description": "A plan affected by an item; preview contains its first three nodes.",
@@ -5172,7 +5942,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["plan", "count", "preview"]
+        "required": [
+          "plan",
+          "count",
+          "preview"
+        ]
       },
       "HumanItemNode": {
         "description": "An affected step.",
@@ -5192,7 +5966,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["run", "node", "title"]
+        "required": [
+          "run",
+          "node",
+          "title"
+        ]
       },
       "HumanItemReopen": {
         "description": "Whether an item can be reopened, and why not when it cannot.",
@@ -5204,11 +5982,17 @@
           },
           "reason": {
             "description": "What a reopen refuses with: null exactly when it is available.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["available", "reason"],
+        "required": [
+          "available",
+          "reason"
+        ],
         "allOf": [
           {
             "if": {
@@ -5259,7 +6043,10 @@
           },
           "on_behalf_of": {
             "description": "The human a manager acted for, when one did.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it was. A raise is its asker's own and an auto-resolution\nthe engine's, both read as `manager`, as is every event of schema\nversion 1.",
@@ -5267,7 +6054,13 @@
           }
         },
         "additionalProperties": false,
-        "required": ["action", "at", "actor", "on_behalf_of", "provenance"]
+        "required": [
+          "action",
+          "at",
+          "actor",
+          "on_behalf_of",
+          "provenance"
+        ]
       },
       "HumanItemEventAction": {
         "description": "The closed action ids transported in human-item event payloads.",
@@ -5336,11 +6129,19 @@
           },
           "detail": {
             "description": "Why it failed, followed by at most the last 2048 bytes of its stderr; null on any\nother outcome.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["condition", "last_run_at", "outcome", "detail"]
+        "required": [
+          "condition",
+          "last_run_at",
+          "outcome",
+          "detail"
+        ]
       },
       "HumanItemCheckOutcome": {
         "description": "What a check's last run came to, in the result protocol's words.",
@@ -5380,7 +6181,10 @@
       }
     },
     "additionalProperties": false,
-    "required": ["item", "event_id"],
+    "required": [
+      "item",
+      "event_id"
+    ],
     "$defs": {
       "HumanItemView": {
         "description": "An item and its derived impact.",
@@ -5407,7 +6211,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["item", "blocked", "reopen"]
+        "required": [
+          "item",
+          "blocked",
+          "reopen"
+        ]
       },
       "HumanItem": {
         "description": "A stable host-unique human item at schema version one.",
@@ -5455,7 +6263,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -5583,21 +6396,33 @@
             "then": {
               "properties": {
                 "state": {
-                  "enum": ["open", "completed", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "completed",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             },
             "else": {
               "properties": {
                 "state": {
-                  "enum": ["open", "answered", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "answered",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             }
           },
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -5617,12 +6442,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -5638,7 +6467,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -5677,7 +6508,9 @@
                       "pattern": "\\S"
                     }
                   },
-                  "required": ["condition"]
+                  "required": [
+                    "condition"
+                  ]
                 }
               }
             },
@@ -5690,7 +6523,9 @@
                     },
                     {
                       "not": {
-                        "required": ["condition"]
+                        "required": [
+                          "condition"
+                        ]
                       }
                     }
                   ]
@@ -5711,7 +6546,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -5726,7 +6564,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["text"]
+                      "required": [
+                        "text"
+                      ]
                     },
                     {
                       "properties": {
@@ -5734,7 +6574,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["choice"]
+                      "required": [
+                        "choice"
+                      ]
                     }
                   ]
                 }
@@ -5777,7 +6619,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -5815,7 +6660,9 @@
                   "not": {
                     "anyOf": [
                       {
-                        "required": ["after_seconds"]
+                        "required": [
+                          "after_seconds"
+                        ]
                       },
                       {
                         "properties": {
@@ -5824,7 +6671,9 @@
                           }
                         },
                         "not": {
-                          "required": ["cwd"]
+                          "required": [
+                            "cwd"
+                          ]
                         }
                       }
                     ]
@@ -5874,7 +6723,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -5886,15 +6739,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -5908,7 +6771,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -5929,7 +6794,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -5945,7 +6814,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -5956,7 +6828,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -5975,7 +6849,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -5989,11 +6866,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -6035,19 +6917,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -6066,7 +6960,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -6106,13 +7005,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -6129,7 +7034,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -6137,7 +7045,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -6162,7 +7074,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -6205,7 +7121,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -6224,7 +7143,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       },
       "HumanItemBlocked": {
         "description": "Affected node counts grouped by plan.",
@@ -6245,7 +7167,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["total", "plans"]
+        "required": [
+          "total",
+          "plans"
+        ]
       },
       "HumanItemBlockedPlan": {
         "description": "A plan affected by an item; preview contains its first three nodes.",
@@ -6271,7 +7196,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["plan", "count", "preview"]
+        "required": [
+          "plan",
+          "count",
+          "preview"
+        ]
       },
       "HumanItemNode": {
         "description": "An affected step.",
@@ -6291,7 +7220,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["run", "node", "title"]
+        "required": [
+          "run",
+          "node",
+          "title"
+        ]
       },
       "HumanItemReopen": {
         "description": "Whether an item can be reopened, and why not when it cannot.",
@@ -6303,11 +7236,17 @@
           },
           "reason": {
             "description": "What a reopen refuses with: null exactly when it is available.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["available", "reason"],
+        "required": [
+          "available",
+          "reason"
+        ],
         "allOf": [
           {
             "if": {
@@ -6358,11 +7297,19 @@
           },
           "detail": {
             "description": "Why it failed, followed by at most the last 2048 bytes of its stderr; null on any\nother outcome.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["condition", "last_run_at", "outcome", "detail"]
+        "required": [
+          "condition",
+          "last_run_at",
+          "outcome",
+          "detail"
+        ]
       },
       "HumanItemCheckOutcome": {
         "description": "What a check's last run came to, in the result protocol's words.",
@@ -6394,7 +7341,10 @@
     "properties": {
       "batch": {
         "description": "The engine's opaque id for this batch: absent when no answer was accepted.",
-        "type": ["string", "null"]
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "answered": {
         "description": "The accepted entries' receipts, an identical repeat's being its recorded one.",
@@ -6412,7 +7362,10 @@
       }
     },
     "additionalProperties": false,
-    "required": ["answered", "refused"],
+    "required": [
+      "answered",
+      "refused"
+    ],
     "$defs": {
       "HumanItemReceipt": {
         "description": "A successful mutation and its event identifier.",
@@ -6428,7 +7381,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["item", "event_id"]
+        "required": [
+          "item",
+          "event_id"
+        ]
       },
       "HumanItemView": {
         "description": "An item and its derived impact.",
@@ -6455,7 +7411,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["item", "blocked", "reopen"]
+        "required": [
+          "item",
+          "blocked",
+          "reopen"
+        ]
       },
       "HumanItem": {
         "description": "A stable host-unique human item at schema version one.",
@@ -6503,7 +7463,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -6631,21 +7596,33 @@
             "then": {
               "properties": {
                 "state": {
-                  "enum": ["open", "completed", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "completed",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             },
             "else": {
               "properties": {
                 "state": {
-                  "enum": ["open", "answered", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "answered",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             }
           },
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -6665,12 +7642,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -6686,7 +7667,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -6725,7 +7708,9 @@
                       "pattern": "\\S"
                     }
                   },
-                  "required": ["condition"]
+                  "required": [
+                    "condition"
+                  ]
                 }
               }
             },
@@ -6738,7 +7723,9 @@
                     },
                     {
                       "not": {
-                        "required": ["condition"]
+                        "required": [
+                          "condition"
+                        ]
                       }
                     }
                   ]
@@ -6759,7 +7746,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -6774,7 +7764,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["text"]
+                      "required": [
+                        "text"
+                      ]
                     },
                     {
                       "properties": {
@@ -6782,7 +7774,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["choice"]
+                      "required": [
+                        "choice"
+                      ]
                     }
                   ]
                 }
@@ -6825,7 +7819,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -6863,7 +7860,9 @@
                   "not": {
                     "anyOf": [
                       {
-                        "required": ["after_seconds"]
+                        "required": [
+                          "after_seconds"
+                        ]
                       },
                       {
                         "properties": {
@@ -6872,7 +7871,9 @@
                           }
                         },
                         "not": {
-                          "required": ["cwd"]
+                          "required": [
+                            "cwd"
+                          ]
                         }
                       }
                     ]
@@ -6922,7 +7923,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -6934,15 +7939,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -6956,7 +7971,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -6977,7 +7994,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -6993,7 +8014,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -7004,7 +8028,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -7023,7 +8049,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -7037,11 +8066,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -7083,19 +8117,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -7114,7 +8160,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -7154,13 +8205,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -7177,7 +8234,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -7185,7 +8245,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -7210,7 +8274,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -7253,7 +8321,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -7272,7 +8343,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       },
       "HumanItemBlocked": {
         "description": "Affected node counts grouped by plan.",
@@ -7293,7 +8367,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["total", "plans"]
+        "required": [
+          "total",
+          "plans"
+        ]
       },
       "HumanItemBlockedPlan": {
         "description": "A plan affected by an item; preview contains its first three nodes.",
@@ -7319,7 +8396,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["plan", "count", "preview"]
+        "required": [
+          "plan",
+          "count",
+          "preview"
+        ]
       },
       "HumanItemNode": {
         "description": "An affected step.",
@@ -7339,7 +8420,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["run", "node", "title"]
+        "required": [
+          "run",
+          "node",
+          "title"
+        ]
       },
       "HumanItemReopen": {
         "description": "Whether an item can be reopened, and why not when it cannot.",
@@ -7351,11 +8436,17 @@
           },
           "reason": {
             "description": "What a reopen refuses with: null exactly when it is available.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["available", "reason"],
+        "required": [
+          "available",
+          "reason"
+        ],
         "allOf": [
           {
             "if": {
@@ -7406,11 +8497,19 @@
           },
           "detail": {
             "description": "Why it failed, followed by at most the last 2048 bytes of its stderr; null on any\nother outcome.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["condition", "last_run_at", "outcome", "detail"]
+        "required": [
+          "condition",
+          "last_run_at",
+          "outcome",
+          "detail"
+        ]
       },
       "HumanItemCheckOutcome": {
         "description": "What a check's last run came to, in the result protocol's words.",
@@ -7446,7 +8545,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "refusal"]
+        "required": [
+          "id",
+          "refusal"
+        ]
       },
       "HumanItemRefusal": {
         "description": "A typed refusal from a query or action adapter.",
@@ -7460,7 +8562,9 @@
                 "const": "unavailable"
               }
             },
-            "required": ["kind"],
+            "required": [
+              "kind"
+            ],
             "additionalProperties": false
           },
           {
@@ -7477,7 +8581,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["kind", "reason"]
+            "required": [
+              "kind",
+              "reason"
+            ]
           }
         ]
       }
@@ -7496,7 +8603,12 @@
       "priority": {
         "description": "Priority.",
         "type": "string",
-        "enum": ["urgent", "high", "medium", "low"]
+        "enum": [
+          "urgent",
+          "high",
+          "medium",
+          "low"
+        ]
       },
       "title": {
         "description": "Title.",
@@ -7539,7 +8651,12 @@
       }
     },
     "additionalProperties": false,
-    "required": ["kind", "priority", "title", "body"],
+    "required": [
+      "kind",
+      "priority",
+      "title",
+      "body"
+    ],
     "$defs": {
       "HumanItemKind": {
         "description": "The human item kind.",
@@ -7580,7 +8697,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemExpiryCondition": {
         "description": "One declared condition under which an open item stops mattering, tagged by `when`.",
@@ -7605,13 +8726,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -7628,7 +8755,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -7636,7 +8766,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -7661,7 +8795,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -7704,7 +8842,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -7733,11 +8874,18 @@
           },
           "choice": {
             "description": "The id of the choice that approves, read as written: required on a question,\nrefused on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter", "board_copy", "key"]
+        "required": [
+          "adapter",
+          "board_copy",
+          "key"
+        ]
       }
     }
   },
@@ -7827,7 +8975,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["open"]
+                  "enum": [
+                    "open"
+                  ]
                 }
               }
             },
@@ -7856,7 +9006,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["answered"]
+                  "enum": [
+                    "answered"
+                  ]
                 }
               }
             },
@@ -7882,7 +9034,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["completed"]
+                  "enum": [
+                    "completed"
+                  ]
                 }
               }
             },
@@ -7911,7 +9065,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["dismissed"]
+                  "enum": [
+                    "dismissed"
+                  ]
                 }
               }
             },
@@ -7940,7 +9096,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["dismissed"]
+                  "enum": [
+                    "dismissed"
+                  ]
                 }
               }
             },
@@ -7969,7 +9127,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["open"]
+                  "enum": [
+                    "open"
+                  ]
                 }
               }
             },
@@ -7983,7 +9143,9 @@
               "type": "null"
             }
           },
-          "required": ["by"]
+          "required": [
+            "by"
+          ]
         }
       },
       {
@@ -7999,7 +9161,10 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["completed", "dismissed"]
+                  "enum": [
+                    "completed",
+                    "dismissed"
+                  ]
                 }
               }
             },
@@ -8013,7 +9178,9 @@
               "type": "null"
             }
           },
-          "required": ["by"]
+          "required": [
+            "by"
+          ]
         }
       },
       {
@@ -8029,7 +9196,9 @@
             "item": {
               "properties": {
                 "state": {
-                  "enum": ["expired"]
+                  "enum": [
+                    "expired"
+                  ]
                 }
               }
             },
@@ -8057,15 +9226,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemEventAction": {
         "description": "The closed action ids transported in human-item event payloads.",
@@ -8158,7 +9337,12 @@
           "priority": {
             "description": "Priority.",
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low"]
+            "enum": [
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ]
           },
           "owner": {
             "description": "Owner.",
@@ -8286,21 +9470,33 @@
             "then": {
               "properties": {
                 "state": {
-                  "enum": ["open", "completed", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "completed",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             },
             "else": {
               "properties": {
                 "state": {
-                  "enum": ["open", "answered", "dismissed", "expired"]
+                  "enum": [
+                    "open",
+                    "answered",
+                    "dismissed",
+                    "expired"
+                  ]
                 }
               }
             }
           },
           {
             "if": {
-              "required": ["approval_action"]
+              "required": [
+                "approval_action"
+              ]
             },
             "then": {
               "properties": {
@@ -8320,12 +9516,16 @@
             },
             "then": {
               "if": {
-                "required": ["approval_action"]
+                "required": [
+                  "approval_action"
+                ]
               },
               "then": {
                 "properties": {
                   "approval_action": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               },
@@ -8341,7 +9541,9 @@
               "properties": {
                 "approval_action": {
                   "not": {
-                    "required": ["choice"]
+                    "required": [
+                      "choice"
+                    ]
                   }
                 }
               }
@@ -8380,7 +9582,9 @@
                       "pattern": "\\S"
                     }
                   },
-                  "required": ["condition"]
+                  "required": [
+                    "condition"
+                  ]
                 }
               }
             },
@@ -8393,7 +9597,9 @@
                     },
                     {
                       "not": {
-                        "required": ["condition"]
+                        "required": [
+                          "condition"
+                        ]
                       }
                     }
                   ]
@@ -8414,7 +9620,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -8429,7 +9638,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["text"]
+                      "required": [
+                        "text"
+                      ]
                     },
                     {
                       "properties": {
@@ -8437,7 +9648,9 @@
                           "type": "string"
                         }
                       },
-                      "required": ["choice"]
+                      "required": [
+                        "choice"
+                      ]
                     }
                   ]
                 }
@@ -8480,7 +9693,10 @@
                 "resolution": {
                   "properties": {
                     "text": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "minLength": 1,
                       "pattern": "\\S"
                     },
@@ -8518,7 +9734,9 @@
                   "not": {
                     "anyOf": [
                       {
-                        "required": ["after_seconds"]
+                        "required": [
+                          "after_seconds"
+                        ]
                       },
                       {
                         "properties": {
@@ -8527,7 +9745,9 @@
                           }
                         },
                         "not": {
-                          "required": ["cwd"]
+                          "required": [
+                            "cwd"
+                          ]
                         }
                       }
                     ]
@@ -8577,7 +9797,11 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "description"]
+        "required": [
+          "id",
+          "title",
+          "description"
+        ]
       },
       "HumanItemBlock": {
         "description": "The scope held by an open item; never a presentation filter.",
@@ -8591,7 +9815,9 @@
                 "const": "nothing"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           },
           {
@@ -8612,7 +9838,11 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "run", "node"]
+            "required": [
+              "scope",
+              "run",
+              "node"
+            ]
           },
           {
             "description": "Holds a whole plan.",
@@ -8628,7 +9858,10 @@
               }
             },
             "additionalProperties": false,
-            "required": ["scope", "plan"]
+            "required": [
+              "scope",
+              "plan"
+            ]
           },
           {
             "description": "Holds all work on the host.",
@@ -8639,7 +9872,9 @@
                 "const": "host"
               }
             },
-            "required": ["scope"],
+            "required": [
+              "scope"
+            ],
             "additionalProperties": false
           }
         ]
@@ -8658,7 +9893,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "HumanItemApprovalAction": {
         "description": "The configured approval adapter a plan-owned item approves through, captured when\nraised: the adapter's name, and on a question the one choice that approves.",
@@ -8672,11 +9910,16 @@
           },
           "choice": {
             "description": "The id of the choice that approves: stated on a question, omitted on a task.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["adapter"]
+        "required": [
+          "adapter"
+        ]
       },
       "HumanItemState": {
         "description": "The human item state.",
@@ -8718,19 +9961,31 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "description": "Text.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "choice": {
             "description": "The picked choice's id: only an answered question carries one, and it is omitted when null.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "description": "Reason.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -8749,7 +10004,12 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of", "text", "reason"]
+        "required": [
+          "actor",
+          "on_behalf_of",
+          "text",
+          "reason"
+        ]
       },
       "Provenance": {
         "description": "Whose words a ruling is. Serialized as the lowercase word; absent, `manager`.",
@@ -8789,13 +10049,19 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when"],
+            "required": [
+              "when"
+            ],
             "oneOf": [
               {
-                "required": ["at"]
+                "required": [
+                  "at"
+                ]
               },
               {
-                "required": ["after_seconds"]
+                "required": [
+                  "after_seconds"
+                ]
               }
             ],
             "additionalProperties": false
@@ -8812,7 +10078,10 @@
                 "pattern": "\\S"
               },
               "on": {
-                "enum": ["settled", "ended"]
+                "enum": [
+                  "settled",
+                  "ended"
+                ]
               },
               "reason": {
                 "type": "string",
@@ -8820,7 +10089,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "on"],
+            "required": [
+              "when",
+              "run",
+              "on"
+            ],
             "additionalProperties": false
           },
           {
@@ -8845,7 +10118,11 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "run", "node"],
+            "required": [
+              "when",
+              "run",
+              "node"
+            ],
             "additionalProperties": false
           },
           {
@@ -8888,7 +10165,10 @@
                 "pattern": "\\S"
               }
             },
-            "required": ["when", "command"],
+            "required": [
+              "when",
+              "command"
+            ],
             "additionalProperties": false
           }
         ]
@@ -8907,7 +10187,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["task", "url"]
+        "required": [
+          "task",
+          "url"
+        ]
       },
       "HumanItemEventBy": {
         "description": "Who took a reopen or note, which neither a resolver nor a null resolution says.",
@@ -8921,7 +10204,10 @@
           },
           "on_behalf_of": {
             "description": "On behalf of.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provenance": {
             "description": "Whose words it is: the manager's own, or the user's relayed. Omitted while\nit is the manager's, and absent from every record written before the field\nexisted, which reads as the manager's.",
@@ -8929,7 +10215,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["actor", "on_behalf_of"]
+        "required": [
+          "actor",
+          "on_behalf_of"
+        ]
       },
       "HumanItemEventBatch": {
         "description": "The batch an answered event belongs to.",
@@ -8949,7 +10238,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["id", "size"]
+        "required": [
+          "id",
+          "size"
+        ]
       }
     }
   },
@@ -8961,7 +10253,10 @@
     "properties": {
       "schema_version": {
         "description": "The contract version the writer declares, if any. It is carried as given\nand never gates what the context may hold: a ticket title is accepted\nwhatever it says, or with none. Omitted again when absent.",
-        "type": ["integer", "null"],
+        "type": [
+          "integer",
+          "null"
+        ],
         "format": "uint32",
         "minimum": 0
       },
@@ -8975,7 +10270,10 @@
       },
       "node": {
         "description": "The node a work hold binds, for a hook whose block is `work`.",
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "default": null
       },
       "vars": {
@@ -9008,7 +10306,10 @@
       }
     },
     "additionalProperties": false,
-    "required": ["owner", "dedup_key"],
+    "required": [
+      "owner",
+      "dedup_key"
+    ],
     "$defs": {
       "HumanItemOwner": {
         "description": "The originating session and optional run and plan.",
@@ -9020,15 +10321,25 @@
           },
           "run": {
             "description": "Run.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan": {
             "description": "Plan.",
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false,
-        "required": ["session", "run", "plan"]
+        "required": [
+          "session",
+          "run",
+          "plan"
+        ]
       },
       "HumanItemApproval": {
         "description": "An opaque approval authority reference captured when raised.",
@@ -9044,7 +10355,10 @@
           }
         },
         "additionalProperties": false,
-        "required": ["board_copy", "key"]
+        "required": [
+          "board_copy",
+          "key"
+        ]
       },
       "Ticket": {
         "description": "One ticket a review phase aggregates.",
@@ -9060,19 +10374,35 @@
           },
           "priority": {
             "description": "Its priority, absent or `none` when it has no usable one.",
-            "type": ["string", "null"],
-            "enum": [null, "none", "urgent", "high", "medium", "low"],
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "none",
+              "urgent",
+              "high",
+              "medium",
+              "low"
+            ],
             "default": null
           },
           "title": {
             "description": "Its title, the text the review links it by; absent, it is linked by its\nshort repository reference. Optional and omitted when absent, so a context\nwritten before it existed is read unchanged.",
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "pattern": "\\S"
           }
         },
         "additionalProperties": false,
-        "required": ["id", "url"]
+        "required": [
+          "id",
+          "url"
+        ]
       }
     }
   }
