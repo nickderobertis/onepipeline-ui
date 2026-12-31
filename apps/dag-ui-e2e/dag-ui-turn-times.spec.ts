@@ -264,7 +264,10 @@ for (const [place, harness] of ["Claude Code", "Codex"].entries())
   test(`draws a running ${harness} worker's turns and calls at their recorded times`, async ({
     page,
   }) => {
-    await expectWorker(page, facts.workers[place] as Worker, "running");
+    const worker = facts.workers[place];
+    if (worker === undefined)
+      throw new Error(`the corpus holds no ${harness} worker`);
+    await expectWorker(page, worker, "running");
   });
 
 test("names a judge's turn for the judge, by its own number", async ({

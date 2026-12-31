@@ -6430,18 +6430,6 @@ export function buildTranscriptRuns(root) {
     closed: false,
     prompt: instruction,
   });
-  writeNarratedSession(store, {
-    ...S.narrated,
-    started: stamp(start),
-    closed: true,
-    prompt: instruction,
-  });
-  writeNarratedSession(store, {
-    ...S.narratedLive,
-    started: stamp(start),
-    closed: false,
-    prompt: instruction,
-  });
 
   const { dir, journal } = plannedRun(
     root,
@@ -6629,6 +6617,13 @@ export function buildTranscriptRuns(root) {
   // its turn.
   const narrated = narratedEvents().map((event) => ({ event }));
   const narratedGraph = new Journal(dir, NARRATED_STREAM, journal.at);
+  // Each invocation begins with its turn, so its calls are inside it.
+  writeNarratedSession(store, {
+    ...S.narrated,
+    started: stamp(narratedGraph.at),
+    closed: true,
+    prompt: instruction,
+  });
   // Its turn names its model and closes with what it used, so the conversation
   // view draws a turn whole: its model chip and its token chips.
   relayedSession(NARRATED_STREAM, "narrated", "worker", S.narrated, {
@@ -6687,6 +6682,12 @@ export function buildTranscriptRuns(root) {
       { status: "done", outcome: "merged" },
     );
   const narratedLiveGraph = new Journal(dir, NARRATED_LIVE_STREAM, journal.at);
+  writeNarratedSession(store, {
+    ...S.narratedLive,
+    started: stamp(narratedLiveGraph.at),
+    closed: false,
+    prompt: instruction,
+  });
   relayedSession(
     NARRATED_LIVE_STREAM,
     "narrated-live",
