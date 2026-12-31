@@ -935,7 +935,7 @@ function NodeExecution({
     list: dispatches,
     live,
     ready: true,
-    held: selectedItemId !== undefined,
+    held: selectedItemId,
   });
   return (
     <div className="node-execution" data-expanded={expanded}>

@@ -342,6 +342,51 @@ for (const size of [
       await expectAtNewest(list);
     });
 
+for (const on of ["node", "run"] as const)
+  test(`a row opened near the end of a ${on === "node" ? "running step" : "live run"} stays where it was put as more is recorded, until the reader jumps`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(on === "node" ? nodeAddress() : runAddress());
+    const list = on === "node" ? nodeList(page) : runList(page);
+    const rows = list.getByRole("article");
+    await expect(rows.first()).toBeAttached();
+    if (on === "node") await expect(list).toHaveAttribute("aria-busy", "false");
+    await expectAtNewest(list);
+    await rows
+      .nth((await rows.count()) - 2)
+      .getByRole("button")
+      .first()
+      .click();
+    await expect(
+      page.getByRole("region", { name: "Timeline item detail" }),
+    ).toBeVisible();
+    // Counted now: opening a row also shows the earlier rows of its turn.
+    const count = await rows.count();
+    const row = rows.nth(count - 2);
+    // Brought into view by a scroll of its own, which is over once it is still.
+    await expect
+      .poll(async () => {
+        const before = await placeOf(row);
+        await page.waitForTimeout(300);
+        return (await placeOf(row)) - before;
+      })
+      .toBe(0);
+    const place = await placeOf(row);
+    // One, then enough that the newest is below the window.
+    record(on);
+    await expect(rows).toHaveCount(count + 1);
+    record(on, { times: 30 });
+    await expect(rows).toHaveCount(count + 31);
+    expect(await placeOf(row)).toBe(place);
+    await expect(jump(page)).toBeVisible();
+    await jump(page).press("Enter");
+    await expectAtNewest(list);
+    record(on);
+    await expect(rows).toHaveCount(count + 32);
+    await expectAtNewest(list);
+  });
+
 test("a live list still landing ends in the same place once what stands above it has shrunk again", async ({
   page,
 }) => {

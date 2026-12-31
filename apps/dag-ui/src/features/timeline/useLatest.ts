@@ -39,8 +39,8 @@ function scrollerOf(marker: HTMLElement | null): HTMLElement | null {
  * then on a new event moves the view only when they were at the newest; reading
  * further up, nothing moves, and `away` says to offer `jump`.
  *
- * `held` is a view opened on something of its own — an address naming a row — which
- * is where it stays.
+ * `held` is the row a reader has open, by its address or their own press. That is where
+ * the view stays, however near the newest it is, until they scroll or jump.
  */
 export function useLatest({
   list,
@@ -53,7 +53,7 @@ export function useLatest({
   readonly live: boolean;
   /** Whether the first rows are drawn. */
   readonly ready: boolean;
-  readonly held: boolean;
+  readonly held: string | undefined;
 }): {
   /** Goes on an empty element right after the last row. */
   readonly endRef: RefCallback<HTMLElement>;
@@ -67,6 +67,9 @@ export function useLatest({
   // `undefined` until the view is known to be live, which can be after its rows are
   // drawn; then whether it is still landing.
   const landing = useRef<boolean | undefined>(undefined);
+  /** The row last seen open, and whether the view is still where that put it. */
+  const opened = useRef<string | undefined>(undefined);
+  const atOpened = useRef(false);
   /** Where the last landing put the scroller. */
   const landedAt = useRef(0);
   const drawn = useRef(list);
@@ -98,8 +101,9 @@ export function useLatest({
     setAway(false);
   }, [below]);
   const measure = useCallback(() => {
-    following.current = below() <= BOTTOM_SLACK;
-    setAway(!following.current);
+    const atNewest = below() <= BOTTOM_SLACK;
+    following.current = atNewest && !atOpened.current;
+    setAway(!atNewest);
   }, [below]);
   const settle = useCallback(() => {
     if (landing.current === undefined || !isLive.current) return;
@@ -113,8 +117,10 @@ export function useLatest({
       const box = scrollerOf(element);
       scroller.current = box;
       if (element === null || box === null) return;
-      const acted = () => {
+      const acted = ({ type }: Event) => {
         landing.current = false;
+        // Focus also moves as a row's panel opens, which is no wish to leave the row.
+        if (type !== "focusin") atOpened.current = false;
       };
       const onScroll = () => {
         if (!isLive.current) return;
@@ -166,14 +172,23 @@ export function useLatest({
   useLayoutEffect(() => {
     const added = drawn.current !== list;
     drawn.current = list;
+    if (opened.current !== held) {
+      opened.current = held;
+      atOpened.current = held !== undefined;
+      if (atOpened.current) {
+        landing.current &&= false;
+        following.current = false;
+      }
+    }
     if (!ready) return;
     if (!live) return;
-    landing.current ??= !held;
+    landing.current ??= held === undefined;
     if (added && following.current) land();
     else settle();
   });
 
   const jump = useCallback(() => {
+    atOpened.current = false;
     land();
     // The control goes as it is pressed, so the reader's place in the page is put
     // at the end of the list rather than lost with it.

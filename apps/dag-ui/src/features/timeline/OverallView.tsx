@@ -197,7 +197,7 @@ export function OverallView({
     list: listed,
     live,
     ready: timeline !== undefined,
-    held: selectedItemId !== undefined,
+    held: selectedItemId,
   });
   // An address naming a record this payload does not list is a person asking for it.
   useEffect(() => {
