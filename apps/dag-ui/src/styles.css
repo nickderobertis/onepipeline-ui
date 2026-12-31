@@ -4831,8 +4831,7 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   font-size: 10px;
   line-height: 14px;
 }
-.node-launched-run,
-.node-launched-facts {
+.node-launched-run {
   display: flex;
   align-items: center;
   height: 14px;
@@ -4846,7 +4845,6 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
   white-space: nowrap;
 }
 .node-launched-facts {
-  justify-content: space-between;
   color: var(--muted-foreground);
   white-space: nowrap;
 }
@@ -4855,9 +4853,10 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
 .run-parent a {
   color: var(--primary);
 }
-.node-launched-facts a {
+.node-launched .node-launched-open {
   display: inline-flex;
   flex: none;
+  margin-left: auto;
   align-items: center;
   gap: 2px;
   font-weight: 600;

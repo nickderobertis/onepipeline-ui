@@ -76,18 +76,17 @@ export function LaunchedCardLines({ runs }: { readonly runs: Launched }) {
       <span className="node-launched-run" title={newest.name}>
         <State row={newest} size={11} />
         <b className="launched-name">{newest.name}</b>
-      </span>
-      <span className="node-launched-facts">
-        <span className="launched-name">
-          {rowState(newest).word} · {stepsDone(newest)}
-        </span>
         <AppLink
+          className="node-launched-open"
           href={runHref(newest.id)}
           label={`Open run ${newest.name}`}
           shownKind={newest.kind}
         >
           Open run <ArrowRight aria-hidden="true" size={10} />
         </AppLink>
+      </span>
+      <span className="node-launched-facts">
+        {rowState(newest).word} · {stepsDone(newest)}
       </span>
       <Progress row={newest} />
       {earlier.map((row) => (

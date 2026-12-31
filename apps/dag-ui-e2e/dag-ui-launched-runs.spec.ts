@@ -122,10 +122,25 @@ for (const size of [WIDE, PHONE] as const)
     await expect(openRun(launched, earlier)).toHaveText(earlier);
     await expect(launched.getByRole("link")).toHaveCount(2);
     await expect(launched.getByRole("img", { name: "Failed" })).toBeVisible();
-    // All of it inside the card's border.
-    const last = await box(openRun(launched, earlier));
-    const whole = await box(launched);
-    expect(last.y + last.height).toBeLessThanOrEqual(whole.y + whole.height);
+    // The progress is read whole, not cut short, and the card is laid out tall
+    // enough that nothing in it runs into its own padding.
+    const progress = launched.getByText("Running · 1 of 3 done", {
+      exact: true,
+    });
+    expect(
+      await progress.evaluate((line) => line.scrollWidth <= line.clientWidth),
+    ).toBe(true);
+    expect(
+      await launched.locator(".node-launched").evaluate((lines) => {
+        const card = lines.parentElement;
+        if (card === null) throw new Error("the lines have no card");
+        const scale = lines.getBoundingClientRect().width / lines.clientWidth;
+        const under =
+          card.getBoundingClientRect().bottom -
+          lines.getBoundingClientRect().bottom;
+        return under / scale;
+      }),
+    ).toBeGreaterThanOrEqual(8);
     // No other step claims a run.
     await expect(card(page, "brief").getByRole("link")).toHaveCount(0);
     await expect(card(page, "finalize").getByRole("link")).toHaveCount(0);
