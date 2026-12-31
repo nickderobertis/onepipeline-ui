@@ -5009,3 +5009,207 @@ button[aria-describedby^="timeline-detail-"][aria-describedby*="-idle-"] {
     min-height: 32px;
   }
 }
+
+.message-letter {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.message-headline {
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.message-status {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--message-tone);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--message-tone) 12%, transparent);
+  font-size: 13.5px;
+  line-height: 1.65;
+  --message-tone: var(--info);
+}
+.message-status[data-tone="waiting"] {
+  --message-tone: var(--warning);
+}
+.message-status[data-tone="answered"] {
+  --message-tone: var(--success);
+}
+.message-status svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--message-tone);
+}
+.message-standing {
+  min-width: 0;
+}
+.message-step,
+.message-step-name {
+  display: inline-block;
+  max-width: 100%;
+}
+.message-step {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--card);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.message-absent {
+  color: var(--muted-foreground);
+}
+.message-prose {
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+/* A message's own line breaks are kept: the engine writes facts one a line. */
+.message-prose .otg-markdown :where(p, li:not(:has(> :is(p, ul, ol)))) {
+  white-space: pre-line;
+}
+.message-prose .otg-markdown :where(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 14px;
+}
+.message-prose .otg-markdown p + p {
+  text-indent: 0;
+}
+.message-prose .otg-markdown :where(h1, h2, h3, h4) {
+  margin: 18px 0 8px;
+  font-size: 1.1em;
+}
+.message-prose .otg-markdown > :first-child {
+  margin-top: 0;
+}
+.message-prose .otg-markdown > :last-child,
+.message-prose .otg-markdown li > :last-child {
+  margin-bottom: 0;
+}
+.message-prose .otg-markdown :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.message-prose .otg-markdown pre {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+  font-size: 13px;
+}
+.message-prose .otg-markdown pre code {
+  line-height: 1.55;
+}
+/* Numbered by the list's own counter, so one that goes on from 2 says 2. */
+.message-prose .otg-markdown ol {
+  padding: 0;
+  list-style: none;
+}
+.message-prose .otg-markdown ol > li {
+  position: relative;
+  min-height: 26px;
+  margin-bottom: 16px;
+  padding-left: 38px;
+}
+.message-prose .otg-markdown ol > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  content: counter(list-item);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* What a question offers: each choice a card of its own. */
+.message-prose[data-asks="true"] .otg-markdown ul {
+  padding: 0;
+  list-style: none;
+}
+.message-prose[data-asks="true"] .otg-markdown ol > li > ul {
+  margin-top: 8px;
+}
+.message-prose[data-asks="true"] .otg-markdown ul > li {
+  margin-bottom: 6px;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  line-height: 1.5;
+}
+.message-prose[data-asks="true"] .otg-markdown ul > li > strong:first-child,
+.message-prose[data-asks="true"]
+  .otg-markdown
+  ul
+  > li
+  > p:first-child
+  > strong:first-child {
+  color: var(--primary);
+}
+.message-answer {
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--success) 55%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+}
+.message-answer h3 {
+  margin: 0 0 6px;
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 600;
+}
+.message-answer p {
+  margin: 0;
+}
+.message-record {
+  margin-top: 32px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.message-record > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.message-record > summary::-webkit-details-marker {
+  display: none;
+}
+.message-record[open] > summary svg {
+  transform: rotate(90deg);
+}
+.message-record figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.message-record figcaption .detail-heading {
+  margin: 0 auto 0 0;
+}
+
+@media (max-width: 640px) {
+  .message-headline {
+    font-size: 20px;
+  }
+  .message-record > summary {
+    min-height: 44px;
+  }
+}

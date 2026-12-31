@@ -25,12 +25,10 @@ import type {
   AgentRole,
   ConversationItem,
   DagConversation,
-  NodeStatus,
   Redirection as RedirectionRecord,
   TimelineEvent,
   TimelineReference,
   TimelineRelease,
-  TimelineSurface,
 } from "@onepipeline-ui/dag-model";
 import { readRuling } from "@onepipeline-ui/dag-model/ruling";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
@@ -59,6 +57,9 @@ import { formatDuration } from "../../lib/time";
 import { useRead } from "../../lib/useRead";
 import { conversationItemId, workerTurnNumber } from "./dispatch-list";
 import { ItemHeading } from "./item-reading";
+import { MessageLetter } from "./MessageLetter";
+import { type MessageGraph, messageOf } from "./message";
+import { MAY_RECORD } from "./node-recording";
 import { ReleaseRecord } from "./release";
 import { ConversationPlotHover } from "./TimelinePopover";
 import {
@@ -67,7 +68,6 @@ import {
   holdReasonLabel,
   holdReasonsOf,
   LLMLINT_TRANSPORT,
-  surfaceStatus,
   type TimelineRow,
 } from "./timeline-model";
 import { useConversation } from "./useConversation";
@@ -109,6 +109,7 @@ const AWAITED_TURN_REREAD_MS = 2000;
  */
 export function TimelineItemDetail({
   client,
+  graph,
   runId,
   node,
   onOpenItem,
@@ -116,6 +117,8 @@ export function TimelineItemDetail({
   row,
 }: {
   readonly client: TelemetryClient;
+  /** The run's graph: what a message says it holds up is read from it. */
+  readonly graph: MessageGraph;
   readonly runId: string;
   /**
    * Whether the item was opened from a judge's own row of the event list. Its
@@ -139,6 +142,7 @@ export function TimelineItemDetail({
   readonly onOpenItem?: (id: string) => void;
 }) {
   const reference = row === undefined ? undefined : referenceOf(row);
+  const message = row?.rowKind === "event" ? messageOf(row.event) : undefined;
   const conversationId =
     reference?.kind === "conversation" ? reference.value : undefined;
   // Moves only while the turn the reader opened is awaited, so the transcript is
@@ -214,6 +218,16 @@ export function TimelineItemDetail({
               focusFirstPrompt={!opensOnResult}
               runId={runId}
             />
+          ) : message !== undefined && row.rowKind === "event" ? (
+            <MessageLetter
+              event={row.event}
+              graph={graph}
+              // Another message opens with its own record closed.
+              key={row.id}
+              message={message}
+            >
+              <MessageRecord event={row.event} />
+            </MessageLetter>
           ) : (
             <>
               <ItemHeading row={row} />
@@ -307,11 +321,6 @@ function Body({
   // nobody asked in place of the one they did.
   const release = releaseOf(row);
   if (release !== undefined) return <ReleaseRecord release={release} />;
-  // And a surface is what it says: the question or the finding a host raised to
-  // the planner, in the host's own kind, rather than a record with a reference.
-  const surface = surfaceOf(row);
-  if (surface !== undefined)
-    return <SurfaceRecord row={row} surface={surface} />;
   if (isVerification(row))
     return (
       <Verification
@@ -454,28 +463,6 @@ function absenceOf(
     ? "not-yet"
     : "no-longer";
 }
-
-/**
- * Whether a session at a node in each status may still record a turn: every
- * status the server serves is classified here, so the type checker refuses a new
- * one until it is.
- */
-const MAY_RECORD: Readonly<Record<NodeStatus, boolean>> = {
-  pending: true,
-  ready: true,
-  running: true,
-  waiting: true,
-  blocked: true,
-  parked: true,
-  unknown: true,
-  done: false,
-  failed: false,
-  cancelled: false,
-  skipped: false,
-  "not-completed": false,
-  "complete-but-draft": false,
-  "complete-but-held": false,
-};
 
 /**
  * Whether the conversation a row opens may still record a turn: one whose member
@@ -1301,61 +1288,6 @@ function FullRefusal({
   );
 }
 
-/**
- * What one surface said, in the fields the record carried.
- *
- * The kind is the host's own word, shown as spelled: the engine relays any
- * well-formed kind a host raises, so a kind this app has never seen is a surface
- * to draw rather than a record to fall back from. Whether it holds dependents
- * back is the fact a reader scanning a paused run came for, so it is stated as a
- * sentence rather than a flag — and only where the record said either way.
- */
-function SurfaceRecord({
-  surface,
-  row,
-}: {
-  readonly surface: TimelineSurface;
-  readonly row: TimelineRow;
-}) {
-  const stated: readonly (readonly [string, string | undefined])[] = [
-    ["Kind", surface.kind],
-    ["Raised by", surface.source],
-    [
-      "Blocking",
-      surface.blocking === undefined
-        ? undefined
-        : surface.blocking
-          ? "yes — dependents wait on the answer"
-          : "no — nothing waits on it",
-    ],
-  ];
-  const facts = stated.filter(([, value]) => value !== undefined);
-  return (
-    <>
-      <dl className="facts">
-        <div>
-          <dt>Recorded at</dt>
-          <dd>
-            <Timestamp at={row.startedAt} relative />
-          </dd>
-        </div>
-        {facts.map(([term, value]) => (
-          <div key={term}>
-            <dt>{term}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {surface.message !== undefined && (
-        <>
-          <h3 className="detail-heading">Message</h3>
-          <p className="detail-note">{surface.message}</p>
-        </>
-      )}
-    </>
-  );
-}
-
 /** Whatever the timeline recorded, in the fields the contract gives it. */
 function Recorded({
   row,
@@ -1549,14 +1481,6 @@ function releaseOf(row: TimelineRow): TimelineRelease | undefined {
   return row.rowKind === "event" ? row.event.release : undefined;
 }
 
-/**
- * What a surface record said, when the row is one. Only an event row can be: a
- * surface is a moment the run raised something, never an interval.
- */
-function surfaceOf(row: TimelineRow): TimelineSurface | undefined {
-  return row.rowKind === "event" ? row.event.surface : undefined;
-}
-
 /** Whether a row opens in the conversation view alone: its reference is one. */
 function opensConversation(reference: TimelineReference | undefined): boolean {
   return reference?.kind === "conversation";
@@ -1667,9 +1591,6 @@ function RecordContent({
     event.kind === "command-started" ? argvOf(fields.command) : undefined;
   return (
     <section aria-label="Recorded fields" className="record-content">
-      {event.surface_state !== undefined && (
-        <SurfaceSteps state={event.surface_state} />
-      )}
       {event.kind === "human-attested" && (
         <AttestedItem client={client} item={fields.item} />
       )}
@@ -1706,6 +1627,18 @@ function RecordContent({
           />
         </>
       )}
+    </section>
+  );
+}
+
+/**
+ * Every field a message's record was served with, exactly as recorded: its ids,
+ * its times and what became of it beside its payload.
+ */
+function MessageRecord({ event }: { readonly event: TimelineEvent }) {
+  return (
+    <section aria-label="Recorded fields" className="record-content">
+      <FieldList value={event} />
     </section>
   );
 }
@@ -1781,56 +1714,6 @@ function textOf(
 ): string | undefined {
   const field = value?.[key];
   return typeof field === "string" && field.trim() !== "" ? field : undefined;
-}
-
-/**
- * Where one surface stands, step by step: when it was raised, when a reader took
- * it, and when it was answered and with what — folded by the server from every
- * record of the surface, whichever of them this row is.
- */
-function SurfaceSteps({
-  state,
-}: {
-  readonly state: NonNullable<TimelineEvent["surface_state"]>;
-}) {
-  const { status } = surfaceStatus(state);
-  const reply = state.reply;
-  const steps: readonly (readonly [string, string | undefined])[] = [
-    ["Queued", state.queued_at],
-    ["Read", state.read_at],
-    ["Answered", state.replied_at],
-  ];
-  return (
-    <>
-      <h3 className="detail-heading">Surface {state.id}</h3>
-      <dl className="facts">
-        <div>
-          <dt>Status</dt>
-          <dd>{status}</dd>
-        </div>
-        {steps.map(([step, at]) => (
-          <div key={step}>
-            <dt>{step}</dt>
-            <dd>{at === undefined ? "Not yet" : <Timestamp at={at} />}</dd>
-          </div>
-        ))}
-        {state.correlation !== undefined && (
-          <div>
-            <dt>Correlation</dt>
-            <dd>
-              <code>{state.correlation}</code>
-            </dd>
-          </div>
-        )}
-      </dl>
-      {reply !== undefined && (
-        <>
-          <h3 className="detail-heading">Reply</h3>
-          <FieldList value={reply} />
-        </>
-      )}
-    </>
-  );
 }
 
 /**

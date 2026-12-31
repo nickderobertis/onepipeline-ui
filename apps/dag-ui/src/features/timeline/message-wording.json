@@ -1,0 +1,86 @@
+{
+  "planner-question": {
+    "says": "has a question",
+    "answered": "asked a question",
+    "noun": "a question",
+    "sentFromStep": true
+  },
+  "check-in": {
+    "says": "sent a progress check-in",
+    "noun": "a progress check-in"
+  },
+  "finding": { "says": "reports a finding", "noun": "a finding" },
+  "proposal": {
+    "says": "makes a proposal",
+    "noun": "a proposal",
+    "wantsAnswer": true
+  },
+  "edit-proposal": {
+    "says": "proposes an edit",
+    "noun": "a proposed edit",
+    "wantsAnswer": true
+  },
+  "edit-applied": { "says": "applied an edit", "noun": "an applied edit" },
+  "edit-rejected": { "says": "refused an edit", "noun": "a refused edit" },
+  "review-comment": {
+    "says": "passes on a review comment",
+    "noun": "a review comment",
+    "wantsAnswer": true
+  },
+  "review-reply-pending": {
+    "says": "could not reply to a review comment yet",
+    "noun": "a review reply that is still owed",
+    "wantsAnswer": false
+  },
+  "human-item": {
+    "says": "reports what a person did with a human item",
+    "noun": "news of a human item"
+  },
+  "check-failed": {
+    "says": "reports a failed check",
+    "noun": "a failed check"
+  },
+  "checks-unfollowed": {
+    "says": "stopped following the checks",
+    "noun": "checks that are no longer followed"
+  },
+  "quiet-worker": {
+    "says": "reports a worker gone quiet",
+    "noun": "a worker gone quiet"
+  },
+  "declined-ruling": {
+    "says": "declined a ruling",
+    "noun": "a declined ruling",
+    "sentFromStep": true
+  },
+  "provisioning-failed": {
+    "says": "reports a workspace that could not be set up",
+    "noun": "a workspace that could not be set up"
+  },
+  "title-unverified": {
+    "says": "reports a change request title nobody checked",
+    "noun": "a change request title nobody checked"
+  },
+  "adoption-never-completes": {
+    "says": "reports a release that can never be taken up",
+    "noun": "a release that can never be taken up"
+  },
+  "release-wait": {
+    "says": "reports a wait for a release",
+    "noun": "a wait for a release"
+  },
+  "run-stopped": { "says": "stopped the run", "noun": "a stop of the run" },
+  "dispatch-stopped": { "says": "stopped the work", "noun": "stopped work" },
+  "node-requeued": {
+    "says": "put the work back in the queue to be tried again",
+    "noun": "work put back in the queue"
+  },
+  "retry-requested": {
+    "says": "asked for the work to be retried",
+    "noun": "a request to retry the work"
+  },
+  "planner-replied": {
+    "says": "sent the run a message",
+    "noun": "a message to the run"
+  }
+}
