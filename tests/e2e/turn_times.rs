@@ -399,3 +399,105 @@ fn a_turn_that_ran_as_two_invocations_serves_the_calls_of_both_at_their_own_time
     // The invocation that finished the turn is the one that ran it.
     assert_eq!(turn["harness"], "codex:primary");
 }
+
+/// What the agent said is placed by the history's measurement of it, over the journal's
+/// later record of the same words, and by the journal where nothing measured them.
+#[test]
+fn words_are_placed_by_the_history_that_measured_them_before_the_journal() {
+    let store = tempfile::tempdir().expect("the history store");
+    let said =
+        |index: u64, text: &str| json!({ "kind": "message", "output": text, "index": index });
+    let mut measured = said(0, "Looking up.");
+    measured["started_at"] = json!(at(3));
+    measured["finished_at"] = json!(at(5));
+    let codex = recorded(
+        store.path(),
+        "codex:primary",
+        &[measured, said(1, "One comet.")],
+    );
+    let serving = Serving::start(|root| {
+        let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
+        opened(&dir, Some(&codex));
+        for (second, index, text) in [(9, 0, "Looking up."), (21, 1, "One comet.")] {
+            let mut location = transcript(&codex);
+            location["index"] = json!(index);
+            let mut payload = said(index, text);
+            payload["transcript"] = location;
+            relay(&dir, &at(second), "turn-activity", payload);
+        }
+    });
+    let (turn, _) = turn(&serving);
+    let words: Vec<Value> = turn["agentEvents"]
+        .as_array()
+        .expect("the agent's words")
+        .iter()
+        .map(|event| json!([event["text"], event["startedAt"], event["finishedAt"]]))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            json!(["Looking up.", at(3), at(5)]),
+            json!(["One comet.", null, at(21)]),
+        ],
+        "{turn}"
+    );
+}
+
+/// An invocation opened as an artifact is the same turn read on its own: its call and
+/// its words carry the times its history measured, and a call nothing measured says so.
+#[test]
+fn an_invocation_opened_as_an_artifact_carries_the_times_its_history_measured() {
+    let store = tempfile::tempdir().expect("the history store");
+    let codex = recorded(
+        store.path(),
+        "codex:primary",
+        &[
+            json!({ "kind": "message", "output": "Looking up.", "index": 0,
+                    "started_at": at(1), "finished_at": at(2) }),
+            json!({ "kind": "tool_call", "name": "plot", "output": "charted", "index": 1,
+                    "tool_call_id": "first", "started_at": at(3), "finished_at": at(11),
+                    "duration_ms": 8_000 }),
+            json!({ "kind": "tool_call", "name": "note", "output": "noted", "index": 2,
+                    "tool_call_id": "second" }),
+            json!({ "kind": "message", "output": REPLY, "index": 3,
+                    "started_at": at(12), "finished_at": at(14) }),
+        ],
+    );
+    let serving = Serving::start(|root| {
+        let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
+        fixture_run::relay_harness_session(
+            &dir,
+            &fixture_run::HarnessSession {
+                stream: STREAM,
+                node: fixture_run::SHIP_NODE_ID,
+                member: "worker",
+                history_dir: Some(&codex.dir),
+                history_project: &codex.project,
+                history_session: &codex.session,
+                history_id: &codex.history_id,
+                bytes: codex.bytes(),
+            },
+        );
+    });
+    let response = http::get(
+        serving.address,
+        &format!(
+            "/api/v2/runs/{}/artifacts/{}",
+            fixture_run::RUN_ID,
+            codex.history_id
+        ),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+    let turn = response.json()["turns"][0].clone();
+    assert_eq!(
+        times(&turn),
+        [
+            json!(["plot", "first", "history", at(3), at(11), 8_000]),
+            json!(["note", "second", "none", null, null, null]),
+        ],
+        "{turn}"
+    );
+    assert_eq!(turn["agentEvents"][0]["startedAt"], at(1), "{turn}");
+    assert_eq!(turn["agentEvents"][0]["finishedAt"], at(2), "{turn}");
+    assert_eq!(turn["repliedAt"], at(14), "{turn}");
+}

@@ -195,12 +195,16 @@ fn the_launching_session_is_served_turn_by_turn_as_it_was_recorded() {
     // The Bash call is in the activity of the turn that made it, as the route
     // serves a turn's tool events.
     let first_tools = turns[0]["tools"].as_array().expect("tools");
-    assert!(
-        first_tools
-            .iter()
-            .any(|tool| tool["name"] == "Bash" && tool["input"]["command"] == CLAUDE_TOOL_COMMAND),
-        "the first turn's activity holds its Bash call: {first_tools:?}"
-    );
+    let bash = first_tools
+        .iter()
+        .find(|tool| tool["name"] == "Bash" && tool["input"]["command"] == CLAUDE_TOOL_COMMAND)
+        .unwrap_or_else(|| {
+            panic!("the first turn's activity holds its Bash call: {first_tools:?}")
+        });
+    // Its harness measured no call and no journal relays the session, so the call
+    // says it has no recorded time rather than borrowing the turn's.
+    assert_eq!(bash["timingSource"], "none", "{bash}");
+    assert_eq!([&bash["startedAt"], &bash["finishedAt"]], [&Value::Null; 2]);
     assert!(
         turns[3]["tools"]
             .as_array()

@@ -52,6 +52,13 @@ fn timed(mut event: Value, id: &str, status: &str) -> Value {
     event
 }
 
+/// One item of words as a harness that measures them records it.
+fn spoken(mut event: Value, from: &str, to: &str) -> Value {
+    event["started_at"] = json!(format!("2026-08-07T12:00:{from}Z"));
+    event["finished_at"] = json!(format!("2026-08-07T12:00:{to}Z"));
+    event
+}
+
 impl Call {
     /// A codex supervisor ruling on worker turn `turn` with `ruling`'s JSON,
     /// having reasoned, run one shell call and said one thing first.
@@ -77,8 +84,16 @@ impl Call {
                     &id,
                     "completed",
                 ),
-                json!({"kind": "message", "output": "The commit is there.", "index": 3}),
-                json!({"kind": "message", "output": ruling, "index": 4}),
+                spoken(
+                    json!({"kind": "message", "output": "The commit is there.", "index": 3}),
+                    "42.000",
+                    "43.500",
+                ),
+                spoken(
+                    json!({"kind": "message", "output": ruling, "index": 4}),
+                    "44.000",
+                    "46.000",
+                ),
             ],
             text: ruling.to_owned(),
         }
@@ -480,7 +495,8 @@ fn turns(conversation: &Value) -> Vec<Value> {
 }
 
 /// What a call's history record holds as the turn's tool calls: every tool
-/// event, in order, with its identity and status where it carries one.
+/// event, in order, with its identity and status where it carries one — and, on the
+/// call alone, when the record says it ran.
 fn recorded_tools(call: &Call) -> Vec<Value> {
     call.events
         .iter()
@@ -496,6 +512,12 @@ fn recorded_tools(call: &Call) -> Vec<Value> {
             }
             if let Some(status) = event.get("status") {
                 tool["status"] = status.clone();
+            }
+            if event["kind"] == "tool_call" {
+                tool["startedAt"] = event["started_at"].clone();
+                tool["finishedAt"] = event["finished_at"].clone();
+                tool["durationMs"] = event["duration_ms"].clone();
+                tool["timingSource"] = json!("history");
             }
             tool
         })
@@ -530,7 +552,14 @@ fn served_tools(turn: &Value) -> Vec<Value> {
                 "index": tool["index"], "kind": tool["kind"], "name": tool["name"],
                 "input": tool["input"], "output": tool["output"],
             });
-            for optional in ["toolCallId", "status"] {
+            for optional in [
+                "toolCallId",
+                "status",
+                "startedAt",
+                "finishedAt",
+                "durationMs",
+                "timingSource",
+            ] {
                 if let Some(value) = tool.get(optional) {
                     kept[optional] = value.clone();
                 }
@@ -555,6 +584,17 @@ fn served_words(turn: &Value) -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// When a served turn says each of its words, and then its reply, were said.
+fn served_word_times(turn: &Value) -> Vec<Value> {
+    turn["agentEvents"]
+        .as_array()
+        .expect("words")
+        .iter()
+        .map(|event| json!([event["startedAt"], event["finishedAt"]]))
+        .chain([turn["repliedAt"].clone()])
+        .collect()
 }
 
 /// Holds one served judge turn to the call whose history record it was read from.
@@ -625,6 +665,17 @@ fn each_judge_turn_is_served_from_its_history_record_and_tied_to_its_worker_turn
     for (turn, call) in served.iter().zip(&codex.calls) {
         assert_read_from(turn, call);
     }
+    // The reasoning was measured by nothing; what was said is served as measured.
+    assert_eq!(
+        served_word_times(&served[0]),
+        [
+            json!([null, null]),
+            json!(["2026-08-07T12:00:42.000Z", "2026-08-07T12:00:43.500Z"]),
+            json!("2026-08-07T12:00:46.000Z"),
+        ],
+        "{}",
+        served[0]
+    );
     let kinds: Vec<&Value> = served.iter().map(|turn| &turn["judge"]["kind"]).collect();
     assert_eq!(
         kinds,
