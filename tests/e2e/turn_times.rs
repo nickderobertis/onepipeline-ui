@@ -1,6 +1,6 @@
 //! When a worker's turns and calls ran, and that a settled turn serves every call any
 //! record of the run holds: the joins between the report, the oneharness history and
-//! the journal that `docs/contract.md` (schema 36) states. History files are written
+//! the journal that `docs/contract.md` (schema 37) states. History files are written
 //! by oneharness's own `HistoryWriter` and read by the compiled server on a real port;
 //! the browser's half is `apps/dag-ui-e2e/dag-ui-turn-times.spec.ts`.
 
@@ -284,7 +284,7 @@ fn a_running_turns_calls_follow_its_history_file_as_it_grows() {
         opened(&dir, Some(&codex));
     });
     let plotted = json!(["plot", "first", "history", at(2), at(4), 2_000]);
-    assert_eq!(times(&turn(&serving).0), [plotted.clone()]);
+    assert_eq!(times(&turn(&serving).0), std::slice::from_ref(&plotted));
 
     let held = fs::read_to_string(&codex.path).expect("the history file");
     let mut line: Value = held

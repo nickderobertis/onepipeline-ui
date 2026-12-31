@@ -4,7 +4,7 @@
 //! history file of the invocation that made it, and the journal's `turn-activity`
 //! records. Their calls are joined by call id, or by the event index one invocation
 //! numbers them on where either record carries no id, so a call is served once
-//! however many of them hold it. `docs/contract.md` (schema 36) states the times' order.
+//! however many of them hold it. `docs/contract.md` (schema 37) states the times' order.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};

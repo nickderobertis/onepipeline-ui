@@ -1242,7 +1242,9 @@ pub fn run_row(
 /// `null` for a run with no `kind` label. `session` is `{key, launcher}` for a
 /// run whose launching session's history the server's oneharness history
 /// directory holds, else `null`; `parent` is the run id the effective
-/// `labels.parent` names, else `null`. Under schema 33 `nodes.waiting` counts
+/// `labels.parent` names, else the run the engine recorded as having launched
+/// this one, else `null`, and `parent_node` the node of that run that launched
+/// it, where the engine recorded one (schema 36). Under schema 33 `nodes.waiting` counts
 /// the nodes waiting on a person and `group.own` says whether the run was
 /// launched from its group's project itself.
 #[must_use]
@@ -1306,14 +1308,26 @@ pub fn sidebar_row(run: &RunId, summary: &RunSummary, paths: &RunPaths) -> Value
     // Schema 32: the session that launched the run, where its history is
     // recorded, and the run it was launched for, as the launcher labelled it.
     row.insert("session".into(), launching::row_session(summary));
-    row.insert(
-        "parent".into(),
-        summary
-            .labels
-            .get("parent")
-            .and_then(|parent| RunId::try_from(parent.as_str()).ok())
-            .map_or(Value::Null, |parent| json!(parent)),
-    );
+    // Schema 36: a label is the launcher's own word and wins; where it names no
+    // run, the run the engine saw launch this one. The launching node is that
+    // run's, so it is served only beside it.
+    let launcher = summary.launched_by.as_ref().and_then(|by| {
+        let run = RunId::try_from(by.run_id.as_str()).ok()?;
+        let node = by
+            .node_id
+            .as_deref()
+            .and_then(|node| NodeId::try_from(node).ok());
+        Some((run, node))
+    });
+    let (launching_run, launching_node) = launcher.unzip();
+    let labelled = summary
+        .labels
+        .get("parent")
+        .and_then(|parent| RunId::try_from(parent.as_str()).ok());
+    let parent = labelled.or_else(|| launching_run.clone());
+    let parent_node = launching_node.flatten().filter(|_| parent == launching_run);
+    row.insert("parent".into(), json!(parent));
+    row.insert("parent_node".into(), json!(parent_node));
     Value::Object(row)
 }
 

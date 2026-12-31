@@ -320,12 +320,14 @@ export const API_V2_FILTER_PROFILES = {
  * own (`./budgets.ts`); every field `33` served is served unchanged.
  * `35` is what llmlint decided in a judge's session, on routes of its own
  * (`./llmlint.ts`); every field `34` served is served unchanged.
- * `36` is when each turn and each tool call ran: a call carries its recorded times
+ * `36` is the step that launched a run: a sidebar row's `parent` falls back to the
+ * run the engine recorded as having launched it, and the row gains `parent_node`.
+ * `37` is when each turn and each tool call ran: a call carries its recorded times
  * and `timingSource`, a turn every call any record holds, the harness that ran it
- * and `repliedAt`. The literal moves because a client written against `35` has no
+ * and `repliedAt`. The literal moves because a client written against `36` has no
  * time for a call.
  */
-export const TELEMETRY_SCHEMA_VERSION = 36;
+export const TELEMETRY_SCHEMA_VERSION = 37;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -1364,7 +1366,7 @@ export const conversationToolEventSchema = openObject({
   status: optionalNonEmptyString,
   output_truncated: z.literal(true).optional(),
   input_truncated: z.literal(true).optional(),
-  /** When the call ran (schema 36); a call may carry its end alone. */
+  /** When the call ran (schema 37); a call may carry its end alone. */
   startedAt: timestamp.optional(),
   finishedAt: timestamp.optional(),
   durationMs: z.number().nonnegative().optional(),
@@ -1398,7 +1400,7 @@ export const conversationAgentEventSchema = openObject({
   index: z.number().int().nonnegative(),
   kind: z.enum(["message", "reasoning"]),
   text: anyString,
-  /** When it was said (schema 36), where a record says. */
+  /** When it was said (schema 37), where a record says. */
   startedAt: timestamp.optional(),
   finishedAt: timestamp.optional(),
 });
@@ -1446,7 +1448,7 @@ export const conversationTurnSchema = openObject({
   model: nullableString,
   modelMs: usageValue.optional(),
   reasoning: nullableString,
-  /** When the reply in `assistant` was said (schema 36), where a record says. */
+  /** When the reply in `assistant` was said (schema 37), where a record says. */
   repliedAt: timestamp.optional(),
   startedAt: timestamp.nullable().optional(),
   status: anyString,
@@ -2832,8 +2834,16 @@ export const sidebarRowSchema = z.strictObject({
       launcher: z.enum(["claude-code", "codex", "unknown"]),
     })
     .nullable(),
-  /** The run id the run's `labels.parent` names (schema 32), else `null`. */
+  /**
+   * The run id the run's `labels.parent` names (schema 32), else the run the
+   * engine recorded as having launched it (schema 36), else `null`.
+   */
   parent: z.string().min(1).nullable(),
+  /**
+   * The node of `parent` that launched the run (schema 36), or `null` where no
+   * node did, or where `parent` is a label naming a run that did not launch it.
+   */
+  parent_node: z.string().min(1).nullable(),
 });
 /** The fields a sidebar row carries, in the order the contract lists them. */
 export const SIDEBAR_ROW_FIELDS = Object.keys(sidebarRowSchema.shape);

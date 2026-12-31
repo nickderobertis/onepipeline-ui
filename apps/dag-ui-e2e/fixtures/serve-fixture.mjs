@@ -29,6 +29,7 @@
  *                      | --node-timeline-corpus
  *                      | --readability-corpus | --human-items-world NAME
  *                      | --plan-navigation-corpus | --budgets-corpus
+ *                      | --launched-runs-corpus
  *                      | --run-state-corpus --live-driver-pid PID]
  *                                                  build the fixture and serve it,
  *                                                  the browser view beside it with --ui;
@@ -68,6 +69,8 @@
  *                                                  plan's runs across sessions,
  *                                                  and its registered outputs,
  *                                                  with --plan-navigation-corpus;
+ *                                                  a run whose step launched others
+ *                                                  with --launched-runs-corpus;
  *                                                  an empty host whose budget
  *                                                  results a journey publishes
  *                                                  with --budgets-corpus
@@ -121,6 +124,7 @@ import {
   buildHeldTurnRuns,
   buildJudgeTurnsRuns,
   buildLargeRunViews,
+  buildLaunchedRuns,
   buildMessageDrawerRuns,
   buildParentLoopRuns,
   buildPlanNavigationRuns,
@@ -149,6 +153,7 @@ import {
   judgeTurnsFacts,
   judgeTurnsStep,
   largeRunViewsFacts,
+  launchedRunsFacts,
   launchingHistoryDir,
   messageDrawerFacts,
   overridesDir,
@@ -673,6 +678,7 @@ function parseArgs(argv) {
     "--project-outputs-hour",
     "--plan-navigation-corpus",
     "--parent-loop-corpus",
+    "--launched-runs-corpus",
     "--live-updates-corpus",
     "--transcripts-corpus",
     "--sealed-corpus",
@@ -1050,6 +1056,9 @@ if (args.stall) {
       if (args["parent-loop-corpus"]) {
         // Two runs whose parent labels name each other.
         corpus = { build: buildParentLoopRuns, facts: parentLoopFacts };
+      } else if (args["launched-runs-corpus"]) {
+        // A run whose step launched two others, and the runs around them.
+        corpus = { build: buildLaunchedRuns, facts: launchedRunsFacts };
       } else if (args["project-centric-corpus"]) {
         // The plan host the server is started in: the project-centric plan's
         // four registered outputs, every one linked and one edited after its

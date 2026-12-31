@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(36), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(37), "{body}");
     assert!(
         body["observed_at"]
             .as_str()

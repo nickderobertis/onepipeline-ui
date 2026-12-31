@@ -1,7 +1,13 @@
 import { Button, ScrollArea, Separator } from "@oneharness/ui";
 import type { SidebarRow } from "@onepipeline-ui/dag-model";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
-import { type CSSProperties, type ReactNode, type Ref, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  useId,
+  useRef,
+} from "react";
 
 /** The nesting level a row is drawn at, as the custom property its CSS indents by. */
 const atDepth = (depth: number): CSSProperties & { "--nav-depth": number } => ({
@@ -424,8 +430,9 @@ function ProjectGroup({
  * One run on one line — a thin line in its kind's colour, its state as an icon,
  * a chevron where runs were launched for it, and the part of its name that
  * tells it apart within its project, cut short rather than wrapped — and,
- * while it is open, its child runs under it. Its full id, kind, state and
- * counts are its tooltip; its full id is its accessible name.
+ * while it is open, its child runs under it. A run drawn apart from the run it
+ * was launched for says whose child it is on a line under its own. Its full id,
+ * kind, state and counts are its tooltip; its full id is its accessible name.
  */
 function RunRow({
   run,
@@ -439,7 +446,8 @@ function RunRow({
   readonly label: string;
 }) {
   const { colours, navigation, selectedRunId, onSelect } = props;
-  const { row, children } = run;
+  const { row, children, childOf } = run;
+  const childOfId = useId();
   const selected = selectedRunId === row.id;
   const open = children.length > 0 && navigation.runOpen(row.id);
   const state = rowState(row);
@@ -463,6 +471,7 @@ function RunRow({
         )}
         <button
           aria-current={selected ? "page" : undefined}
+          aria-describedby={childOf === undefined ? undefined : childOfId}
           aria-label={`${state.word} ${row.id}`}
           className="run-link"
           data-active={selected}
@@ -480,6 +489,12 @@ function RunRow({
           <span className="run-link-name">{shortRunName(row.id, label)}</span>
         </button>
       </div>
+      {/* Drawn apart from its parent, so the row cannot show whose child it is. */}
+      {childOf !== undefined && (
+        <p className="run-child-of" id={childOfId} title={childOf}>
+          child of {childOf}
+        </p>
+      )}
       {open && (
         <ul aria-label={`Child runs of ${row.name}`} className="run-list">
           {children.map((child) => (

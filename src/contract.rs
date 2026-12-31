@@ -245,12 +245,19 @@ pub const API_VERSION: u32 = 2;
 /// (`docs/contract.md`, "llmlint results"). Every field 34 served is served
 /// unchanged, and no run payload carries an llmlint result.
 ///
-/// **Schema 36 is when each turn and each tool call ran.** A call carries
+/// **Schema 36 is the step that launched a run.** A sidebar row's `parent` is the
+/// run its `labels.parent` names, else the run the engine recorded as having
+/// launched it (`RunSummary::launched_by`), and every row gains `parent_node`, the
+/// node of that run that launched it, or `null`. Every other field 35 served is
+/// served unchanged; a client written against 35 refuses a row carrying a field it
+/// does not know.
+///
+/// **Schema 37 is when each turn and each tool call ran.** A call carries
 /// `startedAt`, `finishedAt` and `durationMs` where recorded and `timingSource`,
 /// which of oneharness's history, the journal or neither they came from; a turn
 /// serves every call any record of it holds, names the harness that ran it, and
-/// says when its words were said. Every other field 35 served is unchanged.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 36;
+/// says when its words were said. Every other field 36 served is unchanged.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 37;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness

@@ -49,6 +49,8 @@ export interface DagNodeData extends Record<string, unknown> {
   readonly awaits?: string;
   /** The line saying what its change did to budgets; absent for a node with none to show. */
   readonly budgets?: ReactNode;
+  /** What it says of the runs its step launched; absent for a step that launched none. */
+  readonly launched?: ReactNode;
   /** The confidentiality domain the node is sealed in, as the plan serves it. */
   readonly domain?: string;
 }
@@ -104,6 +106,7 @@ export function DagNodeCard({ data }: NodeProps<DagFlowNode>) {
         </span>
       )}
       {data.budgets}
+      {data.launched}
       <Handle type="source" position={Position.Right} />
     </article>
   );

@@ -751,7 +751,8 @@ fn a_tab_is_sent_trimmed_rows_for_other_runs_and_nothing_restated() {
                 "nodes",
                 "updated_at",
                 "session",
-                "parent"
+                "parent",
+                "parent_node"
             ],
             "{row}"
         );
@@ -794,7 +795,8 @@ fn a_tab_is_sent_trimmed_rows_for_other_runs_and_nothing_restated() {
             "nodes",
             "updated_at",
             "session",
-            "parent"
+            "parent",
+            "parent_node"
         ]
     );
     // Nothing else: the sidebar subscription reads no run's detail, so the
@@ -5028,14 +5030,96 @@ fn a_sidebar_row_names_its_recorded_launching_session_and_its_parent() {
         child["session"]["key"], recorded["session"]["key"],
         "{child}"
     );
-    // The two fields follow every field schema 31 served, in the contract's order.
+    // A label names a run and no node of it.
+    assert_eq!(child["parent_node"], Value::Null, "{child}");
+    // The fields follow every field schema 31 served, in the contract's order.
     let names: Vec<&str> = recorded
         .as_object()
         .expect("a row")
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(names[names.len() - 2..], ["session", "parent"], "{names:?}");
+    assert_eq!(
+        names[names.len() - 3..],
+        ["session", "parent", "parent_node"],
+        "{names:?}"
+    );
+}
+
+/// Record on `run`'s launch what the engine records of a run started from inside
+/// another: the run whose process started it, and its node where one did.
+fn started_inside(root: &Path, run: &str, launched_by: &Value) {
+    let path = root.join(run).join("launch.json");
+    let mut launch: Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("a launch record"))
+            .expect("the launch record parses");
+    launch["launched_by"] = launched_by.clone();
+    fs::write(&path, launch.to_string()).expect("write the launch record");
+}
+
+#[test]
+fn a_sidebar_row_names_the_run_and_the_step_that_launched_it() {
+    const BY_A_STEP: &str = "run-20260807-100001";
+    const BY_A_HOOK: &str = "run-20260807-100002";
+    const LABELLED_THE_SAME: &str = "run-20260807-100003";
+    const LABELLED_ANOTHER: &str = "run-20260807-100004";
+    const LABELLED_NO_RUN: &str = "run-20260807-100005";
+    const BY_NO_USABLE_RUN: &str = "run-20260807-100006";
+    let parent = fixture_run::RUN_ID;
+    let step = json!({ "run_id": parent, "node_id": fixture_run::NODE_ID });
+    let live = Live::start(|root| {
+        fixture_run::write(root, parent);
+        for (run, launched_by, labelled) in [
+            (BY_A_STEP, step.clone(), None),
+            (BY_A_HOOK, json!({ "run_id": parent }), None),
+            (LABELLED_THE_SAME, step.clone(), Some(parent)),
+            (LABELLED_ANOTHER, step.clone(), Some(BY_A_HOOK)),
+            (LABELLED_NO_RUN, step.clone(), Some("../elsewhere")),
+            (
+                BY_NO_USABLE_RUN,
+                json!({ "run_id": "../elsewhere", "node_id": "spikes" }),
+                None,
+            ),
+        ] {
+            fixture_run::write(root, run);
+            started_inside(root, run, &launched_by);
+            if let Some(labelled) = labelled {
+                label(root, run, &json!({ "parent": labelled }));
+            }
+        }
+    });
+    let mut tab = Tab::open(&live, &json!({ "type": "sidebar" }));
+    let node = json!(fixture_run::NODE_ID);
+    for (run, named, by) in [
+        (parent, Value::Null, Value::Null),
+        (BY_A_STEP, json!(parent), node.clone()),
+        (BY_A_HOOK, json!(parent), Value::Null),
+        (LABELLED_THE_SAME, json!(parent), node.clone()),
+        // The step is the launching run's, never the labelled one's.
+        (LABELLED_ANOTHER, json!(BY_A_HOOK), Value::Null),
+        (LABELLED_NO_RUN, json!(parent), node.clone()),
+        (BY_NO_USABLE_RUN, Value::Null, Value::Null),
+    ] {
+        let row = sidebar_row(&tab.state["sidebar"], run);
+        assert_eq!(row["parent"], named, "{row}");
+        assert_eq!(row["parent_node"], by, "{row}");
+    }
+
+    // A pushed row carries it as the snapshot's did.
+    label(
+        &live.serving.runs_root(),
+        BY_A_STEP,
+        &json!({ "kind": "spikes" }),
+    );
+    tab.until_listed("the launched run's row pushed", |tab| {
+        tab.frames.iter().any(|frame| {
+            frame["type"] == "run.changed"
+                && frame["row"]["id"] == BY_A_STEP
+                && frame["row"]["kind"] == "spikes"
+                && frame["row"]["parent"] == parent
+                && frame["row"]["parent_node"] == node
+        })
+    });
 }
 
 #[test]

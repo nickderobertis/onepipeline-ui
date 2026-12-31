@@ -76,6 +76,11 @@ export interface RunBranch {
   readonly row: SidebarRow;
   /** The runs launched for it, newest launch first, the shown ones only. */
   readonly children: readonly RunBranch[];
+  /**
+   * The run its `parent` names, where it is not drawn under that run: one that is
+   * gone, of a hidden kind, or its own descendant in a loop of parents.
+   */
+  readonly childOf?: string;
 }
 
 /** One project row: a project's runs drawn directly under it. */
@@ -185,12 +190,20 @@ export function navigationTree(
   const shown = (row: SidebarRow) =>
     !row.kind || !hiddenKinds.includes(row.kind);
   const seen = new Set<string>();
-  const drawn = (members: readonly SidebarRow[]): RunBranch[] =>
+  const drawn = (members: readonly SidebarRow[], under?: string): RunBranch[] =>
     newestRows(members).flatMap((row) => {
       if (seen.has(row.id)) return [];
       seen.add(row.id);
-      const children = drawn(childrenOf.get(row.id) ?? []);
-      return shown(row) ? [{ row, children }] : children;
+      const isShown = shown(row);
+      const children = drawn(
+        childrenOf.get(row.id) ?? [],
+        isShown ? row.id : under,
+      );
+      if (!isShown) return children;
+      const parent = parentOf(row);
+      return parent === undefined || parent === under
+        ? [{ row, children }]
+        : [{ row, children, childOf: parent }];
     });
   // The roots, and any run a loop of parents — its own label naming it among
   // them — leaves unreachable from one.
@@ -272,6 +285,73 @@ export function navigationTree(
         left.key.localeCompare(right.key),
     );
   return { sessions, groups: byActivity(placed.get(null) ?? []) };
+}
+
+/** The run a row's `parent` names, unless it names the run itself. */
+const parentOf = (row: SidebarRow): string | undefined =>
+  row.parent === null || row.parent === row.id ? undefined : row.parent;
+
+/** What leads back from a run: the run it was launched from, and its step. */
+export interface LaunchedFrom {
+  readonly run: string;
+  /** The step of that run that launched it, where the engine recorded one. */
+  readonly node?: string;
+  /** That run as listed, with its kind; absent for a run no longer listed. */
+  readonly listed?: { readonly kind: string | null };
+}
+
+/** The runs around one run: what its steps launched, and what launched it. */
+export interface LaunchLinks {
+  /** By step, each step's runs newest launch first. */
+  readonly launched: readonly (readonly [
+    string,
+    readonly [SidebarRow, ...SidebarRow[]],
+  ])[];
+  readonly from?: LaunchedFrom;
+}
+
+/**
+ * The launches around `runId` in `rows`. A step claims a run only by the
+ * `parent_node` the engine recorded: a run that names its parent by a label
+ * alone is claimed by no step.
+ */
+export function launchLinks(
+  rows: readonly SidebarRow[],
+  runId: string,
+): LaunchLinks {
+  const launched = new Map<string, [SidebarRow, ...SidebarRow[]]>();
+  for (const row of newestRows(
+    rows.filter((row) => parentOf(row) === runId && row.parent_node !== null),
+  )) {
+    if (row.parent_node === null) continue;
+    const held = launched.get(row.parent_node);
+    if (held === undefined) launched.set(row.parent_node, [row]);
+    else held.push(row);
+  }
+  const own = rows.find((row) => row.id === runId);
+  const run = own === undefined ? undefined : parentOf(own);
+  if (own === undefined || run === undefined)
+    return { launched: [...launched] };
+  const listed = rows.find(({ id }) => id === run);
+  return {
+    launched: [...launched],
+    from: {
+      run,
+      ...(own.parent_node === null ? {} : { node: own.parent_node }),
+      ...(listed === undefined ? {} : { listed: { kind: listed.kind } }),
+    },
+  };
+}
+
+/** Whether what `runId`'s page shows of the runs around it differs between two readings. */
+export function launchesMoved(
+  before: readonly SidebarRow[],
+  after: readonly SidebarRow[],
+  runId: string,
+): boolean {
+  const shown = (rows: readonly SidebarRow[]) =>
+    JSON.stringify(launchLinks(rows, runId));
+  return shown(before) !== shown(after);
 }
 
 /** Where `runId` is drawn in `tree`, or `undefined` where it is not drawn. */

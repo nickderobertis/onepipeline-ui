@@ -80,6 +80,7 @@ import {
   overallBudgets,
   useGraphBudgets,
 } from "./budget-places";
+import { useLaunchPlaces } from "./launch-places";
 
 const defaultClient = new TelemetryClient(window.location.origin, {
   fetch: window.fetch.bind(window),
@@ -246,6 +247,10 @@ export function App({
         }),
   });
   const graphBudgets = useGraphBudgets(budgets);
+  const launches = useLaunchPlaces(
+    telemetry.runRows,
+    runless ? undefined : selectedRunId,
+  );
   // The page's own looks count beside a run's: either may move the number.
   const [pageFound, setPageFound] = useState(0);
   const onPageFound = useCallback(() => setPageFound((was) => was + 1), []);
@@ -648,6 +653,7 @@ export function App({
                       </TabsList>
                     </div>,
                   )}
+                  {launches.back}
                   {notices}
                   {/* One content region for whichever view is selected: the other tab's
                 panel is unmounted by the primitive, exactly as it is for any tab set. */}
@@ -705,6 +711,7 @@ export function App({
                           client={client}
                           hiddenTypes={selection.hiddenEventTypes}
                           key={`${selectedRunId}:${selectedNode.id}`}
+                          launched={launches.panel(selectedNode.id)}
                           onHiddenTypesChange={selection.selectEventTypes}
                           runLoaded={runLoaded}
                           onRetry={telemetry.refresh}
@@ -724,6 +731,7 @@ export function App({
                         <DagGraph
                           budgets={graphBudgets}
                           journalSeq={graph?.last_seq}
+                          launches={launches.cards}
                           nodes={nodes}
                           selectedNodeId={selection.nodeId}
                           onSelectNode={selection.selectNode}
