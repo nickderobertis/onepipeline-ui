@@ -277,6 +277,7 @@ const OWN_SERVERS = [
   "**/dag-ui-judge-events.spec.ts",
   "**/dag-ui-judge-turns.spec.ts",
   "**/dag-ui-readable-tools.spec.ts",
+  "**/dag-ui-turn-times.spec.ts",
   "**/dag-ui-chart-inset.spec.ts",
   "**/dag-ui-ruling-row-chart.spec.ts",
   "**/dag-ui-header.spec.ts",

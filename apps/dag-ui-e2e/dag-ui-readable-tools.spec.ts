@@ -214,7 +214,10 @@ test("a judge's tool row opens its turn with the chart folded, a worker's row wi
   const call = reading.locator(MARKED).first();
   await expect(call).toBeVisible();
   for (const [what, shown] of [
-    ["the heading", reading.getByText("Verdict judge", { exact: true })],
+    [
+      "the heading",
+      reading.getByText("Verdict judge · codex:primary", { exact: true }),
+    ],
     ["the call", call],
     ["the ruling", reading.getByText(`Criteria met: ${facts.verdict}`)],
   ] as const)

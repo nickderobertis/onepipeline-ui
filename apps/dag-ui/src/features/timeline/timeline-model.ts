@@ -303,6 +303,21 @@ export function dispatchRoleLabel(
     : role;
 }
 
+/**
+ * Who a session's turns are named for: "Worker" in `Worker turn 3`. A judge or a
+ * lint run is named for its own part, whichever member it read.
+ */
+export function turnTaker(
+  role: AgentRole | undefined,
+  transport: TransportRole | undefined,
+): string {
+  if (transport !== undefined && (role === undefined || supervises(transport)))
+    return transportLabel(transport);
+  return role === undefined
+    ? "Agent"
+    : `${role[0]?.toUpperCase() ?? ""}${role.slice(1)}`;
+}
+
 /** The party word as an operator reads it, for a session with no member word. */
 function transportLabel(transport: TransportRole): string {
   return transport === LLMLINT_TRANSPORT
