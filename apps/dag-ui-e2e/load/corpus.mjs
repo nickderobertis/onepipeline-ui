@@ -554,6 +554,31 @@ function writeRun(
 /** The history project a harness's session files sit under. */
 const SESSION_STORE_PROJECT = "load-history-project";
 
+/** The line oneharness adds to a run's pointer file as an invocation begins. */
+function pointerLine({ store, runId, project, node, session, historyId, at }) {
+  return `${JSON.stringify({
+    schema_version: "1.0",
+    history_id: historyId,
+    history_dir: store,
+    history_project: SESSION_STORE_PROJECT,
+    history_session: session,
+    history_file: join(store, SESSION_STORE_PROJECT, `${session}.jsonl`),
+    name: session,
+    project: "/tmp/load",
+    harness: "claude-code",
+    harness_id: "claude-code",
+    started: stamp(at),
+    labels: {
+      "onepipeline.attempt": "1",
+      "onepipeline.node": node,
+      "onepipeline.project": project,
+      "onepipeline.run_id": runId,
+      "onepipeline.scope": "worker",
+      role: "engineer",
+    },
+  })}\n`;
+}
+
 /** The session and run files of a run's harness pointers, and the pointer lines. */
 function writeHarnessPointers(
   dir,
@@ -611,27 +636,7 @@ function writeHarnessPointers(
       })}\n`,
     ]);
     pointers.push(
-      `${JSON.stringify({
-        schema_version: "1.0",
-        history_id: historyId,
-        history_dir: store,
-        history_project: SESSION_STORE_PROJECT,
-        history_session: session,
-        history_file: join(sessionFile, `${session}.jsonl`),
-        name: session,
-        project: "/tmp/load",
-        harness: "claude-code",
-        harness_id: "claude-code",
-        started: stamp(at),
-        labels: {
-          "onepipeline.attempt": "1",
-          "onepipeline.node": node,
-          "onepipeline.project": project,
-          "onepipeline.run_id": runId,
-          "onepipeline.scope": "worker",
-          role: "engineer",
-        },
-      })}\n`,
+      pointerLine({ store, runId, project, node, session, historyId, at }),
     );
   }
   for (const [session, lines] of records)
@@ -750,7 +755,13 @@ function writeLargeRun(root, runId, project, scale, startMs, stepMs) {
   const openedChange =
     large.file_changes === undefined
       ? undefined
-      : writeOpenedChange(journal, store, steps[0], large.file_changes.opened);
+      : writeOpenedChange(journal, {
+          dir,
+          store,
+          project,
+          node: steps[0],
+          opened: large.file_changes.opened,
+        });
   journal.writeSessionFiles();
   writeHarnessPointers(
     dir,
@@ -758,7 +769,8 @@ function writeLargeRun(root, runId, project, scale, startMs, stepMs) {
     runId,
     project,
     [...steps, busiest],
-    large.harness_spans,
+    // The opened change's invocation is one of them.
+    large.harness_spans - (openedChange === undefined ? 0 : 1),
     journal,
   );
   journal.write(dir);
@@ -869,7 +881,7 @@ const relayedChange = (transcript) => ({
  * The change the diff budget opens: one diff of the stated size, in the middle of a
  * session file of `history_bytes`, relayed by a worker of its own at `node`.
  */
-function writeOpenedChange(journal, store, node, opened) {
+function writeOpenedChange(journal, { dir, store, project, node, opened }) {
   const session = `${journal.runId}-opened-change`;
   const { historyId } = journal.sessionRef(session);
   const diff = patchOf({
@@ -912,6 +924,18 @@ function writeOpenedChange(journal, store, node, opened) {
   const path = join(store, SESSION_STORE_PROJECT, `${session}.jsonl`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, lines.join(""));
+  appendFileSync(
+    join(dir, "oneharness-sessions.jsonl"),
+    pointerLine({
+      store,
+      runId: journal.runId,
+      project,
+      node,
+      session,
+      historyId,
+      at: journal.at,
+    }),
+  );
   journal.at += 2_000;
   journal.streamOverride = "node-scope-opened-change";
   const member = {
