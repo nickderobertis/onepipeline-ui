@@ -2441,6 +2441,46 @@ fn a_stream_or_a_retirement_the_contract_cannot_read_is_refused() {
     assert_eq!(refused.json()["error"]["code"], "invalid_subscription");
 }
 
+/// Wait until the server has read every byte `asking` sent it. A stopping server closes
+/// a connection it has read nothing from, which resets the request still arriving on it,
+/// and a busy host can hold that first read past the stop. Only the kernel can say it
+/// was made, and only Linux says so in a file.
+#[cfg(target_os = "linux")]
+fn wait_until_read(asking: &TcpStream) {
+    // An IPv4 address as the kernel's table writes it: the address's bytes as one
+    // native-endian number, then the port.
+    let entry = |address: std::net::SocketAddr| {
+        let std::net::SocketAddr::V4(address) = address else {
+            panic!("the server is asked over IPv4: {address}");
+        };
+        let ip = u32::from_ne_bytes(address.ip().octets());
+        format!("{ip:08X}:{:04X}", address.port())
+    };
+    let server = entry(asking.peer_addr().expect("the server's address"));
+    let client = entry(asking.local_addr().expect("the client's address"));
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let table = fs::read_to_string("/proc/self/net/tcp").expect("the kernel's connections");
+        // `sl local remote state sent:unread …`, the server's end of this connection.
+        let unread = table.lines().find_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            (fields.get(1) == Some(&server.as_str()) && fields.get(2) == Some(&client.as_str()))
+                .then(|| fields[4].to_owned())
+        });
+        if unread
+            .as_deref()
+            .is_some_and(|queues| queues.ends_with(":00000000"))
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the server never read the request: {unread:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// A browser that changed page as the server was stopped: its new stream's request
 /// is read after every open stream was ended. It is answered and ended too, rather
 /// than left open for the shutdown to wait on.
@@ -2459,6 +2499,8 @@ fn a_stream_asked_for_while_the_server_stops_ends_and_holds_nothing_open() {
         late["subscription"].as_str().expect("an id")
     )
     .expect("send all of the request but its end");
+    #[cfg(target_os = "linux")]
+    wait_until_read(&asking);
 
     // The end of a stream already open is the server having ended every one it had.
     let mut open = Tab::open(&live, &json!({ "type": "sidebar" }));
