@@ -320,8 +320,15 @@ test("a node read that keeps failing says so with Try again, which loads the nod
   await page.waitForTimeout(1_500);
   expect(asked).toBe(tries);
 
+  // A live node's list lands on its newest event, and goes back there from any move
+  // that is not the reader's own: a click's scrolling alone would race it.
+  await panel(page).list.hover();
+  await page.mouse.wheel(0, -100_000);
+  const again = failed.getByRole("button", { name: "Try again" });
+  await expect(again).toBeInViewport();
+
   failing = false;
-  await failed.getByRole("button", { name: "Try again" }).click();
+  await again.click();
   await heldWhole(page, held);
   await expect(failed).toHaveCount(0);
 });

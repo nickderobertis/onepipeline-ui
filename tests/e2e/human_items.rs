@@ -425,7 +425,19 @@ impl World {
     /// driver that waits on the decision and moves the run on itself once a
     /// person makes it.
     fn start(&self, session: &str, plan: &str) -> String {
-        let printed = self.ok(Some(session), &["start", plan, "--attach"]);
+        self.start_with(session, plan, &[])
+    }
+
+    /// The same, listed under `project` rather than the plan it runs.
+    fn start_under(&self, session: &str, plan: &str, project: &str) -> String {
+        self.start_with(session, plan, &["--group", project])
+    }
+
+    fn start_with(&self, session: &str, plan: &str, flags: &[&str]) -> String {
+        let printed = self.ok(
+            Some(session),
+            &[&["start", plan, "--attach"], flags].concat(),
+        );
         let last = printed
             .lines()
             .rev()
@@ -475,6 +487,21 @@ impl World {
                 "the driver of {run} outlived SIGKILL"
             );
             std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Every `human-item` surface `onepipeline next` hands `run`'s manager,
+    /// oldest first, reading its channel until it holds no surface.
+    fn item_surfaces(&self, run: &str) -> Vec<Value> {
+        let mut told = Vec::new();
+        loop {
+            let surface = self.json(None, &["next", run])["surface"].take();
+            if surface.is_null() {
+                return told;
+            }
+            if surface["kind"] == "human-item" {
+                told.push(surface);
+            }
         }
     }
 
@@ -2852,6 +2879,130 @@ fn a_batch_answers_what_it_can_and_reports_every_refusal_in_the_engines_receipt(
     assert_eq!(receipt["answered"], json!([]));
     assert_eq!(receipt["refused"].as_array().expect("refused").len(), 1);
 }
+
+/// A plan of one step nobody has taken, so a run of it is live until it is stopped.
+fn waiting_plan(world: &World, name: &str) -> String {
+    world.plan(name, &[step("gate", "Approve it", &[])])
+}
+
+/// A question `run` asked that names no plan, as a manager raises one mid-run.
+fn asked_by_run(world: &World, session: &str, run: &str, dedup: &str) -> String {
+    let mut question = input(
+        session,
+        dedup,
+        "question",
+        "low",
+        json!({"scope": "nothing"}),
+    );
+    question["owner"]["run"] = json!(run);
+    let id = world.raise(session, &question);
+    let owner = &world.stored(&id)["owner"];
+    assert_eq!(
+        (&owner["run"], &owner["plan"]),
+        (&json!(run), &Value::Null),
+        "the question is its run's alone"
+    );
+    id
+}
+
+fn answer_over_http(server: &Serving, id: &str, text: &str) {
+    let response = http::post(
+        server.address,
+        &format!("/api/human-items/{id}/answer"),
+        &json!({"text": text}).to_string(),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+}
+
+/// Hold `surface` to blocking nothing and naming each `(item, answer)` exactly once.
+fn names_each_once(surface: &Value, answers: &[(&str, &str)]) {
+    let message = surface["message"].as_str().expect("a message");
+    for (id, text) in answers {
+        for named in [id, text] {
+            assert_eq!(message.matches(named).count(), 1, "{named}: {surface}");
+        }
+    }
+    assert_eq!(surface["blocking"], false, "{surface}");
+}
+
+// llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] measured under nextest: 3.6 s and 4.1 s beside the 43 journeys already in this module, the slowest 10.3 s. They need the same `World`, server binary and pinned engine CLI those do and nothing more, so an edge of their own would split one module across two tiers that compile the same test binary.
+/// A question outlives the planning run that asked it: answered here once that run
+/// has ended, it is told once to each live run listed under the same project, a
+/// batch as one surface, and to no run of another project.
+#[test]
+fn an_ended_runs_question_answered_here_reaches_every_live_run_of_its_project_once() {
+    let world = World::new();
+    let owner = "manager";
+    let project = waiting_plan(&world, "rollout");
+    let planning = world.start_under(owner, &waiting_plan(&world, "planning"), &project);
+    let [single, first, second] =
+        ["single", "first", "second"].map(|dedup| asked_by_run(&world, owner, &planning, dedup));
+    world.ok(Some(owner), &["stop", &planning]);
+    let live = [
+        world.start(owner, &project),
+        world.start_under(owner, &waiting_plan(&world, "spikes"), &project),
+    ];
+    let elsewhere = world.start(owner, &waiting_plan(&world, "elsewhere"));
+    let server = world.serve(None);
+
+    answer_over_http(&server, &single, "Use the smaller one.");
+    let response = http::post(
+        server.address,
+        "/api/human-items/answers",
+        &json!({"answers": [
+            {"id": first, "text": "Ship it today."},
+            {"id": second, "text": "Keep the old name."},
+        ]})
+        .to_string(),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+    let batch = response.json()["batch"].clone();
+    assert!(batch.is_string(), "{}", response.body);
+
+    for run in &live {
+        let told = world.item_surfaces(run);
+        assert_eq!(told.len(), 2, "{run}: {told:?}");
+        names_each_once(&told[0], &[(&single, "Use the smaller one.")]);
+        names_each_once(
+            &told[1],
+            &[(&first, "Ship it today."), (&second, "Keep the old name.")],
+        );
+        assert_eq!(told[1]["source"], batch, "{run}: {told:?}");
+    }
+    let told = world.item_surfaces(&elsewhere);
+    assert!(told.is_empty(), "{told:?}");
+}
+
+/// An answer given here while every run of the project has ended waits for the next
+/// one: a run of another project takes nothing on the way, the project's next run is
+/// told once, and the run after that is not told again.
+#[test]
+fn an_answer_given_here_with_no_live_run_reaches_the_projects_next_run_once() {
+    let world = World::new();
+    let owner = "manager";
+    let project = waiting_plan(&world, "rollout");
+    let planning = world.start_under(owner, &waiting_plan(&world, "planning"), &project);
+    let question = asked_by_run(&world, owner, &planning, "kept");
+    let spikes = world.start_under(owner, &waiting_plan(&world, "spikes"), &project);
+    for run in [&planning, &spikes] {
+        world.ok(Some(owner), &["stop", run]);
+    }
+    let server = world.serve(None);
+
+    answer_over_http(&server, &question, "Use the smaller one.");
+
+    let elsewhere = world.start(owner, &waiting_plan(&world, "elsewhere"));
+    let told = world.item_surfaces(&elsewhere);
+    assert!(told.is_empty(), "{told:?}");
+    let next = world.start(owner, &project);
+    let told = world.item_surfaces(&next);
+    assert_eq!(told.len(), 1, "{told:?}");
+    names_each_once(&told[0], &[(&question, "Use the smaller one.")]);
+    let later = world.start_under(owner, &waiting_plan(&world, "later"), &project);
+    let told = world.item_surfaces(&later);
+    assert!(told.is_empty(), "{told:?}");
+}
+// llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
 
 /// A batch malformed as a whole is the error contract, and writes nothing.
 #[test]

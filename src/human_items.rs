@@ -7,10 +7,10 @@
 //! beneath the runs root (`onepipeline::human_items::JOURNAL_PATH`), under the
 //! effective configuration the engine loads for the directory this server was
 //! started in. Persistence, ordering, blocked-step derivation, bus delivery to
-//! the owning session's watch, approval authorities and a run's end retiring
-//! its holds are all the engine's. What this module owns is what the engine's
-//! store does not: host-wide read and resolution authority, attribution of
-//! resolutions, and owner-only raises.
+//! the owning session's watch and to the runs of an item's project, approval
+//! authorities and a run's end retiring its holds are all the engine's. What
+//! this module owns is what the engine's store does not: host-wide read and
+//! resolution authority, attribution of resolutions, and owner-only raises.
 //!
 //! A host whose effective configuration does not enable human items is served
 //! the engine's own `unavailable` refusal on every route.
