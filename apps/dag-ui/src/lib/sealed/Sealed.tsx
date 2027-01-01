@@ -4,6 +4,7 @@ import type { UnsealedItem } from "@onepipeline-ui/dag-model";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { KeyRound, Lock, LockOpen, Trash2 } from "lucide-react";
 import { createContext, useContext, useId, useState } from "react";
+import { ChangeDiff } from "../ChangeDiff";
 import { Timestamp } from "../Timestamp";
 import { formatDuration, isoOfMillis } from "../time";
 import { forgetKey, rememberKey, useDomainKey } from "./domain-keys";
@@ -42,8 +43,8 @@ export function SealedBanner({ domain }: { readonly domain: string }) {
       <DomainBadge domain={domain} />
       <span>
         Content sealed in {domain}: each row shows its kind, time and shape —
-        tool calls by category, messages and reasoning by length — never what it
-        said.
+        tool calls by category, messages, reasoning and file changes by length —
+        never what it said.
       </span>
     </p>
   );
@@ -298,6 +299,7 @@ const ITEM_WORDS: Readonly<Record<string, string>> = {
   reasoning: "Reasoning",
   tool_call: "Tool call",
   tool_result: "Tool result",
+  files_changed: "File change",
 };
 
 // llmlint: ignore-block[changed_behavior_has_e2e] the unseal route answers the engine's instruction, message, reasoning, tool call and tool result items, each of which `dag-ui-sealed.spec.ts` reads whole; the kind word and a call with no input fall back to what the server served rather than to a blank, for an item a later engine adds.
@@ -316,7 +318,11 @@ function UnsealedEntry({ item }: { readonly item: UnsealedItem }) {
   return (
     <article aria-label={title} className="sealed-entry">
       <h4>{title}</h4>
-      <pre>{body}</pre>
+      {item.summary === undefined ? (
+        <pre>{body}</pre>
+      ) : (
+        <ChangeDiff patch={item.patch ?? null} summary={item.summary} />
+      )}
     </article>
   );
 }

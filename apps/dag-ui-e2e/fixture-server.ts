@@ -24,7 +24,10 @@ import { FIXTURE_WORKSPACE } from "./playwright.config";
  * after it.
  */
 
-const FIXTURE_COMMAND = join(import.meta.dirname, "fixtures/serve-fixture.mjs");
+export const FIXTURE_COMMAND = join(
+  import.meta.dirname,
+  "fixtures/serve-fixture.mjs",
+);
 
 export interface FixtureServer {
   readonly origin: string;

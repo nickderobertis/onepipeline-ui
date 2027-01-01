@@ -4,6 +4,7 @@ import { z } from "zod";
 import { repoFile } from "../../test/repo-file";
 import {
   cardTitle,
+  changeItemId,
   conversationItemId,
   conversationItemRow,
   dispatchList,
@@ -122,6 +123,13 @@ describe("a judge item's address", () => {
     expect(conversationItemRow("~a.1~tool_call~1e2")).toBeUndefined();
     expect(conversationItemRow("~a.1~tool_call~ 1")).toBeUndefined();
     expect(conversationItemRow("~a.judge.2~reasoning~3")).toBeDefined();
+    // A change to files is named by its id alone.
+    expect(conversationItemRow("~change~")).toBeUndefined();
+    expect(conversationItemRow("~change~a.1~more")).toBeUndefined();
+    const change = conversationItemRow(changeItemId("a.1"));
+    expect(change?.rowKind === "event" && change.event.file_change?.id).toBe(
+      "a.1",
+    );
   });
 
   test("numbers a worker turn from its id, and nothing of another session", () => {

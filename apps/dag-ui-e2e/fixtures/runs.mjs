@@ -12,6 +12,7 @@
  * appends to the same journals the initial build wrote, as an executor appends to them.
  */
 
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   cpSync,
@@ -6901,6 +6902,8 @@ const SEALED_NODES = [
       input: "CANARY-QZ7-INTAKE-TOOL-INPUT",
       output: "CANARY-QZ7-INTAKE-TOOL-OUTPUT",
       message: "CANARY-QZ7-INTAKE-MESSAGE",
+      file: "CANARY-QZ7-INTAKE-FILE-NAME",
+      diff: "CANARY-QZ7-INTAKE-DIFF-LINE",
     },
   },
   {
@@ -6912,6 +6915,8 @@ const SEALED_NODES = [
       input: "CANARY-QZ7-RECONCILE-TOOL-INPUT",
       output: "CANARY-QZ7-RECONCILE-TOOL-OUTPUT",
       message: "CANARY-QZ7-RECONCILE-MESSAGE",
+      file: "CANARY-QZ7-RECONCILE-FILE-NAME",
+      diff: "CANARY-QZ7-RECONCILE-DIFF-LINE",
     },
   },
 ];
@@ -6951,6 +6956,36 @@ function sealedHistory({ canaries }) {
     {
       type: "event",
       event: { kind: "tool_call", name: "Read", input: { path: "schema.sql" } },
+    },
+    {
+      type: "event",
+      event: {
+        kind: "files_changed",
+        input: {
+          files: [
+            {
+              path: `intake/${canaries.file}.ts`,
+              old_path: null,
+              status: "modified",
+              added: 1,
+              removed: 0,
+              omitted: null,
+            },
+          ],
+          files_total: 1,
+          added: 1,
+          removed: 0,
+          tool_call_ids: [],
+          unavailable: null,
+        },
+        output: `diff --git a/intake/${canaries.file}.ts b/intake/${canaries.file}.ts
+--- a/intake/${canaries.file}.ts
++++ b/intake/${canaries.file}.ts
+@@ -1 +1,2 @@
+ export const rows = 1;
++export const added = "${canaries.diff}";
+`,
+      },
     },
     {
       type: "event",
@@ -7093,6 +7128,7 @@ export function buildSealedRuns(root) {
       { kind: "tool_call", category: "shell", chars: 52 },
       { kind: "tool_result", category: "shell", chars: 40 },
       { kind: "tool_call", category: "read", chars: 21 },
+      { kind: "files_changed", chars: 312 },
       { kind: "message", chars: 38 },
     ];
     shaped.forEach((shape, index) => {
@@ -7151,8 +7187,10 @@ export function sealedFacts() {
     domain: SEALED_DOMAIN,
     openNode: SEALED_OPEN_NODE,
     openWords: SEALED_OPEN_WORDS,
-    nodes: SEALED_NODES.map(({ id, canaries }) => ({
+    nodes: SEALED_NODES.map(({ id, history, canaries }) => ({
       id,
+      // The id an unsealed change at this place would be opened by.
+      change: `${history}.4`,
       canaries: Object.values(canaries),
     })),
     // The domain key as the view's form takes it: for the journeys that type it,
@@ -10370,4 +10408,497 @@ export function turnTimesStep(root) {
   for (const { stream, seq, text } of steps.reports)
     retainReport(steps.dir, stream, seq, text);
   appendLines(steps.journal, steps.lines);
+}
+
+// The file-changes corpus, which `dag-ui-file-changes.spec.ts` reads: one worker whose
+// turns changed files while one call, several calls and no call ran, whose last turn
+// is still running until `fileChangesStep` has it edit a file with a real shell
+// command in a real git worktree and then settles it. Every path and word is invented.
+
+const FC_RUN = "dag-ui-file-changes";
+const FC_NODE = "payment-form";
+const FC_STATE = "file-changes-state.json";
+const FC_WORKTREE = "file-changes-worktree";
+const FC_ONLY_CALL = "bun run format";
+const FC_CALLS = ["bun run generate-totals", "bun run tidy-imports"];
+/** A line of each recorded diff, which no list may carry. */
+const FC_DIFF_LINE = "the-diff-alone-says-this";
+/** A file the live turn's shell command edits, among the others it touches. */
+const FC_LIVE_FILES = [
+  "card-field.ts",
+  "totals.ts",
+  "receipt.ts",
+  "currency.ts",
+  "address-lines.ts",
+  "expiry-date.ts",
+  "submit-button.ts",
+  "form-errors.ts",
+];
+const FC_LIVE_COMMAND = `sed -i 's/quiet/${FC_DIFF_LINE}/' src/*.ts`;
+
+const FC_PATCH = `diff --git a/src/payment/card-field.ts b/src/payment/card-field.ts
+--- a/src/payment/card-field.ts
++++ b/src/payment/card-field.ts
+@@ -1,6 +1,7 @@
+ // Groups a card number as it is typed.
+-export const label = "Card no";
++export const label = "Card number";
++// ${FC_DIFF_LINE}
+ export function group(digits: string): string {
+   const kept = digits.slice(0, 16);
+-  return kept.replace(/(.{4})/g, "$1 ");
++  return kept.replace(/(.{4})(?=.)/g, "$1 ");
+ }
+`;
+const FC_TOTALS_PATCH = `diff --git a/src/payment/totals.ts b/src/payment/totals.ts
+--- a/src/payment/totals.ts
++++ b/src/payment/totals.ts
+@@ -1,2 +1,3 @@
+ export const cents = 100;
++export const ${FC_DIFF_LINE.replaceAll("-", "_")} = "${FC_DIFF_LINE}";
+ export const free = 0;
+`;
+
+const fcFile = (path, added, removed, over = {}) => ({
+  path,
+  old_path: null,
+  status: "modified",
+  added,
+  removed,
+  omitted: null,
+  ...over,
+});
+
+/** One change as `oneharness` records it. */
+function fcChange({
+  files = [],
+  during = [],
+  patch = null,
+  unavailable = null,
+}) {
+  const sum = (key) =>
+    files.reduce((total, file) => total + (file[key] ?? 0), 0);
+  return {
+    kind: "files_changed",
+    name: null,
+    input: {
+      files,
+      files_total: files.length,
+      added: sum("added"),
+      removed: sum("removed"),
+      tool_call_ids: during,
+      unavailable,
+    },
+    output: patch,
+  };
+}
+
+const fcCall = (id, command) => ({
+  kind: "tool_call",
+  name: "Bash",
+  input: { command },
+  output: null,
+  tool_call_id: id,
+});
+const fcResult = (id) => ({
+  kind: "tool_result",
+  name: "Bash",
+  input: null,
+  output: "done",
+  status: "completed",
+  tool_call_id: id,
+});
+
+/** A worker whose history and journal hold the changes its turns made. */
+class ChangingWorker extends JudgedDispatch {
+  /** One turn: each event `after` seconds into it, closed unless `open`. */
+  changingTurn(turn, scheduled, { reply, open = false }) {
+    const written = this.located("skill");
+    this.journal.advance(1);
+    const startedAt = this.journal.at;
+    const at = (after) => startedAt + after * 1_000;
+    const events = [
+      ...scheduled,
+      ...(open
+        ? []
+        : [
+            [
+              scheduled.at(-1)[0] + 2,
+              { kind: "message", name: null, input: null, output: reply },
+            ],
+          ]),
+    ].map(([after, event], index) => ({
+      after,
+      event: {
+        ...event,
+        started_at: stamp(
+          at(event.kind === "files_changed" ? after - 1 : after),
+        ),
+        finished_at: stamp(at(after)),
+        index,
+      },
+    }));
+    this.write(
+      written.path,
+      jtHistoryLines({
+        session: written.session,
+        historyId: written.historyId,
+        started: startedAt,
+        prompt: `## What\nLook after the payment form, part ${turn}.`,
+        events: events.map(({ event }) => event),
+        text: open ? null : reply,
+        harness: "claude",
+        labels: {},
+      }),
+    );
+    this.invoked("agent", turn, written, JT_HARNESS.claude.harness_id);
+    this.journal.at = startedAt;
+    this.journal.emit("agentgraph", "turn-started", this.labels, {
+      transcript: written.at(),
+      turn,
+      role: "assistant",
+      started_at: stamp(startedAt),
+      origin: turn === 1 ? "task" : "supervisor",
+    });
+    for (const { after, event } of events) {
+      this.journal.at = at(after);
+      this.journal.emit(
+        "agentgraph",
+        "turn-activity",
+        this.labels,
+        fcRelayed(written.at(), event),
+      );
+    }
+    if (!open) {
+      this.journal.advance(1);
+      for (const [kind, payload] of fcTurnEnd(
+        turn,
+        written.at(),
+        startedAt,
+        this.journal.at,
+      ))
+        this.journal.emit("agentgraph", kind, this.labels, payload);
+    }
+    return { written, startedAt, next: events.length };
+  }
+}
+
+/** What the journal relays of one history event: where it is, and never its content. */
+function fcRelayed(transcript, event) {
+  return {
+    transcript: { ...transcript, index: event.index },
+    kind: event.kind,
+    name: event.name,
+    detail: "",
+    ...(event.tool_call_id ? { tool_call_id: event.tool_call_id } : {}),
+    index: event.index,
+  };
+}
+
+const fcTurnEnd = (turn, transcript, startedAt, endedAt) => [
+  ["turn-message", { transcript, turn, role: "assistant" }],
+  [
+    "turn-completed",
+    {
+      turn,
+      role: "assistant",
+      usage: FOCUS_USAGE,
+      started_at: stamp(startedAt),
+      finished_at: stamp(endedAt),
+    },
+  ],
+];
+
+const fcGit = (cwd, ...args) =>
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Worker",
+      "-c",
+      "user.email=worker@example.invalid",
+      ...args,
+    ],
+    { cwd, encoding: "utf8" },
+  );
+
+let fileChanges;
+
+export function buildFileChangeRuns(root) {
+  mkdirSync(root, { recursive: true });
+  const workspace = join(root, "..");
+  const store = join(workspace, "file-changes-history");
+  const worktree = join(workspace, FC_WORKTREE);
+  mkdirSync(join(worktree, "src"), { recursive: true });
+  for (const name of FC_LIVE_FILES)
+    writeFileSync(
+      join(worktree, "src", name),
+      `// The ${name} part of the form.\nexport const tone = "quiet";\n`,
+    );
+  fcGit(worktree, "init", "--quiet");
+  fcGit(worktree, "add", "-A");
+  fcGit(worktree, "commit", "--quiet", "-m", "The payment form");
+
+  const { journal } = plannedRun(
+    root,
+    FC_RUN,
+    [[FC_NODE, "Look after the payment form."]],
+    now() - 10 * 60 * 1000,
+  );
+  // The run's own session, whose tool call stands beside a change in the run's list.
+  const own = { run_id: FC_RUN, member: "check-in", session: "run-check-in" };
+  journal
+    .advance(2)
+    .emit("agentgraph", "turn-started", own, {
+      turn: 1,
+      role: "assistant",
+      instruction: "Look at the run.",
+      started_at: stamp(journal.at),
+    })
+    .advance(1)
+    .emit("agentgraph", "turn-activity", own, {
+      kind: "tool_call",
+      name: "Bash",
+      detail: '{"command":"onepipeline status"}',
+      tool_call_id: "run_1",
+      index: 0,
+    })
+    .emit(
+      "pipeline",
+      "node-dispatched",
+      { run_id: FC_RUN, node: FC_NODE, persona: "engineer" },
+      { attempt: 1, persona: "engineer" },
+    );
+  const stream = "node-scope-1795000000031-4731";
+  declareGraph(root, stream, ["worker"]);
+  const worker = new ChangingWorker({
+    store,
+    dispatch: 1,
+    start: journal.at + 1_000,
+    run: FC_RUN,
+    node: FC_NODE,
+    stream,
+  });
+  worker.started();
+  const first = worker.changingTurn(
+    1,
+    [
+      [3, fcCall("only", FC_ONLY_CALL)],
+      [
+        9,
+        fcChange({
+          during: ["only"],
+          patch: FC_PATCH,
+          files: [
+            fcFile("src/payment/card-field.ts", 3, 2),
+            fcFile("art/card-front.png", null, null, { omitted: "binary" }),
+            fcFile("data/statement.json", 9000, 0, {
+              status: "added",
+              omitted: "too_large",
+            }),
+            fcFile("docs/later.md", 4, 0, {
+              status: "added",
+              omitted: "session_limit",
+            }),
+          ],
+        }),
+      ],
+      [12, fcResult("only")],
+      [14, fcCall("several-1", FC_CALLS[0])],
+      [15, fcCall("several-2", FC_CALLS[1])],
+      [
+        20,
+        fcChange({
+          during: ["several-1", "several-2"],
+          patch: FC_TOTALS_PATCH,
+          files: [fcFile("src/payment/totals.ts", 1, 0)],
+        }),
+      ],
+      [22, fcResult("several-1")],
+      [23, fcResult("several-2")],
+      // Counted, and none of its lines kept.
+      [26, fcChange({ files: [fcFile("src/payment/receipt.ts", 7, 1)] })],
+      // Nothing could be recorded, met twice and said once.
+      [28, fcChange({ unavailable: "too_slow" })],
+      [30, fcChange({ unavailable: "too_slow" })],
+    ],
+    { reply: "The form is formatted." },
+  );
+  const lost = worker.changingTurn(
+    2,
+    [
+      [3, fcCall("lost", "bun run lint --fix")],
+      [
+        6,
+        fcChange({
+          during: ["lost"],
+          patch: FC_TOTALS_PATCH,
+          files: [fcFile("src/payment/lost.ts", 1, 0)],
+        }),
+      ],
+      [8, fcResult("lost")],
+    ],
+    { reply: "The form is linted." },
+  );
+  rmSync(lost.written.path);
+  worker.journal.at = now() - 60_000;
+  const live = worker.changingTurn(3, [[2, fcCall("live", FC_LIVE_COMMAND)]], {
+    open: true,
+  });
+  Journal.writeMerged(journal.path, [journal, worker.journal]);
+  writeJson(join(workspace, FC_STATE), {
+    journal: journal.path,
+    history: live.written.path,
+    historyId: live.written.historyId,
+    historySession: live.written.session,
+    transcript: live.written.at(),
+    labels: worker.labels,
+    stream,
+    seq: worker.journal.lines.length,
+    index: live.next,
+    startedAt: live.startedAt,
+    settling: { stream: journal.stream, seq: journal.lines.length },
+  });
+  const id = (turn, index) => `${turn.written.historyId}.${index}`;
+  const older = writeRunBeforeReferences(root);
+  fileChanges = {
+    run: FC_RUN,
+    node: FC_NODE,
+    session: worker.session,
+    worktree,
+    diffLine: FC_DIFF_LINE,
+    onlyCall: FC_ONLY_CALL,
+    calls: FC_CALLS,
+    liveCommand: FC_LIVE_COMMAND,
+    liveFiles: FC_LIVE_FILES,
+    changes: {
+      oneCall: id(first, 1),
+      severalCalls: id(first, 5),
+      noContent: id(first, 8),
+      lost: id(lost, 1),
+      live: id(live, live.next),
+    },
+    older: { run: older.run, node: older.node, session: older.session },
+  };
+}
+
+export function fileChangeFacts() {
+  return fileChanges;
+}
+
+const fileChangesStateSchema = z.object({
+  journal: z.string().min(1),
+  history: z.string().min(1),
+  historyId: z.string().min(1),
+  historySession: z.string().min(1),
+  transcript: z.record(z.string(), z.string()),
+  labels: z.record(z.string(), z.string()),
+  stream: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+  index: z.number().int().nonnegative(),
+  startedAt: z.number(),
+  settling: z.object({
+    stream: z.string().min(1),
+    seq: z.number().int().nonnegative(),
+  }),
+});
+
+/**
+ * One step of the live turn: `edit` has the worker's shell command edit its worktree
+ * and records what git says changed, as `oneharness` does while the call runs; `settle`
+ * ends the turn and its node and removes the worktree.
+ */
+export function fileChangesStep(root, step) {
+  const workspace = join(root, "..");
+  const path = join(workspace, FC_STATE);
+  const state = fileChangesStateSchema.parse(
+    JSON.parse(readFileSync(path, "utf8")),
+  );
+  const at = Date.now();
+  const record = (stream, seq, source, kind, labels, payload) =>
+    JSON.stringify({
+      v: 1,
+      ts: stamp(at),
+      stream,
+      seq,
+      source,
+      kind,
+      labels,
+      payload,
+      artifacts: [],
+    });
+  const relay = (kind, payload) => {
+    state.seq += 1;
+    return record(
+      state.stream,
+      state.seq - 1,
+      "agentgraph",
+      kind,
+      state.labels,
+      payload,
+    );
+  };
+  const line = (entry) => `${JSON.stringify(entry)}\n`;
+  const lines = (events, text) =>
+    jtHistoryLines({
+      session: state.historySession,
+      historyId: state.historyId,
+      started: state.startedAt,
+      prompt: "",
+      events,
+      text,
+      harness: "claude",
+      labels: {},
+    }).slice(1);
+  if (step === "edit") {
+    const worktree = join(workspace, FC_WORKTREE);
+    execFileSync("bash", ["-c", FC_LIVE_COMMAND], { cwd: worktree });
+    const counted = fcGit(worktree, "diff", "--numstat").trim().split("\n");
+    const events = [
+      fcChange({
+        during: ["live"],
+        patch: fcGit(worktree, "diff"),
+        files: counted.map((row) => {
+          const [added, removed, file] = row.split("\t");
+          return fcFile(file, Number(added), Number(removed));
+        }),
+      }),
+      fcResult("live"),
+    ].map((event, place) => ({
+      ...event,
+      index: state.index + place,
+      started_at: stamp(at - 500),
+      finished_at: stamp(at),
+    }));
+    state.index += events.length;
+    appendFileSync(state.history, lines(events, null).map(line).join(""));
+    appendLines(
+      state.journal,
+      events.map((event) =>
+        relay("turn-activity", fcRelayed(state.transcript, event)),
+      ),
+    );
+  } else if (step === "settle") {
+    appendFileSync(
+      state.history,
+      lines([], "The form's tone is set.").map(line).join(""),
+    );
+    appendLines(state.journal, [
+      ...fcTurnEnd(3, state.transcript, state.startedAt, at).map(
+        ([kind, payload]) => relay(kind, payload),
+      ),
+      record(
+        state.settling.stream,
+        state.settling.seq,
+        "pipeline",
+        "node-settled",
+        { run_id: FC_RUN, node: FC_NODE },
+        { status: "done", outcome: "merged" },
+      ),
+    ]);
+    rmSync(join(workspace, FC_WORKTREE), { recursive: true });
+  } else {
+    throw new Error(`'${step}' is not a step of the file-changes corpus`);
+  }
+  writeJson(path, state);
 }

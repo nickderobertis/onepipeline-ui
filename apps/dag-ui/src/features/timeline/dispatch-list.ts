@@ -3,6 +3,7 @@ import type { DagConversation, TimelineEvent } from "@onepipeline-ui/dag-model";
 // not evaluate the package index's zod schemas (`tests/e2e/ui.rs`).
 import { type RulingWord, readRuling } from "@onepipeline-ui/dag-model/ruling";
 import { type EventType, isRowKind } from "@onepipeline-ui/timeline-categories";
+import { changeWords } from "../../lib/file-change";
 import { usageLine } from "../../lib/sealed/shape";
 import type { RowLabelKind } from "./event-category";
 import {
@@ -54,6 +55,8 @@ export interface ListRow {
   readonly lead?: string;
   /** A tool call's command, in monospace. */
   readonly command?: string;
+  /** What a change to files changed, drawn as its counts and file names. */
+  readonly change?: TimelineEvent["file_change"];
   /** When the record was made; absent where nothing stamped it. */
   readonly at?: string;
   /** How a tool call ended, where its result says. */
@@ -112,7 +115,9 @@ export type GroupEntry =
 
 /** What two rows must share to be one row of a loop: kind, label and words. */
 function rowSameness(row: ListRow): string {
-  return JSON.stringify([row.label, row.row.kind, row.title, row.command]);
+  // Two changes worded alike are still two diffs, each opened from its own row.
+  const own = row.label === "file-change" ? row.id : undefined;
+  return JSON.stringify([row.label, row.row.kind, row.title, row.command, own]);
 }
 
 /** A group's rows, each back-to-back repeat one block. */
@@ -345,6 +350,14 @@ export function toolLine(input: unknown): {
 /** The address a judge item is opened by, and the conversation it belongs to. */
 const ITEM_MARK = "~";
 
+/** What stands in a turn's place in the address of a change to files. */
+const CHANGE_MARK = "change";
+
+/** The address of one change to files, by the id its route opens it by. */
+export function changeItemId(id: string): string {
+  return ["", CHANGE_MARK, id].join(ITEM_MARK);
+}
+
 /** The items of a turn an address names by their place in it. */
 const ITEM_PARTS: ReadonlySet<string> = new Set([
   "tool_call",
@@ -368,6 +381,20 @@ export function conversationItemRow(
   const [, turn, part, index, toolCallId, ...rest] = id.split(ITEM_MARK);
   if (turn === undefined || part === undefined || rest.length > 0)
     return undefined;
+  if (turn === CHANGE_MARK) {
+    if (part === "" || index !== undefined) return undefined;
+    return addressedRow(
+      {
+        id,
+        at,
+        kind: "turn-activity",
+        fields: { kind: "files_changed" },
+        file_change: { id: part, during: [], summary: null },
+      },
+      "File change",
+      "file-change",
+    );
+  }
   // A turn is `<conversation>.<n>`, its place a whole number.
   const cut = turn.lastIndexOf(".");
   if (cut <= 0 || !/^\d+$/u.test(turn.slice(cut + 1))) return undefined;
@@ -413,20 +440,29 @@ export function conversationItemRow(
       },
     };
   }
+  return addressedRow(event, turn, "session-record");
+}
+
+/** The row an address stands for, which no list holds. */
+function addressedRow(
+  event: TimelineEvent,
+  displayLabel: string,
+  type: "session-record" | "file-change",
+): TimelineRow {
   return {
     rowKind: "event",
     event,
-    id,
+    id: event.id,
     kind: event.kind,
     label: "",
-    startedAt: at,
+    startedAt: event.at,
     endedAt: null,
     durationMs: null,
     children: [],
-    displayLabel: turn,
+    displayLabel,
     displayKind: "Conversation",
     category: "session",
-    type: "session-record",
+    type,
   };
 }
 
@@ -645,6 +681,7 @@ function journalRow(row: TimelineRow, result?: TimelineRow): ListRow {
         : row.displayLabel,
     ...(tool === undefined ? {} : { tool }),
     ...(command === undefined ? {} : { command }),
+    ...(event?.file_change === undefined ? {} : { change: event.file_change }),
     at: row.startedAt,
     ...(status === undefined ? {} : { status }),
     row,
@@ -757,6 +794,24 @@ function judgeRows(
         type: said.kind,
         title: said.text,
         row: itemRow(id, at),
+      },
+    });
+  }
+  for (const change of turn.fileChanges ?? []) {
+    // A change recorded with no history has no address to open it by.
+    if (change.id === undefined) continue;
+    const id = changeItemId(change.id);
+    const moment = change.at ?? at;
+    items.push({
+      index: change.index ?? Number.MAX_SAFE_INTEGER,
+      row: {
+        id,
+        aliases: [],
+        label: "file-change",
+        type: "file-change",
+        title: changeWords(change),
+        change,
+        row: itemRow(id, moment),
       },
     });
   }

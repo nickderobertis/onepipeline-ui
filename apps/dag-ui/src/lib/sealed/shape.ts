@@ -13,13 +13,17 @@ import type {
 const count = (value: number): string => value.toLocaleString("en-US");
 
 /**
- * One sealed record's line in a list: a tool call by its category, a message or
- * reasoning by its length. A record whose shape carries neither is left to the
+ * One sealed record's line in a list: a tool call by its category, a file
+ * change by its kind and length, a message or reasoning by its length. A record whose shape carries neither is left to the
  * list's own name for its kind.
  */
 export function sealedLine(shape: SealedShape): string | undefined {
   if (shape.kind === "tool_call") return shape.category ?? "tool call";
   if (shape.kind === "tool_result") return `${shape.category ?? "tool"} result`;
+  if (shape.kind === "files_changed")
+    return shape.chars === undefined
+      ? "file change"
+      : `file change · ${count(shape.chars)} characters`;
   if (shape.chars !== undefined) return `${count(shape.chars)} characters`;
   return undefined;
 }

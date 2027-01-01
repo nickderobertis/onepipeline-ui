@@ -4,6 +4,7 @@ import type {
   DagConversation,
   TransportRole,
 } from "@onepipeline-ui/dag-model";
+import { turnChanges } from "../../lib/file-change";
 import { workerTurnNumber } from "./dispatch-list";
 import { turnTaker } from "./timeline-model";
 
@@ -31,6 +32,7 @@ export function timelineTurns(
     const reached = lastMoment(turn);
     return {
       ...turn,
+      fileChanges: turnChanges(turn.fileChanges),
       // Numbered as its address is, so a turn opened alone keeps its number.
       label: `${taker} turn ${workerTurnNumber(conversation.id, turn.id) ?? position + 1}`,
       tools,

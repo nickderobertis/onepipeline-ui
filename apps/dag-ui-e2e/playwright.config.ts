@@ -272,6 +272,7 @@ const OWN_SERVERS = [
   "**/dag-ui-event-order.spec.ts",
   "**/dag-ui-connection.spec.ts",
   "**/dag-ui-event-details.spec.ts",
+  "**/dag-ui-file-changes.spec.ts",
   "**/dag-ui-sealed.spec.ts",
   "**/dag-ui-skill-links.spec.ts",
   "**/dag-ui-budget-*.spec.ts",

@@ -33,6 +33,7 @@ const factsSchema = z.object({
     .array(
       z.object({
         id: z.string().min(1),
+        change: z.string().min(1),
         canaries: z.array(z.string().min(1)).min(4),
       }),
     )
@@ -237,10 +238,15 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
   await expect(
     turn.getByRole("article", { name: "38 characters" }),
   ).toContainText("Message");
+  // A change to files is its kind and its size: no file is named or counted.
+  const change = turn.getByRole("article", {
+    name: "file change · 312 characters",
+  });
+  await expect(change).toContainText("Change");
   // The turn's header carries its usage beside its start and its length.
   await expect(
     turn.getByRole("button", { name: /^Worker turn 1 / }),
-  ).toContainText("· 47s · 18,400 in · 2,310 out tokens");
+  ).toContainText("· 56s · 18,400 in · 2,310 out tokens");
 
   // The plot marks every record still, each by its shape, and hovering one
   // reads that shape and nothing more.
@@ -252,6 +258,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
     "shell",
     "shell result",
     "read",
+    "file change · 312 characters",
     "38 characters",
   ];
   for (const mark of marks) {
@@ -290,7 +297,7 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
   await expect(counts.nth(2)).toHaveText("1");
   await expect(counts.nth(3)).toHaveText("1");
   await expect(counts.nth(4)).toHaveText("18,400 in · 2,310 out tokens");
-  await expect(counts.nth(5)).toHaveText("47s");
+  await expect(counts.nth(5)).toHaveText("56s");
 
   // A login form a password manager saves and fills: the domain as the
   // username, the key as the password, submitted as a form.
@@ -328,6 +335,48 @@ test("a sealed node reads as its domain and its shape, and none of its words rea
     events.getByRole("article", { name: "run-started" }),
   ).toBeVisible();
   await domHoldsNoCanary(page);
+});
+
+test("no route tells a sealed node's change before its key, and its diff is read after", async ({
+  page,
+}) => {
+  const node = first();
+  const run = `${origin()}/api/v2/runs/${facts.run}`;
+  const reads = [
+    run,
+    `${run}/timeline?scope=run`,
+    `${run}/timeline?scope=node&node=${node.id}`,
+    `${run}/timeline/events?scope=run&limit=500`,
+    `${run}/timeline/events?scope=node&node=${node.id}&limit=500`,
+    `${run}/timeline/node-stream?scope=node&node=${node.id}`,
+    `${run}/file-changes/${node.change}`,
+  ];
+  for (const read of reads) {
+    const answered = await page.request.get(read);
+    const body = await answered.text();
+    for (const canary of canaries())
+      expect(body, `${read} holds ${canary}`).not.toContain(canary);
+    expect(answered.ok(), read).toBe(!read.includes("/file-changes/"));
+  }
+
+  // The change's own drawer says it is sealed, and asks the server for nothing.
+  await page.goto(`${origin()}/?run=${facts.run}&node=${node.id}`);
+  await transcript(page)
+    .getByRole("button", { name: "Open file change · 312 characters" })
+    .click();
+  await expect(drawer(page)).toContainText(`sealed in ${facts.domain}`);
+  await domHoldsNoCanary(page);
+
+  // Its node unsealed as ever, the change is read there with its diff drawn.
+  const panel = await openSealed(page, node.id);
+  await unlock(panel, facts.key);
+  await showsWhole(panel, node);
+  await expect(
+    panel
+      .getByRole("region", { name: "File changes" })
+      .getByText(/FILE-NAME\.ts$/)
+      .first(),
+  ).toBeVisible();
 });
 
 test("a domain's key, entered once, opens every node of that domain until it is forgotten, and leaves the browser only for the unseal route", async ({

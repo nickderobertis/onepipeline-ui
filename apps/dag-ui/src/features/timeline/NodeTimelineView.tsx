@@ -72,6 +72,7 @@ import {
   type NodeTab,
 } from "../../lib/useUrlSelection";
 import { boundedZoom, TIMELINE_TIME_MARKS } from "./axis";
+import { ChangeLine } from "./ChangeLine";
 import { CheckRuntime } from "./CheckRuntime";
 import { CheckStatus } from "./CheckStatus";
 import { ControlBadge } from "./ControlBadge";
@@ -84,7 +85,7 @@ import {
   type TurnGroup,
 } from "./dispatch-list";
 import { CycleBlock, EventListHeader, FilteredEmpty } from "./EventList";
-import { EventCategoryIcon } from "./event-category";
+import { EventCategoryIcon, RowIcon, RowLabel } from "./event-category";
 import { HistoryFailed, PartialMark, PlotHatches } from "./history-controls";
 import { JumpToLatest, LatestEnd } from "./LatestEnd";
 import type { MessageGraph } from "./message";
@@ -1260,7 +1261,9 @@ function drawsTheSame(was: TranscriptItemProps, now: TranscriptItemProps) {
     a.sessionName === b.sessionName &&
     a.dispatch?.label === b.dispatch?.label &&
     (a.rowKind === "event" && b.rowKind === "event"
-      ? a.category === b.category && a.event.seq === b.event.seq
+      ? a.category === b.category &&
+        a.event.seq === b.event.seq &&
+        a.event.file_change?.id === b.event.file_change?.id
       : a.rowKind !== "event" && b.rowKind !== "event")
   );
 }
@@ -1276,6 +1279,13 @@ export const TranscriptItem = memo(function TranscriptItem({
     (element: HTMLElement | null) => register(id, element),
     [register, id],
   );
+  const labelId = useId();
+  const change = row.rowKind === "event" ? row.event.file_change : undefined;
+  // The run's list holds every step's changes, so a change names its own step.
+  const changedIn =
+    row.rowKind === "event" && change !== undefined
+      ? row.event.node_id
+      : undefined;
   return (
     <article
       aria-current={selected ? "true" : undefined}
@@ -1288,23 +1298,36 @@ export const TranscriptItem = memo(function TranscriptItem({
       ref={registered}
     >
       <button
+        aria-describedby={labelId}
         aria-label={`Open ${row.displayLabel}`}
         onClick={() => onOpen(row.id)}
         type="button"
       >
-        <span className="eyebrow">
-          {/* The same glyph the plot draws this record's marker as, so a record
-              scanned on one surface is recognised on the other rather than having
-              to be read again. */}
-          {row.rowKind === "event" && (
-            <EventCategoryIcon category={row.category} />
-          )}
-          {row.displayKind}
-        </span>
+        {row.type === "file-change" ? (
+          <RowLabel id={labelId} kind="file-change" />
+        ) : (
+          <span className="eyebrow" id={labelId}>
+            {/* The same glyph the plot draws this record's marker as, so a record
+                scanned on one surface is recognised on the other rather than having
+                to be read again. A span has no marker, and is given a glyph only
+                where its word is not painted. */}
+            {row.rowKind === "event" ? (
+              <EventCategoryIcon category={row.category} />
+            ) : (
+              <RowIcon type={row.type} />
+            )}
+            <span className="row-label-word">{row.displayKind}</span>
+          </span>
+        )}
         <strong className="transcript-label" title={row.displayLabel}>
-          {row.displayLabel}
+          {change === undefined ? (
+            row.displayLabel
+          ) : (
+            <ChangeLine change={change} />
+          )}
         </strong>
         <span className="transcript-facts">
+          {changedIn !== undefined && `${changedIn} · `}
           <Timestamp at={row.startedAt} />
           {row.durationMs !== null && ` · ${formatDuration(row.durationMs)}`}
           {` · ${row.status ?? "recorded"}`}

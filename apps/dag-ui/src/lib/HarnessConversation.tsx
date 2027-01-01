@@ -9,6 +9,9 @@ import {
 } from "@oneharness/ui";
 import type { TelemetryClient } from "@onepipeline-ui/telemetry-client";
 import { TriangleAlert } from "lucide-react";
+import { Fragment } from "react";
+import { cardTurn } from "./file-change";
+import { TurnFileChanges } from "./TurnFileChanges";
 import { useRead } from "./useRead";
 
 /**
@@ -30,11 +33,14 @@ export function HarnessConversation({
   artifactId,
   client,
   focusFirstPrompt = false,
+  onOpenChange,
   runId,
 }: {
   readonly artifactId: string;
   readonly client: TelemetryClient;
   readonly focusFirstPrompt?: boolean;
+  /** Opens one of its changes to files, by the change's id. */
+  readonly onOpenChange?: (id: string) => void;
   readonly runId: string;
 }) {
   // A run id never holds a slash, so the pair cannot spell another pair.
@@ -70,11 +76,18 @@ export function HarnessConversation({
         <Card className="gap-0 py-3">
           <CardContent className="px-3">
             {turns.map((turn) => (
-              <TurnCard
-                key={turn.id}
-                {...(focus?.turnId === turn.id ? { focus } : {})}
-                turn={turn}
-              />
+              <Fragment key={turn.id}>
+                <TurnCard
+                  {...(focus?.turnId === turn.id ? { focus } : {})}
+                  turn={cardTurn(turn)}
+                />
+                <TurnFileChanges
+                  changes={turn.fileChanges}
+                  {...(onOpenChange === undefined
+                    ? {}
+                    : { onOpen: onOpenChange })}
+                />
+              </Fragment>
             ))}
           </CardContent>
         </Card>
