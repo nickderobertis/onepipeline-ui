@@ -378,9 +378,16 @@ export async function cacheSession(
   });
   const exit = once(child, "exit");
   try {
-    await execute(
-      steps.find((s) => s.run?.includes("nx-remote-cache.mjs ready")).run,
-    );
+    // `ready` gives up on a sidecar or proxy that is slow to start, so that a CI job
+    // runs without the cache. A journey needs the cache live, and a busy host can
+    // outlast that bound, so it is asked again, from the clean state it makes.
+    const ready = steps.find((s) =>
+      s.run?.includes("nx-remote-cache.mjs ready"),
+    ).run;
+    for (let asked = 0; asked < 3 && !existsSync(env.GITHUB_ENV); asked++) {
+      const { stdout, stderr } = await execute(ready);
+      log += stdout + stderr;
+    }
     assert.ok(existsSync(env.GITHUB_ENV), log);
     Object.assign(
       env,
