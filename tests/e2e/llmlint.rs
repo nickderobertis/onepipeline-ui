@@ -441,7 +441,9 @@ fn plugin(tool: &str, options: &[&str]) -> Value {
 }
 
 /// Ask `path` until its `archive` source stands as `state`: a plugin is asked behind an
-/// answer, never by the answer itself.
+/// answer, never by the answer itself. An answer reads its rows before its sources, so
+/// the one that first says so may list rows from before the plugin answered: what is
+/// given is the answer asked for after it.
 fn once_archive_is(server: &Serving, path: &str, state: &str) -> Value {
     let until = Instant::now() + REFRESHED;
     loop {
@@ -452,7 +454,7 @@ fn once_archive_is(server: &Serving, path: &str, state: &str) -> Value {
             .iter()
             .any(|source| source["name"] == "archive" && source["state"] == state);
         if stands {
-            return answer;
+            return get(server, path);
         }
         assert!(Instant::now() < until, "{path}: {}", answer["discovery"]);
         std::thread::sleep(Duration::from_millis(100));
