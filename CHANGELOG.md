@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.103.2...v0.104.0) - 2027-01-01
+
+### Fixed
+
+- *(deps)* [**breaking**] link the engine and plan store that read spike reports as documents ([#1037](https://github.com/nickderobertis/onepipeline-ui/pull/1037))
+
 ## [0.103.2](https://github.com/nickderobertis/onepipeline-ui/compare/v0.103.1...v0.103.2) - 2026-12-31
 
 ### Fixed
