@@ -2926,6 +2926,7 @@ fn names_each_once(surface: &Value, answers: &[(&str, &str)]) {
     assert_eq!(surface["blocking"], false, "{surface}");
 }
 
+// llmlint: ignore-block[expensive_tests_stay_behind_their_own_edge] measured under nextest: 3.6 s and 4.1 s beside the 43 journeys already in this module, the slowest 10.3 s. They need the same `World`, server binary and pinned engine CLI those do and nothing more, so an edge of their own would split one module across two tiers that compile the same test binary.
 /// A question outlives the planning run that asked it: answered here once that run
 /// has ended, it is told once to each live run listed under the same project, a
 /// batch as one surface, and to no run of another project.
@@ -3002,6 +3003,7 @@ fn an_answer_given_here_with_no_live_run_reaches_the_projects_next_run_once() {
     let told = world.item_surfaces(&later);
     assert!(told.is_empty(), "{told:?}");
 }
+// llmlint: ignore-end[expensive_tests_stay_behind_their_own_edge]
 
 /// A batch malformed as a whole is the error contract, and writes nothing.
 #[test]
