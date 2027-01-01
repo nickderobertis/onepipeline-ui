@@ -2905,7 +2905,6 @@ fn asked_by_run(world: &World, session: &str, run: &str, dedup: &str) -> String 
     id
 }
 
-/// Answer `id` in `text` through the single-answer route.
 fn answer_over_http(server: &Serving, id: &str, text: &str) {
     let response = http::post(
         server.address,
@@ -2915,7 +2914,7 @@ fn answer_over_http(server: &Serving, id: &str, text: &str) {
     assert_eq!(response.status, 200, "{}", response.body);
 }
 
-/// Hold `surface` to naming each `(item, answer)` exactly once.
+/// Hold `surface` to blocking nothing and naming each `(item, answer)` exactly once.
 fn names_each_once(surface: &Value, answers: &[(&str, &str)]) {
     let message = surface["message"].as_str().expect("a message");
     for (id, text) in answers {
