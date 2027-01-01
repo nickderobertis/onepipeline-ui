@@ -1,0 +1,41 @@
+{
+  "api_version": 2,
+  "telemetry_schema_version": 38,
+  "observed_at": "2026-08-07T12:00:00Z",
+  "id": "01a18000-0000-7000-8000-000000000003.3",
+  "node": "ship",
+  "at": "2026-08-07T12:04:12.000Z",
+  "during": [
+    {
+      "tool_call_id": "first",
+      "name": "Bash",
+      "description": "sed -i s/a/b/ src/comet.ts"
+    },
+    {
+      "tool_call_id": "second",
+      "name": "Bash",
+      "description": "make charts"
+    }
+  ],
+  "summary": {
+    "files": [
+      {
+        "path": "src/comet.ts",
+        "old_path": null,
+        "status": "modified",
+        "added": 1,
+        "removed": 1,
+        "omitted": null
+      }
+    ],
+    "files_total": 1,
+    "added": 1,
+    "removed": 1,
+    "tool_call_ids": [
+      "first",
+      "second"
+    ],
+    "unavailable": null
+  },
+  "patch": "diff --git a/src/comet.ts b/src/comet.ts\n--- a/src/comet.ts\n+++ b/src/comet.ts\n@@ -1 +1 @@\n-const comet = '';\n+const comet = 'only-in-the-diff';\n"
+}

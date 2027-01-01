@@ -257,7 +257,13 @@ pub const API_VERSION: u32 = 2;
 /// which of oneharness's history, the journal or neither they came from; a turn
 /// serves every call any record of it holds, names the harness that ran it, and
 /// says when its words were said. Every other field 36 served is unchanged.
-pub const TELEMETRY_SCHEMA_VERSION: u32 = 37;
+///
+/// **Schema 38 is the files a turn changed.** A conversation turn carries
+/// `fileChanges`, each change's summary and what ran while it was seen and never
+/// its diff, which `GET /api/v2/runs/{run}/file-changes/{id}` alone answers; an
+/// unsealed node's items gain the kind `files_changed`. Every field 37 served is
+/// unchanged.
+pub const TELEMETRY_SCHEMA_VERSION: u32 = 38;
 
 /// The conversation id the conversation route reserves for the session that
 /// launched the run: the person's own harness session, read from the oneharness
@@ -433,7 +439,10 @@ pub const LAUNCHING_SESSION_CONVERSATION: &str = "launching-session";
 /// whether the transcript holds that turn yet, with `gap: true` where the row at
 /// that position records a different turn. Additive: every field 17 served is
 /// served unchanged.
-pub const TIMELINE_SCHEMA_VERSION: u32 = 19;
+///
+/// **`20` says which files a turn changed.** A `turn-activity` of the kind
+/// `files_changed` carries `file_change`, the change's summary and never its diff.
+pub const TIMELINE_SCHEMA_VERSION: u32 = 20;
 
 /// The largest run-list page any request can ask for.
 ///
@@ -558,6 +567,8 @@ pub mod routes {
     pub const RUN_CONVERSATION: &str = "/api/v2/runs/{run}/conversations/{id}";
     /// One recorded artifact of one run.
     pub const RUN_ARTIFACT: &str = "/api/v2/runs/{run}/artifacts/{id}";
+    /// One change a turn made to its files, its diff included.
+    pub const RUN_FILE_CHANGE: &str = "/api/v2/runs/{run}/file-changes/{id}";
     /// The server-sent event stream: a subscription's changes under
     /// `?subscription=`, and otherwise the invalidation stream, which opens with
     /// a fresh snapshot.
@@ -709,7 +720,7 @@ pub mod routes {
     }
 
     /// How many routes the contract defines.
-    pub const COUNT: usize = 43;
+    pub const COUNT: usize = 44;
 
     /// Every route above with its method, in the order `docs/contract.md`
     /// lists them.
@@ -722,6 +733,7 @@ pub mod routes {
         get(RUN_TIMELINE_NODE_STREAM),
         get(RUN_CONVERSATION),
         get(RUN_ARTIFACT),
+        get(RUN_FILE_CHANGE),
         get(EVENTS),
         get(PROJECTS),
         get(PROJECT),
@@ -1823,8 +1835,24 @@ identifier!(
     InvalidConversationId
 );
 identifier!(ArtifactId, "artifact identifier", InvalidArtifactId);
+identifier!(FileChangeId, "file-change identifier", InvalidFileChangeId);
 identifier!(DispatchId, "dispatch identifier", InvalidDispatchId);
 identifier!(HumanItemId, "human-item identifier", InvalidHumanItemId);
+
+impl FileChangeId {
+    /// The change recorded as event `index` of the invocation `history_id`, each
+    /// unique to the store it is in, so a reader treats the id as opaque.
+    pub(crate) fn of(history_id: &str, index: u64) -> String {
+        format!("{history_id}.{index}")
+    }
+
+    /// The invocation and the event index this names, or `None` for an id no
+    /// change was ever served under.
+    pub(crate) fn event(&self) -> Option<(&str, u64)> {
+        let (invocation, index) = self.0.rsplit_once('.')?;
+        Some((invocation, index.parse().ok()?))
+    }
+}
 
 /// The wire's closed reference vocabulary: what the record a reference sits on
 /// points at.

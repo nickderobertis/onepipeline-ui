@@ -12,6 +12,8 @@ import {
   commitNodesSchema,
   type DagConversation,
   dagConversationSchema,
+  type FileChangeContent,
+  fileChangeContentSchema,
   type HostShutdownScope,
   HUMAN_ITEM_PATHS,
   type HumanItemBatchAnswer,
@@ -310,6 +312,19 @@ export class TelemetryClient {
     return this.#request(
       this.#url(API_V2_PATHS.conversation(runId, conversationId)),
       dagConversationSchema.parse,
+    );
+  }
+
+  /** One change a turn made to its files, its diff included. */
+  async getFileChange(
+    runId: string,
+    changeId: string,
+  ): Promise<FileChangeContent> {
+    requireOpaqueId(runId, "run ID");
+    requireOpaqueId(changeId, "file change ID");
+    return this.#request(
+      this.#url(API_V2_PATHS.fileChange(runId, changeId)),
+      fileChangeContentSchema.parse,
     );
   }
 

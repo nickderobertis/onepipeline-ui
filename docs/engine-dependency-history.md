@@ -1245,3 +1245,13 @@ reaches every run of that project that has not ended, once each as a non-blockin
 surface, a batch as one; where none is live the engine keeps it for the next to start. This server
 records and delivers an answer in its own process, so the page follows that rule only once this line
 names the release. Every sibling stays where 0.144.0 left it, and no route or field changes.
+
+0.144.2 is the engine that reads the files an agent changed. An agent's history holds each change as
+an event of its own, `files_changed`, with a small summary and one diff, and this engine's
+transcript reader resolves one to both, describes it in a line, relays it in the journal by
+reference alone and, for a sealed node, by kind and size alone. This server serves the summary on
+every timeline and conversation read and the diff from one route of its own (schema 38 and timeline
+schema 20, `docs/contract.md`). Its `unseal` takes oneharness-core 0.47's `DomainKey`, so this crate
+moves to oneharness-core 0.47.0, oneagentgraph 0.22.1, onejudge 0.31.1 and onemessagebus 0.11.3 with
+it, the releases it requires. `ApiError::from_engine` takes the same `0.144` `onepipeline::Error`,
+but the siblings' types in this crate's surface move, so the move is announced as a break.

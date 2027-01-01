@@ -1,6 +1,6 @@
 {
   "api_version": 2,
-  "telemetry_schema_version": 37,
+  "telemetry_schema_version": 38,
   "observed_at": "2026-08-07T12:00:00Z",
   "run_id": "run-20261201-5ea1ed",
   "node": "vault-reconcile",
@@ -31,6 +31,28 @@
       "kind": "message",
       "text": "Merged them. CANARY-QZ7-MESSAGE-ODDLY-SPECIFIC",
       "description": "Merged them. CANARY-QZ7-MESSAGE-ODDLY-SPECIFIC"
+    },
+    {
+      "kind": "files_changed",
+      "summary": {
+        "files": [
+          {
+            "path": "intake/CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC.csv",
+            "old_path": null,
+            "status": "modified",
+            "added": 1,
+            "removed": 1,
+            "omitted": null
+          }
+        ],
+        "files_total": 1,
+        "added": 1,
+        "removed": 1,
+        "tool_call_ids": [],
+        "unavailable": null
+      },
+      "patch": "diff --git a/intake/CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC.csv b/intake/CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC.csv\n--- a/intake/CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC.csv\n+++ b/intake/CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC.csv\n@@ -1 +1 @@\n-row 1\n+row 1 CANARY-QZ7-CHANGED-LINE-ODDLY-SPECIFIC\n",
+      "description": "+1 -1 intake/CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC.csv"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "api_version": 2,
-  "telemetry_schema_version": 37,
+  "telemetry_schema_version": 38,
   "observed_at": "2026-08-07T12:00:00Z",
   "session": "evaluate-each-rule-against-the-target-20260807T120000Z-1",
   "state": "recorded",

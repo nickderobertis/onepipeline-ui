@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use oneagentgraph::event::{ActivityTranscript, Transcript};
+use oneharness_core::domain::file_changes::FilesChanged;
 use onepipeline::agents::{AgentScope, NODE_LABEL};
 use onepipeline::event::Envelope;
 use onepipeline::views::transcript::{
@@ -145,6 +146,14 @@ impl Read {
     pub(crate) fn sealed(&self) -> Option<&Sealed> {
         match self {
             Self::Sealed(sealed) => Some(sealed),
+            _ => None,
+        }
+    }
+
+    /// What changed on disk, for a file change that was read.
+    pub(crate) fn change(&self) -> Option<&FilesChanged> {
+        match self.text()? {
+            Text::FileChanges { summary, .. } => Some(summary),
             _ => None,
         }
     }
@@ -551,23 +560,29 @@ pub(crate) fn kind_word(kind: &ToolKind) -> String {
     }
 }
 
-/// Resolve one reference through the engine, confined to the store it names and
-/// remembered once it resolved.
+/// One event of the invocation `location` names with everything its history holds
+/// of it, a file change's diff included, and never remembered: [`resolve`] is what
+/// every other reading goes through, and it drops that diff.
+pub(crate) fn whole(location: &Transcript, index: u64) -> Result<Text, Unresolved> {
+    let reference = TranscriptRef::Activity(ActivityTranscript {
+        location: location.clone(),
+        index,
+        tool_call_id: None,
+    });
+    confined(&reference)?;
+    engine_resolve(&reference).map(|resolved| resolved.text)
+}
+
+/// The history file `reference` names, `None` for a copy, which names none.
 ///
-/// **Confined first.** The resolver refuses a project or session that is not a
-/// bare name, but a bare name still lands anywhere if a component of the store
-/// is a symlink; so where the store is on this host the file is proved to land
-/// under it before anything opens it, exactly as the artifact route always has,
-/// and one that escapes is unreadable rather than read.
-///
-/// **Remembered once whole.** A history file is append-only and an entry in it
-/// never changes once written, so what resolved is kept — bounded — and served
-/// again while the file is still there, rather than rescanning the file for every
-/// record of a turn on every read of a live view. Only a success is kept: an
-/// entry not written yet is one a later read must look for again.
-fn resolve(reference: &TranscriptRef) -> Result<Resolved, Unresolved> {
+/// The resolver refuses a project or session that is not a bare name, but a bare
+/// name still lands anywhere if a component of the store is a symlink; so where
+/// the store is on this host the file is proved to land under it before anything
+/// opens it, exactly as the artifact route always has, and one that escapes is
+/// unreadable rather than read.
+fn confined(reference: &TranscriptRef) -> Result<Option<PathBuf>, Unresolved> {
     let Some(path) = path_of(reference) else {
-        return engine_resolve(reference);
+        return Ok(None);
     };
     // A record's own bytes, held to bare names before anything on the host is
     // looked up by them: a project or session that climbs or carries a separator
@@ -593,6 +608,24 @@ fn resolve(reference: &TranscriptRef) -> Result<Resolved, Unresolved> {
             });
         }
     }
+    Ok(Some(path))
+}
+
+/// Resolve one reference through the engine, [`confined`] to the store it names and
+/// remembered once it resolved.
+///
+/// **Without a file change's diff**, which only [`whole`] reads: no timeline,
+/// conversation or stream answer can then carry one.
+///
+/// **Remembered once whole.** A history file is append-only and an entry in it
+/// never changes once written, so what resolved is kept — bounded — and served
+/// again while the file is still there, rather than rescanning the file for every
+/// record of a turn on every read of a live view. Only a success is kept: an
+/// entry not written yet is one a later read must look for again.
+fn resolve(reference: &TranscriptRef) -> Result<Resolved, Unresolved> {
+    let Some(path) = confined(reference)? else {
+        return engine_resolve(reference);
+    };
     let key = serde_json::to_string(reference).ok();
     if let Some(key) = &key {
         if path.is_file() {
@@ -601,7 +634,10 @@ fn resolve(reference: &TranscriptRef) -> Result<Resolved, Unresolved> {
             }
         }
     }
-    let resolved = engine_resolve(reference)?;
+    let mut resolved = engine_resolve(reference)?;
+    if let Text::FileChanges { patch, .. } = &mut resolved.text {
+        *patch = None;
+    }
     if let (Some(key), Ok(mut cache)) = (key, remembered().lock()) {
         cache.keep(key, &resolved);
     }
@@ -698,6 +734,9 @@ fn text_len(text: &Text) -> usize {
             name.as_ref().map_or(0, String::len)
                 + input.as_ref().map_or(0, |input| input.to_string().len())
                 + output.as_ref().map_or(0, String::len)
+        }
+        Text::FileChanges { summary, patch } => {
+            json!(summary).to_string().len() + patch.as_ref().map_or(0, String::len)
         }
         _ => 0,
     }

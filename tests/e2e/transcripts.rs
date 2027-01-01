@@ -1139,7 +1139,7 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
     let counts = &task(SEALED_NODE)["sealed"];
     assert_eq!(counts["turns"], 1, "{counts}");
     assert_eq!(counts["tool_calls"], 1, "{counts}");
-    assert_eq!(counts["chars"], 41 + 44 + 46, "{counts}");
+    assert_eq!(counts["chars"], 41 + 44 + 46 + 512, "{counts}");
     assert!(task(OPEN_NODE).get("domain").is_none(), "{run}");
     assert!(task(OPEN_NODE).get("sealed").is_none(), "{run}");
     assert_eq!(run["settings"]["domain_key_ttl_days"], 30, "{run}");
@@ -1152,7 +1152,7 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
         .find(|entry| entry["node"] == SEALED_NODE)
         .expect("the sealed node's latest activity");
     assert_eq!(latest["sealed"]["domain"], DOMAIN, "{latest}");
-    assert_eq!(latest["sealed"]["kind"], "message", "{latest}");
+    assert_eq!(latest["sealed"]["kind"], "files_changed", "{latest}");
     assert_eq!(latest["description"], "", "{latest}");
 
     // Its timeline rows: each turn record a shape, none described.
@@ -1169,10 +1169,11 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
         .filter(|row| row.get("record_id").is_some() && row["kind"] == "turn-activity")
         .filter(|row| seen.insert(row["record_id"].to_string()))
         .collect();
-    assert_eq!(sealed_rows.len(), 3, "{timeline}");
+    assert_eq!(sealed_rows.len(), 4, "{timeline}");
     for row in &sealed_rows {
         assert_eq!(row["sealed"]["domain"], DOMAIN, "{row}");
         assert!(row.get("description").is_none(), "{row}");
+        assert!(row.get("file_change").is_none(), "{row}");
     }
     let shapes: Vec<(&Value, &Value, &Value)> = sealed_rows
         .iter()
@@ -1190,6 +1191,7 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
             (&json!("tool_call"), &json!("shell"), &json!(41)),
             (&json!("tool_result"), &json!("shell"), &json!(44)),
             (&json!("message"), &Value::Null, &json!(46)),
+            (&json!("files_changed"), &Value::Null, &json!(512)),
         ]
     );
     // The node stream carries the same shapes.
@@ -1211,7 +1213,7 @@ fn a_sealed_node_is_served_as_its_domain_and_shape_and_never_its_content() {
     assert_eq!(turns[0]["sealed"]["domain"], DOMAIN);
     assert_eq!(
         turns[0]["sealed"]["items"].as_array().map(Vec::len),
-        Some(3)
+        Some(4)
     );
     assert_eq!(turns[0]["user"], "");
     assert_eq!(turns[0]["assistant"], Value::Null);
@@ -1451,7 +1453,8 @@ fn the_unseal_route_answers_the_whole_conversation_only_to_the_domains_key() {
             &json!("instruction"),
             &json!("tool_call"),
             &json!("tool_result"),
-            &json!("message")
+            &json!("message"),
+            &json!("files_changed")
         ],
         "{opened}"
     );

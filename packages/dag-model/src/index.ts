@@ -54,6 +54,9 @@ export const API_V2_PATHS = {
     `/api/v2/runs/${encodeURIComponent(runId)}/conversations/${encodeURIComponent(conversationId)}`,
   artifact: (runId: string, artifactId: string) =>
     `/api/v2/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(artifactId)}`,
+  /** One change a turn made to its files, its diff included (schema 38). */
+  fileChange: (runId: string, changeId: string) =>
+    `/api/v2/runs/${encodeURIComponent(runId)}/file-changes/${encodeURIComponent(changeId)}`,
   /**
    * A run's timeline rows on demand, one page at a time (schema 28): what the
    * first answer and its later frames leave out of a span's `events`.
@@ -326,8 +329,11 @@ export const API_V2_FILTER_PROFILES = {
  * and `timingSource`, a turn every call any record holds, the harness that ran it
  * and `repliedAt`. The literal moves because a client written against `36` has no
  * time for a call.
+ * `38` is the files a turn changed: a turn carries `fileChanges`, summaries whose
+ * diffs `GET /api/v2/runs/{run}/file-changes/{id}` alone serves. The literal moves
+ * because a client written against `37` has no reading for a change.
  */
-export const TELEMETRY_SCHEMA_VERSION = 37;
+export const TELEMETRY_SCHEMA_VERSION = 38;
 
 /**
  * The timeline payload's own version, which moves independently.
@@ -428,8 +434,11 @@ export const TELEMETRY_SCHEMA_VERSION = 37;
  * `19` says how far each judge is in its work: a live node view carries
  * `judge_activity`, how many bytes of each judge conversation's newest call the
  * history record holds, so a reader re-reads the judge as it writes.
+ *
+ * `20` says which files a turn changed: a `turn-activity` of the kind
+ * `files_changed` carries `file_change`, its summary and never its diff.
  */
-export const TIMELINE_SCHEMA_VERSION = 19;
+export const TIMELINE_SCHEMA_VERSION = 20;
 
 export const timingQualitySchema = z.enum(["complete", "partial", "legacy"]);
 export const linkageQualitySchema = z.enum(["native", "labelled", "inferred"]);
@@ -930,6 +939,51 @@ export const serverSettingsSchema = openObject({
 });
 export type ServerSettings = z.infer<typeof serverSettingsSchema>;
 
+/**
+ * What changed on disk in one window of a turn, as `oneharness` records it. Each
+ * word is open: `status`, `omitted` and `unavailable` are that producer's, and one
+ * a later release adds is shown as it came. A file's counts are both absent for a
+ * binary one, and `files` lists fewer than `files_total` where more changed.
+ */
+export const fileChangeSummarySchema = openObject({
+  files: z.array(
+    openObject({
+      path: nonEmptyString,
+      old_path: optionalNullableNonEmptyString,
+      status: nonEmptyString,
+      added: counter.nullable().optional(),
+      removed: counter.nullable().optional(),
+      omitted: optionalNullableNonEmptyString,
+    }),
+  ),
+  files_total: counter,
+  added: counter,
+  removed: counter,
+  tool_call_ids: z.array(nonEmptyString),
+  unavailable: optionalNullableNonEmptyString,
+});
+export type FileChangeRecord = z.infer<typeof fileChangeSummarySchema>;
+
+/** One call that was open while a change was seen: never a claim that it made it. */
+export const fileChangeCallSchema = openObject({
+  tool_call_id: nonEmptyString,
+  name: optionalNullableString,
+  description: optionalNullableString,
+});
+export type FileChangeCall = z.infer<typeof fileChangeCallSchema>;
+
+/** `GET /api/v2/runs/{run}/file-changes/{id}`: one change whole. */
+export const fileChangeContentSchema = openObject({
+  id: nonEmptyString,
+  node: nullableNonEmptyString,
+  at: timestamp.nullable(),
+  during: z.array(fileChangeCallSchema),
+  summary: fileChangeSummarySchema,
+  /** One unified diff in git's format; null where no content was kept. */
+  patch: nullableString,
+});
+export type FileChangeContent = z.infer<typeof fileChangeContentSchema>;
+
 /** One record of a sealed node's conversation, unsealed for its domain's key. */
 export const unsealedItemSchema = openObject({
   kind: nonEmptyString,
@@ -937,6 +991,9 @@ export const unsealedItemSchema = openObject({
   name: z.string().nullable().optional(),
   input: anyUnknown.optional(),
   output: z.string().nullable().optional(),
+  /** On a `files_changed` item: what it changed, and its diff where one was kept. */
+  summary: fileChangeSummarySchema.optional(),
+  patch: optionalNullableString,
   description: anyString,
 });
 export type UnsealedItem = z.infer<typeof unsealedItemSchema>;
@@ -1430,12 +1487,27 @@ export const conversationJudgedBySchema = openObject({
   turn: nonEmptyString,
   kind: judgeTurnKindSchema,
 });
+/** One change a turn made to its files (schema 38): its summary, never its diff. */
+export const conversationFileChangeSchema = openObject({
+  /** Absent where the record points at no history to open. */
+  id: optionalNonEmptyString,
+  index: counter.nullable(),
+  at: timestamp.nullable(),
+  during: z.array(fileChangeCallSchema),
+  /** Null where the history no longer holds the change. */
+  summary: fileChangeSummarySchema.nullable(),
+});
+export type ConversationFileChange = z.infer<
+  typeof conversationFileChangeSchema
+>;
 export const conversationTurnSchema = openObject({
   /** The turn's words in index order; absent on a turn that said nothing. */
   agentEvents: z.array(conversationAgentEventSchema).optional(),
   assistant: nullableString,
   durationMs: usageValue.optional(),
   failureKind: nullableString,
+  /** What the turn changed on disk, in history order; absent where nothing is recorded. */
+  fileChanges: z.array(conversationFileChangeSchema).optional(),
   finishedAt: timestamp.nullable().optional(),
   harness: anyString,
   id: anyString,
@@ -2064,6 +2136,15 @@ export const timelineEventSchema = openObject({
    * the conversation its `reference` names, and which part of it.
    */
   conversation_item: conversationItemSchema.optional(),
+  /**
+   * The change a `turn-activity` of the kind `files_changed` records (timeline
+   * schema 20): its summary and what ran while it was seen, never its diff.
+   */
+  file_change: openObject({
+    id: optionalNonEmptyString,
+    during: z.array(fileChangeCallSchema),
+    summary: fileChangeSummarySchema.nullable(),
+  }).optional(),
   /**
    * Where a `turn-activity` sits in the conversation its `reference` names: the
    * producer's index, the call's identity where the harness minted one, and the

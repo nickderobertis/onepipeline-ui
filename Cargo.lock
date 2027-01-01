@@ -1780,7 +1780,7 @@ dependencies = [
  "form_urlencoded",
  "libc",
  "llmlint",
- "oneharness-core",
+ "oneharness-core 0.44.4",
  "rustix",
  "serde",
  "serde_json",
@@ -2025,13 +2025,13 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "oneagentgraph"
-version = "0.22.0"
+version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3f99ce55a243b130bbafc5a6749d61b4561b7d2ee8aff69fb872bb671104031"
+checksum = "759ebe693b9195ff1d527ce69dcdcdb4c6f7b52657a13a36a23d17f3b11eee89"
 dependencies = [
  "clap",
  "libc",
- "oneharness-core",
+ "oneharness-core 0.47.0",
  "onejudge",
  "onemessagebus",
  "schemars",
@@ -2126,13 +2126,40 @@ dependencies = [
 ]
 
 [[package]]
-name = "onejudge"
-version = "0.31.0"
+name = "oneharness-core"
+version = "0.47.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0724a86821a4d30c7a6d7aa8c519476b6964cc4ca49da6d46904eec6248d64f"
+checksum = "eb5101da5e11bff54f7608a2ccc9a5543d91442b104af06cf658b76b7d9fcc62"
+dependencies = [
+ "chacha20poly1305",
+ "fs2",
+ "hmac",
+ "image",
+ "jsonschema 0.33.0",
+ "keyring",
+ "libc",
+ "onemessagebus",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.20",
+ "toml",
+ "uuid",
+ "wait-timeout",
+ "which",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "onejudge"
+version = "0.31.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35248c7e0c72e386e084a8df25c50b889f1c71139c8fa6cee905c8838c1b27db"
 dependencies = [
  "clap",
- "oneharness-core",
+ "oneharness-core 0.47.0",
  "onemessagebus",
  "rustix",
  "schemars",
@@ -2144,9 +2171,9 @@ dependencies = [
 
 [[package]]
 name = "onemessagebus"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f275fe9ff536daffcd86b3c686aaff71fa5cfacecae3dae8ebcd793994f66380"
+checksum = "e4eccf10194f894241a4ef453a26482bd9fb223514e2ffff2e5b715c0f4da69e"
 dependencies = [
  "getrandom 0.3.4",
  "jsonschema 0.56.0",
@@ -2166,9 +2193,9 @@ dependencies = [
 
 [[package]]
 name = "onepipeline"
-version = "0.144.1"
+version = "0.144.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57fc38f7e3f7885b06b4e5c98039c01029e05e135adc5429a39c845e99e43d91"
+checksum = "771ed7e41c8098b1cbf7058296881e59119c3dbcf00acf59a063baff61ec9cbc"
 dependencies = [
  "async-trait",
  "clap",
@@ -2176,7 +2203,7 @@ dependencies = [
  "memchr",
  "minijinja",
  "oneagentgraph",
- "oneharness-core",
+ "oneharness-core 0.47.0",
  "onejudge",
  "onemessagebus",
  "onetaskgraph-core",
@@ -2210,7 +2237,7 @@ dependencies = [
  "oneagentgraph",
  "onebudgetspec-core",
  "onebudgetspec-ui",
- "oneharness-core",
+ "oneharness-core 0.47.0",
  "onejudge",
  "onemessagebus",
  "onepipeline",

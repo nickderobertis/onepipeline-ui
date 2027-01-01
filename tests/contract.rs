@@ -58,6 +58,9 @@ const ROUTE_FIXTURES: [(&str, &str); routes::COUNT] = [
     ),
     (routes::RUN_CONVERSATION, "run-conversation.json"),
     (routes::RUN_ARTIFACT, "run-artifact.json"),
+    // Written from the real route by `tests/e2e/file_changes.rs`, over a history
+    // oneharness's own writer recorded.
+    (routes::RUN_FILE_CHANGE, "run-file-change.json"),
     (routes::EVENTS, "events.json"),
     (routes::PROJECTS, "projects.json"),
     (routes::PROJECT, "project.json"),
@@ -1422,12 +1425,12 @@ fn the_acting_sessions_key_round_trips_when_present_and_is_omitted_when_absent()
 #[test]
 fn the_schema_version_the_envelope_carries_is_the_one_the_contract_names() {
     // The contract names the version in prose; the constant is what is served.
-    assert_eq!(TELEMETRY_SCHEMA_VERSION, 37);
+    assert_eq!(TELEMETRY_SCHEMA_VERSION, 38);
     assert!(contract_text().contains(&format!("schema {TELEMETRY_SCHEMA_VERSION}")));
     // The timeline's own meaning moves on its own, so the document names it on its
     // own: a bump nobody wrote a paragraph for is a payload a client is told
     // nothing about.
-    assert_eq!(TIMELINE_SCHEMA_VERSION, 19);
+    assert_eq!(TIMELINE_SCHEMA_VERSION, 20);
     assert!(
         contract_text().contains(&format!("Timeline schema {TIMELINE_SCHEMA_VERSION}")),
         "docs/contract.md names no timeline schema {TIMELINE_SCHEMA_VERSION}"
@@ -3133,13 +3136,13 @@ fn the_agent_graph_vocabulary_this_crate_reads_is_the_one_that_library_declares(
     );
 }
 
-/// The two kinds an agent's own words are streamed under are the two
-/// `oneharness` closes for them.
+/// The two kinds an agent's own words are streamed under, and the one a turn's file
+/// changes are, are the three `oneharness` closes for them.
 ///
 /// A tool event's `kind` is an open string on every type that carries one, so no
 /// enum declares these; the history record's published schema does, as the one
-/// event branch whose `kind` is an enum of exactly the agent's text and its
-/// reasoning. Held to that branch, so a harness that renamed either word would
+/// event branch whose `kind` is an enum of exactly the agent's text, its reasoning
+/// and its file changes. Held to that branch, so a harness that renamed either word would
 /// fail here rather than reach a reader as a tool call with no name.
 #[test]
 fn the_kinds_an_agents_words_are_served_from_are_the_ones_oneharness_closes() {
@@ -3176,11 +3179,13 @@ fn the_kinds_an_agents_words_are_served_from_are_the_ones_oneharness_closes() {
     assert!(
         found.contains(&vec![
             graph::MESSAGE.to_owned(),
-            graph::REASONING.to_owned()
+            graph::REASONING.to_owned(),
+            oneharness_core::domain::file_changes::KIND.to_owned(),
         ]),
-        "no event branch of oneharness's history record closes its kind to [{}, {}]: {found:?}",
+        "no event branch of oneharness's history record closes its kind to [{}, {}, {}]: {found:?}",
         graph::MESSAGE,
-        graph::REASONING
+        graph::REASONING,
+        oneharness_core::domain::file_changes::KIND
     );
 }
 

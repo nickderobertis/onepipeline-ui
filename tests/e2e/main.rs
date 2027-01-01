@@ -55,6 +55,7 @@ mod deps_audit_toolchain;
 mod ensure_baseline;
 mod ensure_node_without_execve;
 mod ensure_sibling;
+mod file_changes;
 mod human_items;
 mod judge_conversation;
 mod judged_tier;

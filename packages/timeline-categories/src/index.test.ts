@@ -428,6 +428,7 @@ describe("event types", () => {
       [{ kind: "turn-activity", activity: "message" }, "message"],
       [{ kind: "turn-message" }, "message"],
       [{ kind: "turn-activity", activity: "reasoning" }, "reasoning"],
+      [{ kind: "turn-activity", activity: "files_changed" }, "file-change"],
       [{ kind: "push" }, "repository"],
       [{ kind: "node-settled" }, "lifecycle"],
       [{ kind: "worktree-pruned" }, "activity"],
@@ -444,21 +445,23 @@ describe("event types", () => {
     expect(isEventType("detailed")).toBe(false);
   });
 
-  test("the four row kinds are filtered under their own names, never under Session lifecycle", () => {
+  test("the row kinds are filtered under their own names, never under Session lifecycle", () => {
     expect(ROW_KINDS.map(eventTypeLabel)).toEqual([
       "Tool call",
       "Message",
       "Reasoning",
+      "File changes",
       "Session",
     ]);
     expect(ROW_KINDS.map(rowKindWord)).toEqual([
       "Tool",
       "Message",
       "Reasoning",
+      "Change",
       "Session",
     ]);
     // `session` is no type of its own any more: every record it filed is one of
-    // the four, so an address that hid it hides all four.
+    // four, so an address that hid it hides those four, and no file change.
     expect(isEventType("session")).toBe(false);
     expect(eventTypesNamed(["session", "surface", "detailed"])).toEqual([
       "tool",
