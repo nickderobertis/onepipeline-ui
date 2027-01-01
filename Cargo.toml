@@ -194,11 +194,11 @@ onejudge = "0.31.0"
 # it cannot notice, because both sides' rustdoc still spells the path
 # `onepipeline::Error` while the type behind it changed identity, so
 # `scripts/semver-check.sh` refuses a release that moved this line while the
-# commits release-plz versions from announce no break. At `=0.142.0` this crate's
-# surface follows onepipeline 0.142's, moved from v0.102.5's `=0.141.5`:
+# commits release-plz versions from announce no break. At `=0.144.0` this crate's
+# surface follows onepipeline 0.144's, moved from v0.103.2's `=0.142.0`:
 # `error::ApiError::from_engine` and `from_engine_unscoped` take that release's
 # `onepipeline::Error`, and `payload::status` its `onepipeline::verbs::RunStatus`,
-# which 0.141's are not. Since 0.117
+# which 0.142's are not. Since 0.117
 # `human_items::HumanItemList.items` holds its `HumanItemView`, which gains the
 # `checks` field and whose item gains `expiry` and the `expired` state; since 0.129 that
 # item also carries `approval_action`. 0.110 is the release
@@ -212,7 +212,7 @@ onejudge = "0.31.0"
 # The test-only sibling requirements follow its lock so the reader and fixture
 # producer share one resolution. Its native TLS requires OpenSSL's build tools (make and a C compiler).
 # Historical upgrade reasons: docs/engine-dependency-history.md.
-onepipeline = "=0.142.0"
+onepipeline = "=0.144.0"
 serde = { version = "1", features = ["derive"] }
 # `preserve_order` keeps JSON object keys in insertion order, which is what lets
 # a served payload round-trip byte for byte against the checked-in fixtures the
@@ -279,9 +279,9 @@ onemessagebus = "0.11.2"
 # journey in `tests/plan_linear_create.rs` that copies a plan into a loopback
 # Linear: the stand-in answers exactly the documents the linked plugin sends,
 # by the plugin's own constants rather than a second spelling of them.
-onetaskgraph-core = { version = "=0.22.0", features = ["linear"] }
-onetaskgraph-linear = "=0.22.0"
-onetaskgraph-plugin-api = "=0.22.0"
+onetaskgraph-core = { version = "=0.23.0", features = ["linear"] }
+onetaskgraph-linear = "=0.23.0"
+onetaskgraph-plugin-api = "=0.23.0"
 # The parser `oneagentgraph` writes a member's onejudge config with, so the
 # engine-driven journey over a panel-judged member reads the provider block it was
 # handed as the document it is. Held at the major that library requires, so the

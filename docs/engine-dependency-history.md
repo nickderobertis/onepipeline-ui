@@ -1223,3 +1223,17 @@ which the browser draws a launched run on its step from. It also runs a host's
 `sealed_export_command` before a sealed branch's export, whose ending an `export-held` settlement's
 `held_by` names: events schema 2.19.0, with no new kind. Every sibling stays where 0.141.5 left it.
 The move is announced as a break: `ApiError::from_engine` takes 0.142's `onepipeline::Error`.
+
+0.144.0 is the engine that tells a document in a tracker by what its issue records
+(onepipeline#2182), which it gets by linking the onetaskgraph family at 0.23.0. In GitHub Projects,
+and in Linear with `plans: issue`, an issue is a document exactly when its metadata slot holds
+`onetaskgraph.title_template`, the one line it is titled from (`"SPIKE: {{ title }}"`, or
+`"{{ title }}"` for no label). Its title decides nothing: one titled `DESIGN: ` or `SPIKE: ` without
+the key is a task, where 0.22.0 read a `DESIGN: ` title as a document and every other title as a
+task. So this reader has to link the store its host's engine does, or it draws a finished spike
+report as a task nobody is working on. That store also refuses a copy that would void a review by
+dropping a link's title, which nothing here asks of it. 0.143.0, between, adds `--label` to
+`unpublished --discard`, a verb this crate does not call. Neither moves the events schema. This
+crate moves to it with the onetaskgraph family at 0.23.0, the release 0.144.0 requires, and every
+other sibling where 0.142.0 left it; no route or field changes. The move is announced as a break:
+`ApiError::from_engine` takes 0.144's `onepipeline::Error`.
