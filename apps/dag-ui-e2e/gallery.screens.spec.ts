@@ -29,6 +29,7 @@ import {
   metrics,
   revealRow,
   timelineLane,
+  turnGroupToggle,
 } from "./observatory-locators";
 import { FIXTURE_WORKSPACE } from "./playwright.config";
 import { VIEWPORTS, type Viewport } from "./viewports";
@@ -518,6 +519,23 @@ async function openRefusals(page: Page): Promise<Locator> {
   await expect(events.getByRole("article").first()).toBeVisible();
   await settleReads(page);
   return events;
+}
+
+/** The file-changes corpus's step, its first worker turn open on its changes. */
+async function openFileChanges(page: Page): Promise<Locator> {
+  await openCorpus(
+    page,
+    "file-changes-corpus",
+    "/?run=dag-ui-file-changes&node=payment-form",
+  );
+  const turn = page.getByRole("region", { name: "Worker turn 1" });
+  await turnGroupToggle(turn).click();
+  // What follows the changes, so a phone draws them clear of "Jump to latest".
+  await turn
+    .getByRole("button", { name: /^Show \d+ more$/u })
+    .scrollIntoViewIfNeeded();
+  await settleReads(page);
+  return turn;
 }
 
 /** The sealed corpus's run, which seals two nodes in one domain. */
@@ -1450,6 +1468,35 @@ const SURFACES: readonly Surface[] = [
       await expect(run.getByText("5 of 12 failed")).toBeVisible();
       await expect(run.getByRole("region", { name: "Diff" })).toContainText(
         "step 24 of the payment",
+      );
+    },
+  },
+  {
+    name: "52-file-change-rows",
+    title: "File changes among a step's events",
+    open: async (page) => {
+      await openFileChanges(page);
+    },
+  },
+  {
+    name: "53-file-change-diff",
+    title: "One file change opened: what ran meanwhile, and its diff",
+    open: async (page) => {
+      const turn = await openFileChanges(page);
+      await turn.getByRole("button", { name: /card-field\.ts/u }).click();
+      const change = page.getByRole("region", {
+        name: "File change",
+        exact: true,
+      });
+      await expect(
+        change.getByRole("region", {
+          name: "src/payment/card-field.ts",
+          exact: true,
+        }),
+      ).toContainText("Card number");
+      await restScrollbars(
+        page,
+        page.getByRole("region", { name: "Timeline item detail" }),
       );
     },
   },

@@ -23,8 +23,8 @@ budgets:
       excluded. 850 warmed run directories, one tab on loopback, the opened run
       live at 116,000 records, 100 MB, 2,000 streams, 9,900 spans, a 7 MB
       checkpoint and a 10,000-record node, and 11 other live runs at 50 records
-      per minute. Basis design; telemetry analysis only, approximately 2
-      seconds.
+      per minute; 2,000 of its records are file changes. Basis design; telemetry
+      analysis only, approximately 2 seconds.
     measure: reported
     command: [node, ../read-latency-budget.mjs, --telemetry, apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json, --metric, first-view]
     unit: seconds
@@ -129,6 +129,24 @@ budgets:
       only, approximately 2 seconds, beside about 13 seconds the phase adds.
     measure: reported
     command: [node, ../read-latency-budget.mjs, --telemetry, apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json, --metric, refusal-detail]
+    unit: seconds
+    direction: max
+    threshold: 1
+  - id: dag-ui-diff-open-seconds
+    description: >-
+      Time to open a diff. Seconds from the click on a change line to the first
+      screen of its diff drawn with highlighting, in a real browser against the
+      release server; the median of 3 readings. Detail reports the request, the
+      server's history read, the drawing and the bytes sent. 850 run
+      directories, one browser tab on loopback, the opened run live at 116,000
+      records and 100 MB with a 10,000-record node, and 11 other live runs at 50
+      records per minute; the change is a 256 KiB diff of 5,000 lines over 20
+      files, held in a 50 MB history file. Basis design: a design target, not a
+      measurement: the same one second the view holds its other first screens
+      to. The check runtime is an estimate of 3 openings and the corpus's one
+      extra history file, about 13 seconds, and 2 seconds of analysis.
+    measure: reported
+    command: [node, ../read-latency-budget.mjs, --telemetry, apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json, --metric, diff-open]
     unit: seconds
     direction: max
     threshold: 1

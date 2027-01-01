@@ -14,7 +14,7 @@
  *     --metric human-items-requests|human-items-lag|budgets-ready|llmlint-ready
  *   node apps/dag-ui-e2e/read-latency/read-latency-budget.mjs \
  *     --telemetry apps/dag-ui-e2e/read-latency/telemetry/read-latency-large.json \
- *     --metric first-view|rest-arrived|history-page|node-timeline-complete|status|refusal-detail
+ *     --metric first-view|rest-arrived|history-page|node-timeline-complete|status|refusal-detail|diff-open
  *
  * Exits 0 having reported the figure, 1 when the telemetry is absent or does not
  * state the workload, and 2 on a usage error.
@@ -154,6 +154,13 @@ const MEASURES = {
     return {
       value: refusal.slowest_s,
       detail: { ...refusal, ...provenance(telemetry) },
+    };
+  },
+  "diff-open"(telemetry) {
+    const { median_s, readings } = large(telemetry).diff_open;
+    return {
+      value: median_s,
+      detail: { median_s, readings, ...provenance(telemetry) },
     };
   },
   "human-items-requests"(telemetry) {

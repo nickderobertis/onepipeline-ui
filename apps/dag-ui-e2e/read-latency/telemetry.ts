@@ -263,6 +263,11 @@ export const DRIVERS = {
   harness_spans: large.large.harness_spans,
   busiest_node_records: large.large.busiest_node_records,
   off_graph_node_records: large.large.off_graph_node_records,
+  file_change_records: large.large.file_changes.records,
+  opened_patch_bytes: large.large.file_changes.opened.patch_bytes,
+  opened_patch_lines: large.large.file_changes.opened.patch_lines,
+  opened_patch_files: large.large.file_changes.opened.patch_files,
+  opened_history_bytes: large.large.file_changes.opened.history_bytes,
   run_directories: large.runs,
   other_live_runs: large.other_live_runs,
   overall_first_answer_bytes: 1_000_000,
@@ -401,6 +406,21 @@ const refusalSchema = z.object({
   median_s: figure,
 });
 
+/** One opening of a change: its line clicked to the first screen of its diff drawn. */
+const diffReadingSchema = z.object({
+  /** From the click until highlighted lines fill the diff's first screen. */
+  seconds: figure,
+  /** The change request, from sent to read, as the browser timed it. */
+  request_s: figure,
+  /** Inside that request, the server finding the change and reading its history. */
+  history_read_s: figure,
+  /** From the answer to the diff's first screen drawn. */
+  draw_s: figure,
+  /** The answer's bytes as sent, and decoded. */
+  bytes_on_wire: count,
+  bytes_decoded: count,
+});
+
 const largeRunSchema = z.object({
   corpus: corpusSchema,
   // The corpus holds the relayed run, so its Overall is read with the rest.
@@ -438,6 +458,11 @@ const largeRunSchema = z.object({
     newest: refusalSchema,
     oldest: refusalSchema,
     slowest_s: figure,
+  }),
+  /** The run's largest diff, opened from its line in the run's list. */
+  diff_open: z.object({
+    readings: z.array(diffReadingSchema).length(3),
+    median_s: figure,
   }),
   host_load: z.object({ start: hostLoad, end: hostLoad }),
 });
@@ -486,9 +511,9 @@ export const largeTelemetrySchema = z.object({
    * Each reading carries the server's split of its `POST`; the first views hold
    * `relayed_overall` and the corpus its drivers; the busiest node's complete load
    * is read, and the history page is the paged route's own; at 5 the refusal
-   * detail's readings are recorded.
+   * detail's readings are recorded, and at 6 those of a change's diff opened.
    */
-  schema_version: z.literal(5),
+  schema_version: z.literal(6),
   recorded_at: z.iso.datetime(),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
   dirty: z.boolean(),

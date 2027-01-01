@@ -164,6 +164,17 @@ const largeRun = (overrides: object = {}) => ({
     oldest: refusal("a.3", [0.5, 0.45, 0.52]),
     slowest_s: 0.5,
   },
+  diff_open: {
+    readings: [0.5, 0.9, 0.6].map((seconds) => ({
+      seconds,
+      request_s: 0.3,
+      history_read_s: 0.25,
+      draw_s: 0.1,
+      bytes_on_wire: 60_000,
+      bytes_decoded: 300_000,
+    })),
+    median_s: 0.6,
+  },
   host_load: { start: load, end: load },
   ...overrides,
 });
@@ -265,7 +276,7 @@ const telemetry = (overrides: object = {}) => ({
 });
 
 const largeTelemetry = (overrides: object = {}) => ({
-  schema_version: 5,
+  schema_version: 6,
   recorded_at: "2026-11-07T00:00:00.000Z",
   commit: "a".repeat(40),
   dirty: false,
@@ -363,6 +374,7 @@ test("the large-run budgets report their figures and detail through the real che
     ["node-timeline-complete", 7],
     ["status", 1],
     ["refusal-detail", 1],
+    ["diff-open", 1],
   ]);
   expect(
     Object.fromEntries(
@@ -375,6 +387,7 @@ test("the large-run budgets report their figures and detail through the real che
     "runner-node-timeline-complete": [5.1, "within"],
     "runner-status": [0.4, "within"],
     "runner-refusal-detail": [0.5, "within"],
+    "runner-diff-open": [0.6, "within"],
   });
   // The refusal detail reports each refusal's readings and their breakdown.
   const refused = z
@@ -397,6 +410,20 @@ test("the large-run budgets report their figures and detail through the real che
     .parse(JSON.parse(results[5]?.detail ?? "{}"));
   expect(refused.newest.readings).toHaveLength(3);
   expect(refused.oldest.median_s).toBe(0.5);
+  // And a diff's opening its request, the history read inside it, the drawing and bytes.
+  const opened = z
+    .object({
+      readings: z.array(
+        z.object({
+          request_s: z.literal(0.3),
+          history_read_s: z.literal(0.25),
+          draw_s: z.literal(0.1),
+          bytes_on_wire: z.literal(60_000),
+        }),
+      ),
+    })
+    .parse(JSON.parse(results[6]?.detail ?? "{}"));
+  expect(opened.readings).toHaveLength(3);
   expect(results[0]?.detail).toContain("corpus");
   expect(results[4]?.detail).toContain("stand_in_starts");
   // The node's complete load reports every reading and its breakdown.
@@ -821,6 +848,7 @@ test("each budgets file names this runner's metrics and its own telemetry, with 
         "node-timeline-complete",
         "status",
         "refusal-detail",
+        "diff-open",
       ],
     ],
   ] as const) {
@@ -920,7 +948,15 @@ const journalRecordSchema = z.looseObject({
   kind: z.string(),
   labels: z.looseObject({ node: z.string().optional() }),
   payload: z.looseObject({
-    transcript: z.looseObject({ history_id: z.string() }).optional(),
+    kind: z.unknown().optional(),
+    detail: z.unknown().optional(),
+    transcript: z
+      .looseObject({
+        history_id: z.string(),
+        history_session: z.string().optional(),
+        index: z.number().optional(),
+      })
+      .optional(),
   }),
 });
 type JournalRecord = z.infer<typeof journalRecordSchema>;
@@ -957,6 +993,15 @@ test("the large-run corpus writes the shapes its drivers are read from, at a sma
           checkpoint_bytes: 700_000,
           busiest_node_records: 300,
           off_graph_node_records: 200,
+          file_changes: {
+            records: 40,
+            opened: {
+              patch_bytes: 20_000,
+              patch_lines: 400,
+              patch_files: 4,
+              history_bytes: 300_000,
+            },
+          },
         },
       }),
     );
@@ -970,6 +1015,11 @@ test("the large-run corpus writes the shapes its drivers are read from, at a sma
           offGraphNode: z.string(),
           gatedNode: z.string(),
           crossRunRef: z.string(),
+          openedChange: z.object({
+            record: z.string(),
+            id: z.string(),
+            history: z.string(),
+          }),
         }),
       })
       .parse(
@@ -1029,6 +1079,54 @@ test("the large-run corpus writes the shapes its drivers are read from, at a sma
     expect(references.length).toBeGreaterThan(0);
     expect(references[0]?.payload.transcript?.history_id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/u,
+    );
+    // The stated number of changes, each relayed as where it is recorded alone.
+    const changes = records.filter(
+      (record) => record.payload.kind === "files_changed",
+    );
+    expect(changes).toHaveLength(40);
+    for (const change of changes) expect(change.payload.detail).toBe("");
+    // And each recorded there with its diff, seen while the call before it ran.
+    const recorded = z.object({
+      event: z.object({
+        kind: z.literal("files_changed"),
+        index: z.number(),
+        input: z.object({
+          files_total: z.number(),
+          added: z.number(),
+          tool_call_ids: z.array(z.string()).length(1),
+        }),
+        output: z.string().startsWith("diff --git "),
+      }),
+    });
+    const { openedChange } = facts.large;
+    for (const change of changes) {
+      const at = change.payload.transcript;
+      const held = readFileSync(
+        join(
+          dir,
+          "history/load-history-project",
+          `${at?.history_session}.jsonl`,
+        ),
+        "utf8",
+      )
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+        .filter(({ event }) => event.index === at?.index);
+      expect(held).toHaveLength(1);
+      const { event } = recorded.parse(held[0]);
+      const opened = `${at?.history_id}.${at?.index}` === openedChange.id;
+      expect(event.input.files_total).toBe(opened ? 4 : 3);
+      expect(event.output.match(/^\+export/gmu)).toHaveLength(
+        event.input.added,
+      );
+      if (!opened) continue;
+      expect(Math.abs(event.output.length - 20_000)).toBeLessThan(1_000);
+      expect(event.output.trimEnd().split("\n")).toHaveLength(400);
+    }
+    expect(readFileSync(openedChange.history).length).toBeGreaterThanOrEqual(
+      300_000,
     );
     // The harness-scope spans' pointer file, one line per span.
     expect(

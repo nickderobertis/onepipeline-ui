@@ -642,6 +642,11 @@ const largeFactsSchema = z.object({
       oldest: refusalFactSchema,
       newest: refusalFactSchema,
     }),
+    openedChange: z.object({
+      record: z.string().min(1),
+      id: z.string().min(1),
+      history: z.string().min(1),
+    }),
   }),
   relayed: z.object({ run: z.string() }),
 });
@@ -697,6 +702,7 @@ const journalRecordSchema = z.looseObject({
     .optional(),
   payload: z
     .looseObject({
+      kind: z.unknown().optional(),
       transcript: z
         .looseObject({ history_id: z.string().optional() })
         .optional(),
@@ -743,6 +749,29 @@ function sessionSearchRecords(records: readonly JournalRecord[]): number {
     passed += at === undefined ? runLevel.length : at + 1;
   }
   return passed;
+}
+
+/** What the change the diff budget opens weighs, off the history file holding it. */
+function openedChangeDrivers(world: LargeWorld): Record<string, number> {
+  const change = world.facts?.large.openedChange;
+  if (change === undefined) return {};
+  const index = Number(change.id.slice(change.id.lastIndexOf(".") + 1));
+  const held = z
+    .object({
+      event: z.object({
+        input: z.object({ files_total: z.number() }),
+        output: z.string(),
+      }),
+    })
+    .parse(
+      JSON.parse(readFileSync(change.history, "utf8").split("\n")[index] ?? ""),
+    );
+  return {
+    opened_patch_bytes: Buffer.byteLength(held.event.output),
+    opened_patch_lines: held.event.output.trimEnd().split("\n").length,
+    opened_patch_files: held.event.input.files_total,
+    opened_history_bytes: statSync(change.history).size,
+  };
 }
 
 /** The driver figures read off the corpus itself, never off the corpus's word. */
@@ -820,6 +849,10 @@ function readCorpusDrivers(
     off_graph_node_records: records.filter(
       (record) => nodeOf(record) === facts?.large.offGraphNode,
     ).length,
+    file_change_records: records.filter(
+      (record) => record.payload?.kind === "files_changed",
+    ).length,
+    ...openedChangeDrivers(world),
     run_directories: readdirSync(world.runsRoot).length,
     other_live_runs: facts?.otherLiveRuns.length ?? 0,
     overall_first_answer_bytes: complete.firstAnswerBytes,
@@ -926,7 +959,12 @@ function buildLargeWorld(): LargeWorld {
 }
 
 /** One fresh release server over `world`, on `port`, that has answered one sidebar read. */
-async function serveLarge(world: LargeWorld, port: number, trace?: string) {
+async function serveLarge(
+  world: LargeWorld,
+  port: number,
+  trace?: string,
+  traced = "ONEPIPELINE_UI_LIVE_TRACE",
+) {
   const server: ChildProcess = spawn(
     releaseBinary(),
     [
@@ -941,10 +979,7 @@ async function serveLarge(world: LargeWorld, port: number, trace?: string) {
     ],
     {
       stdio: "ignore",
-      env:
-        trace === undefined
-          ? world.env
-          : { ...world.env, ONEPIPELINE_UI_LIVE_TRACE: trace },
+      env: trace === undefined ? world.env : { ...world.env, [traced]: trace },
       cwd: world.workspace,
     },
   );
@@ -1750,6 +1785,141 @@ async function refusalDetail(
   }
 }
 
+/** What the release server's request trace says of a read made on a worker. */
+const workTraceSchema = z.looseObject({
+  request: z.string(),
+  work_ms: z.number().nonnegative(),
+});
+
+/**
+ * How long a person waits for a change's diff: from the real press of its line in
+ * Overall's event list until the lines that fill the drawer's first screen are drawn
+ * with their highlighting, three times on a fresh page — with the request, the
+ * server's own time reading the change out of its history, the drawing, and the
+ * bytes sent.
+ */
+async function diffOpen(
+  world: LargeWorld,
+  port: number,
+  browser: Browser,
+  change: z.infer<typeof largeFactsSchema>["large"]["openedChange"],
+): Promise<LargeRun["diff_open"]> {
+  const trace = join(world.workspace, "requests.trace");
+  const { origin, server } = await serveLarge(
+    world,
+    port,
+    trace,
+    "ONEPIPELINE_UI_REQUEST_TRACE",
+  );
+  const context = await browser.newContext();
+  const historyReads = () =>
+    readFileSync(trace, "utf8")
+      .split("\n")
+      .filter((line) => line.includes("/file-changes/"))
+      .flatMap((line) => {
+        const read = workTraceSchema.safeParse(JSON.parse(line));
+        return read.success ? [read.data.work_ms / 1000] : [];
+      });
+  try {
+    const readings: LargeRun["diff_open"]["readings"][number][] = [];
+    for (let reading = 0; reading < 3; reading += 1) {
+      const page = await context.newPage();
+      await page.goto(`${origin}/?run=${world.run}&view=overall`);
+      const events = page.getByRole("region", { name: "Run events" });
+      await page
+        .getByRole("button", { name: "Load the run's own records" })
+        .click({ timeout: NEVER });
+      // llmlint: ignore[e2e_uses_accessible_selectors] the row is found by the record it reads, which every generated change of the world shares a name pattern with; `data-row-id` is the list's own key for it.
+      const row = events.locator(`article[data-row-id="${change.record}"]`);
+      await expect(row).toBeAttached({ timeout: NEVER });
+      // The press and the first screen drawn, both on the page's clock.
+      await page.evaluate((record) => {
+        const timing = window as unknown as {
+          __diff?: { pressed?: number; drawn?: number };
+        };
+        timing.__diff = {};
+        const filled = () => {
+          const lines = [
+            ...document.querySelectorAll(
+              '[aria-label="File change"] .diff-row-added, [aria-label="File change"] .diff-row-removed',
+            ),
+          ].filter((line) => {
+            const box = line.getBoundingClientRect();
+            return box.bottom > 0 && box.top < window.innerHeight;
+          });
+          // Every changed line on screen holds its highlighted pieces.
+          return (
+            lines.length > 0 &&
+            lines.every(
+              (line) =>
+                line.querySelector('[role="cell"]:last-child span[class]') !==
+                null,
+            )
+          );
+        };
+        document
+          .querySelector(`article[data-row-id="${record}"] button`)
+          ?.addEventListener(
+            "click",
+            () => {
+              const held = timing.__diff ?? {};
+              held.pressed = performance.now();
+              const look = () => {
+                if (filled()) held.drawn = performance.now();
+                else requestAnimationFrame(look);
+              };
+              requestAnimationFrame(look);
+            },
+            { capture: true, once: true },
+          );
+      }, change.record);
+      await row.getByRole("button").click();
+      const taken = await page.waitForFunction(
+        () => {
+          const held = (
+            window as unknown as {
+              __diff?: { pressed?: number; drawn?: number };
+            }
+          ).__diff;
+          const fetched = performance
+            .getEntriesByType("resource")
+            .find((entry) => entry.name.includes("/file-changes/")) as
+            | PerformanceResourceTiming
+            | undefined;
+          if (
+            held?.pressed === undefined ||
+            held.drawn === undefined ||
+            fetched === undefined
+          )
+            return undefined;
+          return {
+            seconds: (held.drawn - held.pressed) / 1000,
+            request_s: (fetched.responseEnd - fetched.requestStart) / 1000,
+            draw_s: Math.max(0, held.drawn - fetched.responseEnd) / 1000,
+            bytes_on_wire: fetched.encodedBodySize,
+            bytes_decoded: fetched.decodedBodySize,
+          };
+        },
+        undefined,
+        { timeout: NEVER },
+      );
+      const figures = (await taken.jsonValue()) as Omit<
+        (typeof readings)[number],
+        "history_read_s"
+      >;
+      const read = historyReads()[reading];
+      if (read === undefined)
+        throw new Error(`the server traced no read of ${change.id}`);
+      readings.push({ ...figures, history_read_s: read });
+      await page.close();
+    }
+    return { readings, median_s: median(readings.map((one) => one.seconds)) };
+  } finally {
+    await context.close();
+    await stopServing(server);
+  }
+}
+
 /**
  * What one measurement holds. A generated corpus fills every figure, which the
  * large-run telemetry's schema requires; a host's run may leave the two this
@@ -1757,8 +1927,10 @@ async function refusalDetail(
  */
 type Measured = Omit<
   LargeRun,
-  "first_view" | "history_page" | "status" | "refusal_detail"
+  "first_view" | "history_page" | "status" | "refusal_detail" | "diff_open"
 > & {
+  /** Nor a change the world sized for this, so it opens none. */
+  readonly diff_open?: LargeRun["diff_open"];
   /** A host's run holds no refusals the world wrote, so it reads none. */
   readonly refusal_detail?: LargeRun["refusal_detail"];
   /** A host's measurement of one run reads no relayed run. */
@@ -1887,6 +2059,11 @@ async function measureLargeRun(browser: Browser): Promise<Measured> {
       refusals === undefined
         ? undefined
         : await refusalDetail(world, port, browser, refusals);
+    const change = world.facts?.large.openedChange;
+    const diff =
+      change === undefined
+        ? undefined
+        : await diffOpen(world, port, browser, change);
     const unread: Record<string, number> = {};
     const corpus =
       world.facts === undefined
@@ -1904,6 +2081,7 @@ async function measureLargeRun(browser: Browser): Promise<Measured> {
       node_timeline_complete: nodeComplete,
       status,
       ...(refusal === undefined ? {} : { refusal_detail: refusal }),
+      ...(diff === undefined ? {} : { diff_open: diff }),
       host_load: { start: hostStart, end: hostLoad() },
     };
   } finally {
@@ -2135,7 +2313,7 @@ test("a large run's first screens, the rest, its history and its status, at real
   const git = (args: string[]) =>
     execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
   const telemetry = largeTelemetrySchema.parse({
-    schema_version: 5,
+    schema_version: 6,
     recorded_at: new Date().toISOString(),
     commit: git(["rev-parse", "HEAD"]),
     dirty: git(["status", "--porcelain"]) !== "",
