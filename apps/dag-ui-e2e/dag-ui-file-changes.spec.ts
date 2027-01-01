@@ -139,11 +139,11 @@ async function openConversation(page: Page): Promise<Locator> {
 const turnChanges = (conversation: Locator): Locator =>
   conversation.getByRole("list", { name: "File changes in this turn" });
 
+// llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is which names fit, and the line's accessible name lists files whether or not they fit, so what is painted is read from its boxes.
 /** The names a change line paints, and how many more it says it left out. */
 async function paintedNames(
   line: Locator,
 ): Promise<{ names: string[]; leftOut: number; clipped: boolean }> {
-  // llmlint: ignore[e2e_uses_accessible_selectors] the criterion is which names fit, and the line's accessible name lists files whether or not they fit, so what is painted is read from its boxes.
   return line.evaluate((element) => {
     const painted = [...element.querySelectorAll("span")].filter(
       (span) =>
@@ -164,17 +164,17 @@ async function paintedNames(
     };
   });
 }
+// llmlint: ignore-end[e2e_uses_accessible_selectors]
 
 /** What a row is drawn on, once its transition, if it has one, has ended. */
-const background = (row: Locator) =>
-  row.evaluate((element) => {
-    const painted = (target: Element) => {
-      const style = getComputedStyle(target);
+async function background(row: Locator): Promise<string[][]> {
+  const painted = (target: Locator) =>
+    target.evaluate((element) => {
+      const style = getComputedStyle(element);
       return [style.backgroundColor, style.backgroundImage];
-    };
-    const button = element.querySelector("button");
-    return [painted(element), button === null ? [] : painted(button)];
-  });
+    });
+  return [await painted(row), await painted(row.getByRole("button"))];
+}
 
 async function setTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   // llmlint: ignore[tests_mirror_real_usage] the page ships no theme control: it is served dark, and the design system's light palette is the document without its `dark` class, which is the palette this criterion names; every colour is then read from what the browser rendered.
@@ -210,6 +210,7 @@ async function recordAnswers(page: Page) {
   return { lists, messages, changes };
 }
 
+// llmlint: ignore-block[e2e_uses_accessible_selectors] the criterion is that the icon is painted and the word is not: the icon is hidden from assistive technology and the word is the same to it either way, so both are read from their boxes. What a screen reader is given is asserted by role below.
 test("each row of every list is its icon alone on a phone, its word kept for a screen reader", async ({
   page,
 }) => {
@@ -253,6 +254,7 @@ test("each row of every list is its icon alone on a phone, its word kept for a s
   await expect(line).toContainText("+9007");
   await expect(line).toContainText("card-field.ts");
 });
+// llmlint: ignore-end[e2e_uses_accessible_selectors]
 
 test("a change line shows both counts and a whole file name at either width", async ({
   page,
@@ -453,21 +455,17 @@ test("an opened diff colours its TypeScript and marks the changed words", async 
     )
     .toBe(3);
   // The word that changed in the line, apart from the words that did not.
-  const marks = await file.evaluate((element) =>
-    [...element.querySelectorAll("mark")].map((mark) => ({
-      text: mark.textContent,
-      weight: getComputedStyle(mark).textDecorationLine,
-      fill: getComputedStyle(mark).backgroundColor,
-      around:
-        mark.parentElement === null
-          ? ""
-          : getComputedStyle(mark.parentElement).backgroundColor,
-    })),
-  );
-  expect(marks.map(({ text }) => text)).toEqual(
-    expect.arrayContaining(["no", "number"]),
-  );
-  for (const mark of marks) expect(mark.fill).not.toBe(mark.around);
+  for (const word of ["no", "number"]) {
+    const mark = file.getByText(word, { exact: true }).first();
+    await expect(mark).toBeVisible();
+    const [fill, around] = await mark.evaluate((element) => [
+      getComputedStyle(element).backgroundColor,
+      element.parentElement === null
+        ? ""
+        : getComputedStyle(element.parentElement).backgroundColor,
+    ]);
+    expect(fill, word).not.toBe(around);
+  }
 });
 
 test("one open call is named, and of several none is", async ({ page }) => {
@@ -534,6 +532,20 @@ test("a change opens from its line, its address is shared, and back returns to t
   await reader.goto(shared);
   await expect(diff(reader)).toContainText(facts.diffLine);
   await reader.close();
+});
+
+test("a diff the connection dropped says so, and opens when tried again", async ({
+  page,
+}) => {
+  const list = await openNode(page);
+  await page.context().setOffline(true);
+  await list.getByRole("button", { name: /totals\.ts/ }).click();
+  const failed = opened(page).getByRole("alert");
+  await expect(failed).toContainText("Change could not be read");
+  await page.context().setOffline(false);
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(diff(page)).toContainText(facts.diffLine);
+  await expect(failed).toHaveCount(0);
 });
 
 test("what was not kept or not recorded is said in plain words, and an older run opens as before", async ({

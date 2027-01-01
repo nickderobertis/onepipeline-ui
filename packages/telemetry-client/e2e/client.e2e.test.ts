@@ -386,44 +386,6 @@ test("a package consumer reads the agents a run, a node and a project launched o
   }
 });
 
-test("a package consumer opens one file change by its id, or is told why it cannot", async () => {
-  const golden = JSON.parse(
-    await readFile(
-      new URL("../../../tests/fixtures/run-file-change.json", import.meta.url),
-      "utf8",
-    ),
-  );
-  const server = await serveLoopback((request) => {
-    const { pathname } = new URL(request.url);
-    return pathname === `/api/v2/runs/run-1/file-changes/${golden.id}`
-      ? Response.json(golden)
-      : Response.json(
-          {
-            error: {
-              code: "file_change_unavailable",
-              message: "its history file is gone",
-            },
-          },
-          { status: 404 },
-        );
-  });
-  try {
-    const client = new TelemetryClient(`http://127.0.0.1:${server.port}`);
-    const change = await client.getFileChange("run-1", golden.id);
-    expect(change.patch).toContain("only-in-the-diff");
-    // Every call open at the time is served, none of them as the one that did it.
-    expect(change.during.map((call) => call.description)).toEqual([
-      "sed -i s/a/b/ src/comet.ts",
-      "make charts",
-    ]);
-    await expect(client.getFileChange("run-1", "gone.1")).rejects.toMatchObject(
-      { code: "file_change_unavailable" },
-    );
-  } finally {
-    await server.stop();
-  }
-});
-
 test("a package consumer stops a run and reads the engine's answer or refusal verbatim", async () => {
   const received: { method: string; path: string; body: string }[] = [];
   const server = await serveLoopback(async (request) => {

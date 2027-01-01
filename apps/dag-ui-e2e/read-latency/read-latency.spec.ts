@@ -1833,11 +1833,13 @@ async function diffOpen(
       const row = events.locator(`article[data-row-id="${change.record}"]`);
       await expect(row).toBeAttached({ timeout: NEVER });
       // The press and the first screen drawn, both on the page's clock.
-      await page.evaluate((record) => {
+      const open = row.getByRole("button");
+      await open.evaluate((button) => {
         const timing = window as unknown as {
           __diff?: { pressed?: number; drawn?: number };
         };
         timing.__diff = {};
+        // llmlint: ignore-block[e2e_uses_accessible_selectors] the reading ends at the frame that holds the first screen highlighted, so it is looked for inside the page on each frame, where there is no role locator; the highlighting is a colour and has no accessible name.
         const filled = () => {
           const lines = [
             ...document.querySelectorAll(
@@ -1857,23 +1859,22 @@ async function diffOpen(
             )
           );
         };
-        document
-          .querySelector(`article[data-row-id="${record}"] button`)
-          ?.addEventListener(
-            "click",
-            () => {
-              const held = timing.__diff ?? {};
-              held.pressed = performance.now();
-              const look = () => {
-                if (filled()) held.drawn = performance.now();
-                else requestAnimationFrame(look);
-              };
-              requestAnimationFrame(look);
-            },
-            { capture: true, once: true },
-          );
-      }, change.record);
-      await row.getByRole("button").click();
+        // llmlint: ignore-end[e2e_uses_accessible_selectors]
+        button.addEventListener(
+          "click",
+          () => {
+            const held = timing.__diff ?? {};
+            held.pressed = performance.now();
+            const look = () => {
+              if (filled()) held.drawn = performance.now();
+              else requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+          },
+          { capture: true, once: true },
+        );
+      });
+      await open.click();
       const taken = await page.waitForFunction(
         () => {
           const held = (
