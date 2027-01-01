@@ -118,6 +118,8 @@ async function openNode(page: Page): Promise<Locator> {
 async function openRun(page: Page): Promise<Locator> {
   await page.goto(`${up().origin}/?run=${facts.run}&view=overall`);
   const list = runList(page);
+  // The live journey settles this run, and a settled run offers its records.
+  await loadRunRecords(page);
   await expect(
     list.getByRole("article", { name: "run-started" }),
   ).toBeVisible();
