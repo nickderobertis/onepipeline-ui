@@ -19,6 +19,7 @@
 //! drawn as loading until then.
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::time::Instant;
 
 use onepipeline::event::{Envelope, ENVELOPE_VERSION};
@@ -74,6 +75,8 @@ pub(super) struct Headed {
     handles: Vec<RecordHandle>,
     /// Whether the view holds each of those records whole.
     whole: Vec<bool>,
+    /// Whether every change to files among them is held whole.
+    changes_held: bool,
 }
 
 /// A first reading's view, its index and its heads.
@@ -124,6 +127,7 @@ pub(super) fn read(paths: &RunPaths) -> Result<FirstRead, onepipeline::Error> {
     }
     let mut headed = Headed {
         whole: vec![false; handles.len()],
+        changes_held: false,
         handles,
     };
     let stubbed = headed_at.elapsed();
@@ -190,6 +194,7 @@ pub(super) fn read_node(paths: &RunPaths, node: &str) -> Result<NodeRead, onepip
     }
     let mut headed = Headed {
         whole: vec![false; handles.len()],
+        changes_held: false,
         handles,
     };
     let fetching = Instant::now();
@@ -285,6 +290,61 @@ impl Headed {
             })
             .collect();
         self.fetch(view, &wanted)
+    }
+}
+
+impl Headed {
+    /// Fetch every record of a change to files the view holds as a head: the run's own
+    /// span lists each beside its node's, and a head says only that it is some turn
+    /// activity. Which those are is looked for in the journal's bytes by the kind they
+    /// carry, as the engine's heads read finds them; each is then read by its handle
+    /// like any other, and one the bytes only quote is read and is no change.
+    ///
+    /// # Errors
+    ///
+    /// A journal that cannot be read, or a fetch's refusal: it was rewritten since its
+    /// heads were read.
+    pub(super) fn hold_changes(&mut self, view: &mut RunView) -> Result<(), onepipeline::Error> {
+        if self.changes_held {
+            return Ok(());
+        }
+        let journal = view.paths.journal();
+        let bytes = std::fs::read(&journal).map_err(|source| onepipeline::Error::Ledger {
+            path: journal,
+            source,
+        })?;
+        let text = String::from_utf8_lossy(&bytes);
+        let marker = format!(
+            "\"kind\":\"{}\"",
+            oneharness_core::domain::file_changes::KIND
+        );
+        let mut named = HashSet::new();
+        let mut from = 0;
+        while let Some(found) = text[from..].find(&marker) {
+            let at = from + found;
+            let start = text[..at].rfind('\n').map_or(0, |newline| newline + 1);
+            let end = text[at..]
+                .find('\n')
+                .map_or(text.len(), |length| at + length);
+            if let Ok(record) = serde_json::from_str::<Envelope>(&text[start..end]) {
+                named.insert((record.stream, record.seq));
+            }
+            from = end;
+        }
+        let wanted: Vec<usize> = view
+            .events
+            .iter()
+            .enumerate()
+            .filter(|(index, event)| {
+                self.whole.get(*index) == Some(&false)
+                    && event.kind.0 == graph::TURN_ACTIVITY
+                    && named.contains(&(event.stream.clone(), event.seq))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        self.fetch(view, &wanted)?;
+        self.changes_held = true;
+        Ok(())
     }
 }
 

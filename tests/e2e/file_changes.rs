@@ -302,6 +302,62 @@ fn lists_carry_each_changes_summary_and_its_own_route_the_diff() {
     assert_eq!(opened["patch"], Value::Null);
 }
 
+/// A page of a long run's own rows lists each node's changes, as the complete timeline
+/// does, though the reading it is built from holds a turn's activity as heads alone.
+#[test]
+fn a_page_of_a_long_runs_own_rows_lists_every_change() {
+    let store = tempfile::tempdir().expect("the history store");
+    let serving = Serving::start_with_env(
+        |root| {
+            let dir = fixture_run::write_live(root, fixture_run::RUN_ID);
+            let recorded = recorded(store.path(), Some(&dir), &events());
+            relay(&dir, &recorded, &events());
+        },
+        // No journal is short enough to be read whole.
+        &[(onepipeline_ui::live::WHOLE_READ_ENV, "0")],
+    );
+    let complete = get(&serving, "timeline?scope=run").json();
+    let own = complete["spans"]
+        .as_array()
+        .expect("the run's spans")
+        .iter()
+        .find(|span| span["id"] == format!("run.{}", fixture_run::RUN_ID))
+        .expect("the run's own span");
+    let ids = |rows: &Value| -> Vec<Value> {
+        rows.as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| row["record_id"].clone())
+            .collect()
+    };
+    let changes = own["events"]
+        .as_array()
+        .expect("its rows")
+        .iter()
+        .filter(|row| !row["file_change"].is_null())
+        .count();
+    assert_eq!(changes, 5, "{own}");
+
+    let mut paged = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let page = get(
+            &serving,
+            &format!(
+                "timeline/events?scope=run&span=run.{}&limit=3{cursor}",
+                fixture_run::RUN_ID
+            ),
+        )
+        .json();
+        paged.splice(0..0, ids(&page["rows"]));
+        match page["next_cursor"].as_str() {
+            Some(next) => cursor = format!("&cursor={next}"),
+            None => break,
+        }
+    }
+    assert_eq!(paged, ids(&own["events"]));
+}
+
 /// A run with no pointer file, as one recorded before the engine wrote it, opens a
 /// change by its journal's own reference.
 #[test]

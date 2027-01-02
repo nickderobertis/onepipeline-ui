@@ -300,6 +300,14 @@ fn from_selected(
     if run.agents.is_none() {
         run.agents = agents_of(&run.view.paths);
     }
+    // The run's own span lists each node's changes too, which its share does not hold.
+    if query.owner == PageOwner::Run {
+        if let Some(headed) = &mut run.headed {
+            headed
+                .hold_changes(&mut run.view)
+                .map_err(|error| ApiError::from_engine(&run.run, error))?;
+        }
+    }
     let held = match &query.owner {
         PageOwner::Run => None,
         PageOwner::Node(node) | PageOwner::RunNode(node) => Some(node.as_str()),

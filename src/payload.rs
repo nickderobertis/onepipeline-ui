@@ -9380,7 +9380,7 @@ pub(crate) fn is_refused_edit(event: &Envelope) -> bool {
 /// does: a refused live edit, or a change a turn made to files.
 ///
 /// A reading that holds a change as its head alone cannot tell it from a tool call,
-/// so the run's span lists it once the record is held whole.
+/// so a page of the run's own rows holds them whole first (`Headed::hold_changes`).
 pub(crate) fn is_also_the_runs(event: &Envelope) -> bool {
     is_refused_edit(event) || file_changes::is_change(event)
 }
