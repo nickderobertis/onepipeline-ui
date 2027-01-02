@@ -34,7 +34,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "b3bed896c2652adf82c47bf4546ff3f0a4175161444b5dc9296eb22be8ee75cd"
+      "hash": "bcf667d9f4bc58172470c58a0be832054fd60db584ee0c06a5262331032a1efe"
     },
     {
       "name": "02-graph-rows",
@@ -174,7 +174,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "03542535374ed24267003e2c005ae516986dd1fa60b18a42839f8d4cb34e9698"
+      "hash": "2ee7da65784a977d73b939c0206c952e3bd7c1d5b499b747ca756b933a527806"
     },
     {
       "name": "06-node-expanded",
@@ -209,7 +209,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "0f569d2f29c141fa1d5e3a4cd787192cbfce64a7c8154ec07611faed94269854"
+      "hash": "51965a3a706bc98860a836a744012e5d9b49890e21d2970411277a96c5c6d153"
     },
     {
       "name": "07-node-item-detail",
@@ -384,7 +384,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "0e5e84b422157e0cd7f90c1f5185e155166f2089477f6e16f7717bb75c3bae5a"
+      "hash": "0ac6783979cc5b840b131fd0b0e213e7e1871e9ca18081b87082a1898e925d80"
     },
     {
       "name": "11-project-outputs",
@@ -489,7 +489,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "a1a28e1982395479990279e50b416a7e6ad4b6a6d6c8a3394c2ed4c28386532a"
+      "hash": "90317c561fe9e2ea780975a8abaceb57a8a544e8f3115887b5f2aba4d530f928"
     },
     {
       "name": "16-recorded-node-expanded",
@@ -664,7 +664,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "566d8d4444de0be6f86b9c759aebff9a2786a98638d51de1f632735293a25142"
+      "hash": "7d11805285f2c7bfa1d9bb4395cdc2a187003c4de980b209da3d1e8982583271"
     },
     {
       "name": "21-remote",
@@ -734,7 +734,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "20fc6ca99df2837ab0c2f496def0c54d8584523a5818ab067ddb4640f60bc454"
+      "hash": "d7ac38737fdf429e11141227b08af1f29338cd38dff5cd6e19f47280e8bbbea5"
     },
     {
       "name": "23-overall-timeline-crosshair",
@@ -769,7 +769,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "496ec370fddf26a029baeaa811c90f5bafe3a5bd1e89abd0869c723a9e08202e"
+      "hash": "7df0c6353879075b59c4d8336ba71bacf2c13db928ab344893795554bc5d76ec"
     },
     {
       "name": "24-held-graph",
@@ -1294,7 +1294,7 @@
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "9623f2967d2efff8dd979341a9f107e616804de3bb5a12bafca1eacea373d144"
+      "hash": "ba8a1c20a5ba4ef295029e298430e91a9be47eaaf4a610f71bd6e0cb92b9e23f"
     },
     {
       "name": "40-refusal-detail",
@@ -1371,105 +1371,105 @@
       "toggles": {
         "viewport": "1024x768"
       },
-      "hash": "a02055474eeb10221507cabc2d802cf7645cfe64fffa3bd723f1c6fe2132f43b"
+      "hash": "d603bf5d2b12295823ad17a071d74c456ab5e27d63a955cd40ccf83c27060429"
     },
     {
       "name": "42-sealed-node-timeline",
       "toggles": {
         "viewport": "1280x800"
       },
-      "hash": "e4769f5031610d00e78d28184ee674356370831bb0f20abd15e9c018fe902497"
+      "hash": "bc337df40257e81932a436bb57da3d9bb0792c84bd38ad312305db400e08243c"
     },
     {
       "name": "42-sealed-node-timeline",
       "toggles": {
         "viewport": "1440x900"
       },
-      "hash": "3655e8689038a54bf9be8ee7f566986c710df5770a6db1276c11f741aca40bfc"
+      "hash": "fba849bc0f484507f6846298e7b4dc983bc0443310bd32fa66f57f1628f41f1d"
     },
     {
       "name": "42-sealed-node-timeline",
       "toggles": {
         "viewport": "1920x1080"
       },
-      "hash": "82ef70560a8452e718d6e3e2c8ff8d9f39d6edbfaa0282fde51b7b1e45c4a71c"
+      "hash": "0db2229767d5bddebb4a1a98c083ed1ebeabf4651e8037c78f5a720dc82fd37b"
     },
     {
       "name": "42-sealed-node-timeline",
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "0e321d5573f93ba6f32b8cdcac887104fed5cfa89c64dafde82a447df4ed0d3c"
+      "hash": "56bf4d88f3638dc8a82af5f98155103506f6d67da8908dc2b401b8568fc2983c"
     },
     {
       "name": "43-sealed-drawer",
       "toggles": {
         "viewport": "1024x768"
       },
-      "hash": "e3795b960e7f9bd5480a592c5f9589ce202bd7442eb0237d85c3e4e238abeb61"
+      "hash": "01d9e6d5b53e0a93a68d55ad33a39fee37922db7ed654568813dd51ad4c068b6"
     },
     {
       "name": "43-sealed-drawer",
       "toggles": {
         "viewport": "1280x800"
       },
-      "hash": "b9c6d8109f253b3fe30a2866a20547d5c912ea440cfe43a94fc68e83551e7c04"
+      "hash": "942fbbfd695899a0ac2f645b90c8761ab896c71ba2fa9b0d5628e1750bfbef23"
     },
     {
       "name": "43-sealed-drawer",
       "toggles": {
         "viewport": "1440x900"
       },
-      "hash": "6984067f127924afb2f455c140e4845ef138ec62a5442fcbce772c62743563dd"
+      "hash": "cf6ff236b00d56f19080d4d1776a26b8f786e10e3b083ccfab9b1b8f2f7b8872"
     },
     {
       "name": "43-sealed-drawer",
       "toggles": {
         "viewport": "1920x1080"
       },
-      "hash": "e6c2ace9961e59fa1808aee7209c93ddcc5bb602e69379a08ed13aaf5902a6ca"
+      "hash": "de6f4ff591f9b8f848f5a1967b9b29adea69ea854f6ba765f35221ed20687ebf"
     },
     {
       "name": "43-sealed-drawer",
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "3a9391893099b5283c35e9e7476974a0f31659c00a9ee5f4030f1b42f2b2742f"
+      "hash": "e322a3ed2f52f397351dc5fbce9a328d6044ef9d4102cfe1e574ad0afbef8969"
     },
     {
       "name": "44-sealed-drawer-unlocked",
       "toggles": {
         "viewport": "1024x768"
       },
-      "hash": "2c3d6f96e73f908f5a122f8771a4d4d914681b5dac6ac7d23fdbdd4805ecda99"
+      "hash": "b548ac6eb3286aa4d8af8df72897c0b0db814f0b19c9b08f50c101d6ebd2d046"
     },
     {
       "name": "44-sealed-drawer-unlocked",
       "toggles": {
         "viewport": "1280x800"
       },
-      "hash": "6845a385e6ed31b94d2ce3b96b97592434de717da224e381b16f4e20407d14c2"
+      "hash": "5a824eee35afea4039776028072ca2855bab39c3a87e464c2d6759e86b42df15"
     },
     {
       "name": "44-sealed-drawer-unlocked",
       "toggles": {
         "viewport": "1440x900"
       },
-      "hash": "9098e7ac8f99b24efccb44ebdf68006d7bc0a135f4bd927d1182f89a8de4c1a0"
+      "hash": "7c9096eda7871d965f37393b5a4d34a2073b844788cccbb72a5b86bb0d24d590"
     },
     {
       "name": "44-sealed-drawer-unlocked",
       "toggles": {
         "viewport": "1920x1080"
       },
-      "hash": "502abda0b1806f968743fe4b22ef8a8229183f6f16eee34e35da60f986331c81"
+      "hash": "f6c4eae6c76a55329817be84ed5ad23beab619e9ed30f5de08ef2ea12e125f05"
     },
     {
       "name": "44-sealed-drawer-unlocked",
       "toggles": {
         "viewport": "390x844"
       },
-      "hash": "aaefbc6749a28463dfdb8825f96cb83a4340293c64476692d59ba77a137d8266"
+      "hash": "95a16d17ff87c51b7dbeff61bd0caae8dd9d83211cbf2d3b6848b2ea174f3e34"
     },
     {
       "name": "45-node-skills",
@@ -1715,6 +1715,76 @@
         "viewport": "390x844"
       },
       "hash": "8afca0dd98d8774de2cdf666824bfbd8c893155b041410bf8af2025aa0ab3e02"
+    },
+    {
+      "name": "52-file-change-rows",
+      "toggles": {
+        "viewport": "1024x768"
+      },
+      "hash": "4dd7fc6a359256c3a2e3f93310b1591cb837c4b6095db5c66237f6a6449a3ece"
+    },
+    {
+      "name": "52-file-change-rows",
+      "toggles": {
+        "viewport": "1280x800"
+      },
+      "hash": "e18ea954b011376312b8f61f29571fea6fbc828db7e6da185965de3f5fd7036f"
+    },
+    {
+      "name": "52-file-change-rows",
+      "toggles": {
+        "viewport": "1440x900"
+      },
+      "hash": "b6876768fbc7dd8ec45f077f1cac1b0f2efd3bcf5860c15ef7b6716f30fccac1"
+    },
+    {
+      "name": "52-file-change-rows",
+      "toggles": {
+        "viewport": "1920x1080"
+      },
+      "hash": "98c9cdd0bcff91925924e9a4ed0c59f5a01720bbc52dbe4f1138819f8193dfa1"
+    },
+    {
+      "name": "52-file-change-rows",
+      "toggles": {
+        "viewport": "390x844"
+      },
+      "hash": "c55c7900d0ac17c7d983dabe0ddd8a30efe3c7f6c42851f5109b7402eebf1e8d"
+    },
+    {
+      "name": "53-file-change-diff",
+      "toggles": {
+        "viewport": "1024x768"
+      },
+      "hash": "80542dfa61b235b6fc3a3e82829fc5b6cee8ae13c1d6bbcd810423cac8a3d3ea"
+    },
+    {
+      "name": "53-file-change-diff",
+      "toggles": {
+        "viewport": "1280x800"
+      },
+      "hash": "79f9b1c6bf33885cc69796275603749dee72fca1bfdd66d86b0c41d697300a0e"
+    },
+    {
+      "name": "53-file-change-diff",
+      "toggles": {
+        "viewport": "1440x900"
+      },
+      "hash": "3322f62b5e750fd661637083d5822fd40546c005c7180716b4562635707c7f90"
+    },
+    {
+      "name": "53-file-change-diff",
+      "toggles": {
+        "viewport": "1920x1080"
+      },
+      "hash": "dcf34518fa36cad434bb1c681bf27ef84a7cd269491cc3281c40172caff85289"
+    },
+    {
+      "name": "53-file-change-diff",
+      "toggles": {
+        "viewport": "390x844"
+      },
+      "hash": "c483fea903931d685e63d98c7f26371bbf4c6d33a75a65613234a31ca15df85b"
     }
   ]
 }
