@@ -10745,6 +10745,12 @@ export function buildFileChangeRuns(root) {
   const live = worker.changingTurn(3, [[2, fcCall("live", FC_LIVE_COMMAND)]], {
     open: true,
   });
+  // One recorded with history off: that it happened, and nowhere to read it.
+  worker.journal.emit("agentgraph", "turn-activity", worker.labels, {
+    kind: "files_changed",
+    name: null,
+    detail: "",
+  });
   Journal.writeMerged(journal.path, [journal, worker.journal]);
   writeJson(join(workspace, FC_STATE), {
     journal: journal.path,

@@ -587,9 +587,15 @@ test("what was not kept or not recorded is said in plain words, and an older run
     await expect(list.getByRole("article", { name: unrecorded })).toHaveCount(
       1,
     );
-    await expect(
-      list.getByRole("article", { name: /What changed can no longer be read/ }),
-    ).toHaveCount(1);
+    // The one whose history is gone, then the one recorded with history off.
+    const unread = list.getByRole("article", {
+      name: /What changed can no longer be read/,
+    });
+    await expect(unread).toHaveCount(2);
+    await unread.last().getByRole("button").click();
+    await expect(opened(page)).toContainText(
+      "This run kept no record of what changed, only that something did.",
+    );
   }
   const detail = await openConversation(page);
   await expect(turnChanges(detail).getByText(unrecorded)).toHaveCount(1);
