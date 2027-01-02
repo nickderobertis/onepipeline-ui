@@ -363,6 +363,7 @@ export const ROW_KINDS = [
   "tool",
   "message",
   "reasoning",
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this package owns the browser's row kinds and their words, which the filter, each row and each turn's counts all read from this one list; a kind declared elsewhere is a row the filter cannot hide.
   "file-change",
   "session-record",
 ] as const;
@@ -437,6 +438,7 @@ const EVENT_TYPE_LABELS: Readonly<Partial<Record<EventType, string>>> = {
   tool: "Tool call",
   message: "Message",
   reasoning: "Reasoning",
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this package owns the browser's row kinds and their words, which the filter, each row and each turn's counts all read from this one list; a kind declared elsewhere is a row the filter cannot hide.
   "file-change": "File changes",
   "session-record": "Session",
 };

@@ -1487,6 +1487,7 @@ export const conversationJudgedBySchema = openObject({
   turn: nonEmptyString,
   kind: judgeTurnKindSchema,
 });
+// llmlint: ignore[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` and every route call in `@onepipeline-ui/telemetry-client` — `docs/dag-ui.md` holds the app to declaring no schema or API path of its own — and this is a field of the conversation turn whose schema sits below it; the summary's own record is `oneharness_core`'s, which no browser can read.
 /** One change a turn made to its files (schema 38): its summary, never its diff. */
 export const conversationFileChangeSchema = openObject({
   /** Absent where the record points at no history to open. */
@@ -2136,6 +2137,7 @@ export const timelineEventSchema = openObject({
    * the conversation its `reference` names, and which part of it.
    */
   conversation_item: conversationItemSchema.optional(),
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` and every route call in `@onepipeline-ui/telemetry-client` — `docs/dag-ui.md` holds the app to declaring no schema or API path of its own — and this is a field of the timeline event whose schema this is.
   /**
    * The change a `turn-activity` of the kind `files_changed` records (timeline
    * schema 20): its summary and what ran while it was seen, never its diff.
