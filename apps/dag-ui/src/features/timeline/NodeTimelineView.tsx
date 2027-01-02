@@ -61,6 +61,7 @@ const OFF_GRAPH_TASK =
   "This node is not on the run's graph, so the plan holds no task for it.";
 
 import { changeRequestId } from "../../lib/change-request";
+import { isFileChange } from "../../lib/file-change";
 import { StateBadge } from "../../lib/StateBadge";
 import { SealedBanner, SealedDrawer } from "../../lib/sealed/Sealed";
 import { sealedCounts } from "../../lib/sealed/shape";
@@ -870,22 +871,26 @@ function NodeExecution({
     sync.cursor === undefined
       ? undefined
       : Math.min(Math.max(sync.cursor, plotted[0]), plotted[1]);
+  const rowOf = (id: string) =>
+    findRow(listed, id) ??
+    dispatches.rows.find((row) => row.id === id || row.aliases.includes(id))
+      ?.row ??
+    findRow(projection.rows, id) ??
+    conversationItemRow(id);
   const selected =
-    selectedItemId === undefined
-      ? undefined
-      : (findRow(listed, selectedItemId) ??
-        dispatches.rows.find(
-          (row) =>
-            row.id === selectedItemId || row.aliases.includes(selectedItemId),
-        )?.row ??
-        findRow(projection.rows, selectedItemId) ??
-        conversationItemRow(selectedItemId));
+    selectedItemId === undefined ? undefined : rowOf(selectedItemId);
   // A scroll the page made itself, to a selected row, asks for no page.
   const ownScrollUntil = useRef(0);
-  const select = (id: string) => {
+  // The change opened from its own row of the list, which is in view already: the
+  // list stays where it is, so closing the diff returns to the same place.
+  const keptPlace = useRef<string>(undefined);
+  const select = (id: string, fromList = false) => {
+    const row = fromList ? rowOf(id) : undefined;
+    const keeps = row?.rowKind === "event" && isFileChange(row.event);
+    keptPlace.current = keeps ? id : undefined;
     ownScrollUntil.current = Date.now() + 500;
     onSelectItem(id);
-    sync.scrollTo(id);
+    if (!keeps) sync.scrollTo(id);
   };
   // The transcript's rows take one opener across renders, so a page of earlier
   // rows renders the rows it brought rather than every row already shown.
@@ -897,6 +902,10 @@ function NodeExecution({
   const openRow = useCallback((id: string) => {
     setJudgeRowOpened(undefined);
     selectNow.current(id);
+  }, []);
+  const openListedRow = useCallback((id: string) => {
+    setJudgeRowOpened(undefined);
+    selectNow.current(id, true);
   }, []);
   const openJudgeRow = useCallback((id: string) => {
     setJudgeRowOpened(id);
@@ -931,6 +940,9 @@ function NodeExecution({
   // that object makes the selected stamp race the scroll-derived reading cursor.
   const { scrollTo } = sync;
   useEffect(() => {
+    if (selectedItemId !== undefined && keptPlace.current === selectedItemId)
+      return;
+    keptPlace.current = undefined;
     if (selectedItemId !== undefined) {
       ownScrollUntil.current = Date.now() + 500;
       scrollTo(selectedItemId);
@@ -1022,7 +1034,7 @@ function NodeExecution({
                 card={segment.card}
                 groups={groupState}
                 key={segment.card.id}
-                onOpen={openRow}
+                onOpen={openListedRow}
                 onOpenJudgeRow={openJudgeRow}
                 register={sync.register}
                 selectedItemId={selectedItemId}
@@ -1035,7 +1047,7 @@ function NodeExecution({
                   <TranscriptEntries
                     entries={run.entries}
                     key={run.id}
-                    onOpen={openRow}
+                    onOpen={openListedRow}
                     onToggle={(id) =>
                       setOpenRuns((open) => {
                         const next = new Set(open);

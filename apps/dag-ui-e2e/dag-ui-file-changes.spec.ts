@@ -513,21 +513,23 @@ test("a change opens from its line, its address is shared, and back returns to t
   await page.setViewportSize({ width: 1440, height: 500 });
   const list = await openNode(page);
   const row = list.getByRole("button", { name: /totals\.ts/ });
-  await row.scrollIntoViewIfNeeded();
-  const place = async () => (await row.boundingBox())?.y ?? -1;
+  // The pointer on it first: a row scrolled only into the list's box can lie under
+  // the list's own header, where reaching it to click scrolls the list.
+  await row.hover();
+  const place = async () => (await row.boundingBox())?.y;
   const before = await place();
+  expect(before).toBeDefined();
   const address = page.url();
   await row.click();
   await expect(diff(page)).toContainText(facts.diffLine);
+  expect(await place()).toBe(before);
   const shared = page.url();
   expect(shared).not.toBe(address);
   await page.goBack();
   await expect(opened(page)).toHaveCount(0);
   await expect(row).toBeVisible();
   expect(page.url()).toBe(address);
-  await expect
-    .poll(async () => Math.abs((await place()) - before))
-    .toBeLessThan(40);
+  await expect.poll(place).toBe(before);
   const reader = await page.context().newPage();
   await reader.goto(shared);
   await expect(diff(reader)).toContainText(facts.diffLine);
