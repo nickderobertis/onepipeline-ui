@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.106.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.105.0...v0.106.0) - 2027-01-02
+
+### Added
+
+- *(dag-ui)* [**breaking**] show the file changes agents make as events that open a highlighted diff ([#1042](https://github.com/nickderobertis/onepipeline-ui/pull/1042))
+
 ## [0.105.0](https://github.com/nickderobertis/onepipeline-ui/compare/v0.104.0...v0.105.0) - 2027-01-01
 
 ### Added
