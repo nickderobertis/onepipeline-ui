@@ -10512,7 +10512,7 @@ const fcResult = (id) => ({
 /** A worker whose history and journal hold the changes its turns made. */
 class ChangingWorker extends JudgedDispatch {
   /** One turn: each event `after` seconds into it, closed unless `open`. */
-  changingTurn(turn, scheduled, { reply, open = false }) {
+  changingTurn(turn, scheduled, { reply, open = false, historyOff = false }) {
     const written = this.located("skill");
     this.journal.advance(1);
     const startedAt = this.journal.at;
@@ -10560,6 +10560,13 @@ class ChangingWorker extends JudgedDispatch {
       started_at: stamp(startedAt),
       origin: turn === 1 ? "task" : "supervisor",
     });
+    // A change recorded with history off: that it happened, and nowhere to read it.
+    if (historyOff)
+      this.journal.emit("agentgraph", "turn-activity", this.labels, {
+        kind: "files_changed",
+        name: null,
+        detail: "",
+      });
     for (const { after, event } of events) {
       this.journal.at = at(after);
       this.journal.emit(
@@ -10744,12 +10751,7 @@ export function buildFileChangeRuns(root) {
   worker.journal.at = now() - 60_000;
   const live = worker.changingTurn(3, [[2, fcCall("live", FC_LIVE_COMMAND)]], {
     open: true,
-  });
-  // One recorded with history off: that it happened, and nowhere to read it.
-  worker.journal.emit("agentgraph", "turn-activity", worker.labels, {
-    kind: "files_changed",
-    name: null,
-    detail: "",
+    historyOff: true,
   });
   Journal.writeMerged(journal.path, [journal, worker.journal]);
   writeJson(join(workspace, FC_STATE), {
