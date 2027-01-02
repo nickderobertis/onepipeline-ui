@@ -6,9 +6,10 @@ import {
   SquareArrowOutUpRight,
   UserRound,
 } from "lucide-react";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useId, useMemo } from "react";
 import { Timestamp } from "../../lib/Timestamp";
 import { formatDuration } from "../../lib/time";
+import { ChangeLine } from "./ChangeLine";
 import {
   cardTitle,
   type DispatchCard,
@@ -349,6 +350,7 @@ const GroupRow = memo(function GroupRow({
     (element: HTMLElement | null) => register(id, hidden ? null : element),
     [register, id, hidden],
   );
+  const labelId = useId();
   const failed = row.status === "failed";
   const journalSeq =
     row.row.rowKind === "event" ? row.row.event.seq : undefined;
@@ -382,11 +384,12 @@ const GroupRow = memo(function GroupRow({
       ref={registered}
     >
       <button
+        aria-describedby={labelId}
         aria-label={`Open ${row.title}${failed ? " (failed)" : ""}`}
         onClick={() => onOpen(row.id)}
         type="button"
       >
-        <RowLabel kind={row.label} />
+        <RowLabel id={labelId} kind={row.label} />
         <span className="group-row-text" title={row.title}>
           {row.tool !== undefined && (
             <span className="group-row-tool">{row.tool}</span>
@@ -394,7 +397,9 @@ const GroupRow = memo(function GroupRow({
           {row.lead !== undefined && (
             <span className="group-row-lead">{row.lead}</span>
           )}
-          {row.command !== undefined ? (
+          {row.change !== undefined ? (
+            <ChangeLine change={row.change} />
+          ) : row.command !== undefined ? (
             <code className="group-row-command">{row.command}</code>
           ) : row.tool === undefined && row.lead === undefined ? (
             row.title

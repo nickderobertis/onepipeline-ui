@@ -24,11 +24,13 @@ pub const SEALED_HISTORY: &str = "01a18000-0000-7000-8000-00000000c0de";
 
 /// Synthetic strings the sealed session holds, one per kind of content, so a
 /// response can be searched for every one: none may reach any route but unseal.
-pub const CANARIES: [&str; 4] = [
+pub const CANARIES: [&str; 6] = [
     "CANARY-QZ7-INSTRUCTION-ODDLY-SPECIFIC",
     "CANARY-QZ7-TOOL-INPUT-ODDLY-SPECIFIC",
     "CANARY-QZ7-TOOL-OUTPUT-ODDLY-SPECIFIC",
     "CANARY-QZ7-MESSAGE-ODDLY-SPECIFIC",
+    "CANARY-QZ7-CHANGED-FILE-ODDLY-SPECIFIC",
+    "CANARY-QZ7-CHANGED-LINE-ODDLY-SPECIFIC",
 ];
 
 /// What the unsealed node said, copied onto its own records the way a run
@@ -80,6 +82,18 @@ pub fn write_sealed_run(workspace: &Path, runs: &Path) -> (String, PathBuf) {
             "kind": "tool_result", "name": "Bash", "output": format!("row 1: {}", CANARIES[2]),
         }}),
         json!({"type": "event", "event": {"kind": "message", "output": format!("Merged them. {}", CANARIES[3])}}),
+        json!({"type": "event", "event": {
+            "kind": "files_changed",
+            "input": {
+                "files": [{"path": format!("intake/{}.csv", CANARIES[4]), "old_path": null,
+                           "status": "modified", "added": 1, "removed": 1, "omitted": null}],
+                "files_total": 1, "added": 1, "removed": 1, "tool_call_ids": [], "unavailable": null,
+            },
+            "output": format!(
+                "diff --git a/intake/{file}.csv b/intake/{file}.csv\n--- a/intake/{file}.csv\n+++ b/intake/{file}.csv\n@@ -1 +1 @@\n-row 1\n+row 1 {line}\n",
+                file = CANARIES[4], line = CANARIES[5],
+            ),
+        }}),
     ]
     .iter()
     .map(|line| format!("{line}\n"))
@@ -271,6 +285,17 @@ pub fn write_sealed_run(workspace: &Path, runs: &Path) -> (String, PathBuf) {
     );
     record(
         12,
+        SEALED_STREAM,
+        "agentgraph",
+        "turn-activity",
+        sealed.clone(),
+        json!({
+            "kind": "files_changed", "index": 3, "chars": 512,
+            "name": "", "detail": "", "output": "", "domain": DOMAIN,
+        }),
+    );
+    record(
+        13,
         SEALED_STREAM,
         "agentgraph",
         "turn-completed",

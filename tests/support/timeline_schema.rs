@@ -37,12 +37,14 @@ pub const TIMELINE_EVENT_ADDITIONS: &[(u64, &str)] = &[
 /// from that kind's events only, because the field is one other kinds already
 /// carried. Schema 17 gives an `edit-rejected` the `reference` its kept refusal
 /// is opened by; schema 18 gives a `turn-message` the conversation `reference`
-/// the other turn records carried. A supervisor's `turn-started` and
+/// the other turn records carried, and schema 20 a `turn-activity` its
+/// `file_change`. A supervisor's `turn-started` and
 /// `turn-completed` gain one too under 18, which no kind alone says: the
 /// baseline journey strips those by their `role`.
 pub const TIMELINE_KIND_ADDITIONS: &[(u64, &str, &str)] = &[
     (17, "edit-rejected", "reference"),
     (18, "turn-message", "reference"),
+    (20, "turn-activity", "file_change"),
 ];
 
 /// The keys a timeline schema added to the document itself rather than to any

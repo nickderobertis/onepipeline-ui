@@ -14,11 +14,12 @@ use std::time::SystemTime;
 
 use oneagentgraph::event::Transcript;
 use oneharness_core::domain::events::ActionEvent;
+use oneharness_core::domain::file_changes::KIND;
 use oneharness_core::domain::history::HistoryLine;
 use onepipeline::event::Envelope;
 use serde_json::{json, Value};
 
-use super::{answered, graph, is_words, millis_of, transcript};
+use super::{answered, file_changes, graph, is_words, millis_of, transcript};
 
 /// The harness whose call is one finished record rather than a call and its result.
 const CODEX: &str = "codex";
@@ -118,6 +119,17 @@ pub(super) struct Invocation {
 }
 
 impl Invocation {
+    /// The index of the call named `id`, where the file holds it.
+    pub(super) fn call(&self, id: &str) -> Option<u64> {
+        self.by_id.get(&(id.to_owned(), Side::Call)).copied()
+    }
+
+    /// When the event at `index` was over, or began where no end is recorded.
+    pub(super) fn seen(&self, index: u64) -> Option<String> {
+        let span = &self.events.get(&index)?.span;
+        span.finished.clone().or_else(|| span.started.clone())
+    }
+
     fn take(&mut self, event: &ActionEvent) {
         let Ok(index) = u64::try_from(event.index) else {
             return;
@@ -231,6 +243,15 @@ fn invocations(path: &Path) -> Option<Invocations> {
     Some(read)
 }
 
+/// The invocation `location` names, where its file is there to read and not sealed.
+pub(super) fn invocation(location: &Transcript) -> Option<Arc<Invocation>> {
+    let path = super::session_file(location)?;
+    invocations(&path)?
+        .get(&location.history_id.to_string())
+        .filter(|run| !run.sealed)
+        .cloned()
+}
+
 /// One call the journal relayed, as positions among the activities it was read from.
 #[derive(Clone, Copy)]
 pub(super) enum Relayed {
@@ -284,7 +305,7 @@ pub(super) fn relayed(activities: &[&Envelope]) -> Vec<Relayed> {
     let mut open: Vec<(usize, Option<String>, Option<u64>)> = Vec::new();
     for (position, event) in activities.iter().enumerate() {
         let kind = text(event, graph::KIND);
-        if kind.is_some_and(is_words) {
+        if kind.is_some_and(is_words) || file_changes::is_change(event) {
             continue;
         }
         let recorded = event.payload.get(graph::INDEX).and_then(Value::as_u64);
@@ -417,13 +438,7 @@ impl Clock {
         activities: &[&Envelope],
         everyone: &Numbered<'_>,
     ) -> Self {
-        let history = location.as_ref().and_then(|location| {
-            let path = super::session_file(location)?;
-            let read = invocations(&path)?;
-            read.get(&location.history_id.to_string())
-                .filter(|run| !run.sealed)
-                .cloned()
-        });
+        let history = location.as_ref().and_then(invocation);
         let words = activities
             .iter()
             .enumerate()
@@ -451,6 +466,25 @@ impl Clock {
     /// When the invocation itself ran, as its history file says.
     pub(super) fn span(&self) -> Option<&Span> {
         self.history.as_ref().map(|run| &run.span)
+    }
+
+    /// The invocation as its history file holds it, where that was read.
+    pub(super) fn invocation(&self) -> Option<&Invocation> {
+        self.history.as_deref()
+    }
+
+    /// The turn's own file changes in the invocation's history, each with when it
+    /// was seen: the end of its window.
+    pub(super) fn changes(&self) -> Vec<(u64, Option<String>)> {
+        let Some(run) = &self.history else {
+            return Vec::new();
+        };
+        self.owned
+            .iter()
+            .flat_map(|range| run.events.range(range.clone()))
+            .filter(|(_, event)| event.kind == KIND)
+            .map(|(index, _)| (*index, run.seen(*index)))
+            .collect()
     }
 
     /// When the agent said or reasoned the words at `index`.

@@ -9,7 +9,8 @@ use axum::http::StatusCode;
 use thiserror::Error;
 
 use crate::contract::{
-    ArtifactId, ConversationId, ErrorBody, ErrorEnvelope, HumanItemId, NodeId, ProjectId, RunId,
+    ArtifactId, ConversationId, ErrorBody, ErrorEnvelope, FileChangeId, HumanItemId, NodeId,
+    ProjectId, RunId,
 };
 
 /// A failure of a read route.
@@ -46,6 +47,9 @@ pub enum ApiError {
     /// The artifact identifier in the path is not a usable one.
     #[error("invalid artifact id: {0}")]
     InvalidArtifactId(String),
+    /// The file-change identifier in the path is not a usable one.
+    #[error("invalid file change id: {0}")]
+    InvalidFileChangeId(String),
     /// A payload carried a `dispatch_id` that is not a usable identifier.
     #[error("invalid dispatch id: {0}")]
     InvalidDispatchId(String),
@@ -145,6 +149,21 @@ pub enum ApiError {
     /// The run has no artifact under that identifier.
     #[error("no recorded artifact {0}")]
     ArtifactNotFound(ArtifactId),
+    /// The run has no file change under that identifier.
+    #[error("no recorded file change {0}")]
+    FileChangeNotFound(FileChangeId),
+    /// The run names the change, and the history file holding it is gone or
+    /// cannot be read.
+    #[error("the history holding file change {0} is gone or cannot be read")]
+    FileChangeUnavailable(FileChangeId),
+    /// The change is a sealed node's, whose content only its unseal route serves.
+    #[error("file change {id} is sealed in {domain}")]
+    FileChangeSealed {
+        /// The change.
+        id: FileChangeId,
+        /// The domain its node ran in.
+        domain: String,
+    },
     /// The run records no launching session, or that session has no recorded
     /// history in the server's oneharness history directory.
     #[error("run {0} records no launching session with recorded history")]
@@ -237,6 +256,7 @@ impl ApiError {
             Self::InvalidNodeId(_) => "invalid_node_id",
             Self::InvalidConversationId(_) => "invalid_conversation_id",
             Self::InvalidArtifactId(_) => "invalid_artifact_id",
+            Self::InvalidFileChangeId(_) => "invalid_file_change_id",
             Self::InvalidDispatchId(_) => "invalid_dispatch_id",
             Self::InvalidProjectId(_) => "invalid_project_id",
             Self::InvalidHumanItemId(_) => "invalid_human_item_id",
@@ -261,6 +281,9 @@ impl ApiError {
             Self::RunNotFound(_) => "run_not_found",
             Self::ConversationNotFound(_) => "conversation_not_found",
             Self::ArtifactNotFound(_) => "artifact_not_found",
+            Self::FileChangeNotFound(_) => "file_change_not_found",
+            Self::FileChangeUnavailable(_) => "file_change_unavailable",
+            Self::FileChangeSealed { .. } => "file_change_sealed",
             Self::LaunchingSessionNotRecorded(_) => "launching_session_not_recorded",
             Self::ProjectionFailed(_) => "projection_error",
             Self::Read(_) => "read_error",
@@ -282,6 +305,7 @@ impl ApiError {
             | Self::InvalidNodeId(_)
             | Self::InvalidConversationId(_)
             | Self::InvalidArtifactId(_)
+            | Self::InvalidFileChangeId(_)
             | Self::InvalidDispatchId(_)
             | Self::InvalidProjectId(_)
             | Self::InvalidHumanItemId(_)
@@ -294,10 +318,12 @@ impl ApiError {
             | Self::SpanNotFound(_)
             | Self::ConversationNotFound(_)
             | Self::ArtifactNotFound(_)
+            | Self::FileChangeNotFound(_)
+            | Self::FileChangeUnavailable(_)
             | Self::LaunchingSessionNotRecorded(_)
             | Self::UnknownFilterProfile(_)
             | Self::HumanItemNotFound(_) => StatusCode::NOT_FOUND,
-            Self::HumanItemNotOwner(_) => StatusCode::FORBIDDEN,
+            Self::HumanItemNotOwner(_) | Self::FileChangeSealed { .. } => StatusCode::FORBIDDEN,
             Self::HumanItemsUnavailable(_)
             | Self::PlanOutputsUnavailable(_)
             // llmlint: ignore[code_lands_in_the_domain_that_owns_it] the variant's own directive above says why this sum holds it, and every variant's status is given here.

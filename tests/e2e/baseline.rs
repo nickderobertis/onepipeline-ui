@@ -299,6 +299,8 @@ fn the_comparison_asks_for_every_route_the_contract_defines() {
             routes::COMMIT_NODES,
             // And llmlint's with schema 35, which `llmlint::` journeys pin.
             routes::RUN_LLMLINT,
+            // And a file change's with schema 38, which `file_changes::` journeys pin.
+            routes::RUN_FILE_CHANGE,
         ]
         .contains(&route.path)
         {

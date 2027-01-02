@@ -26,6 +26,7 @@
  *                      | --judge-turns-corpus | --readable-tools-corpus
  *                      | --event-order-corpus
  *                      | --transcripts-corpus | --turn-times-corpus
+ *                      | --file-changes-corpus
  *                      | --held-turn-corpus | --large-run-views-corpus
  *                      | --node-timeline-corpus
  *                      | --readability-corpus | --human-items-world NAME
@@ -81,6 +82,7 @@
  *                     | --record-words KIND --words-text TEXT
  *                     | --judge-turns-step dispatch|judge:N|rule
  *                     | --settle-turn-times
+ *                     | --file-changes-step edit|settle
  *                     | --record-driver-write
  *                     | --churn-live N --churn-interval MS
  *   serve-fixture.mjs --stall --port N [--refuse-port N]
@@ -123,6 +125,7 @@ import {
   buildConversationFocusRuns,
   buildEventListRuns,
   buildEventOrderRuns,
+  buildFileChangeRuns,
   buildHeldTurnRuns,
   buildJudgeTurnsRuns,
   buildLargeRunViews,
@@ -149,6 +152,8 @@ import {
   eventListFacts,
   eventOrderFacts,
   facts,
+  fileChangeFacts,
+  fileChangesStep,
   graphRecordsFor,
   growTranscript,
   heldTurnEnvironment,
@@ -694,6 +699,7 @@ function parseArgs(argv) {
     "--judge-turns-corpus",
     "--readable-tools-corpus",
     "--turn-times-corpus",
+    "--file-changes-corpus",
     "--settle-turn-times",
     "--event-order-corpus",
     "--event-list-corpus",
@@ -722,6 +728,7 @@ function parseArgs(argv) {
     "--live-driver-pid",
     "--human-items-world",
     "--judge-turns-step",
+    "--file-changes-step",
     "--domain-key-ttl-days",
   ]);
   const out = {};
@@ -768,6 +775,7 @@ const ACTIONS = [
   "record-driver-write",
   "judge-turns-step",
   "settle-turn-times",
+  "file-changes-step",
 ];
 const asked = ACTIONS.filter((action) => args[action] !== undefined);
 if (args.ui && asked.length > 0) {
@@ -1025,6 +1033,8 @@ if (args.stall) {
       judgeTurnsStep(runsRoot, args["judge-turns-step"]);
     } else if (args["settle-turn-times"]) {
       turnTimesStep(runsRoot);
+    } else if (args["file-changes-step"] !== undefined) {
+      fileChangesStep(runsRoot, args["file-changes-step"]);
     } else if (args["record-words"] !== undefined) {
       // Both halves or neither, as a tool summary is: a word's kind and what was
       // said, and the half that arrived alone is a mistyped command.
@@ -1171,6 +1181,8 @@ if (args.stall) {
         corpus = { build: buildReadableToolsRuns, facts: readableToolsFacts };
       } else if (args["turn-times-corpus"]) {
         corpus = { build: buildTurnTimesRuns, facts: turnTimesFacts };
+      } else if (args["file-changes-corpus"]) {
+        corpus = { build: buildFileChangeRuns, facts: fileChangeFacts };
       } else if (args["event-order-corpus"]) {
         corpus = { build: buildEventOrderRuns, facts: eventOrderFacts };
       } else if (args["event-list-corpus"]) {

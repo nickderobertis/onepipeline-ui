@@ -15,6 +15,7 @@ import type {
 import { type EventType, eventType } from "@onepipeline-ui/timeline-categories";
 import { createElement } from "react";
 import { argvOf, commandLine } from "../../lib/command-line";
+import { changeWords, isFileChange } from "../../lib/file-change";
 import { sealedLine } from "../../lib/sealed/shape";
 import { type EventCategory, eventCategory } from "./event-category";
 import { MarkerReading } from "./item-reading";
@@ -802,11 +803,54 @@ function joinSurfaces(rows: readonly TimelineRow[]): TimelineRow[] {
   return visit(rows);
 }
 
-/** One row per surface, and one per refused edit with the surface it raised. */
+/**
+ * A turn that could not record its changes says why once: a later record of the same
+ * turn giving the same reason is an alias of the first. A change's id is its turn's
+ * history id and its place there.
+ */
+function joinUnrecorded(rows: readonly TimelineRow[]): TimelineRow[] {
+  const first = new Map<string, string>();
+  const repeats = new Map<string, string[]>();
+  const repeated = new Set<string>();
+  for (const row of flattenRows(rows)) {
+    if (row.rowKind !== "event") continue;
+    const { id, summary } = row.event.file_change ?? {};
+    const reason = summary?.unavailable;
+    if (id === undefined || !reason) continue;
+    const said = `${id.slice(0, id.lastIndexOf("."))} ${reason}`;
+    const kept = first.get(said);
+    if (kept === undefined) first.set(said, row.id);
+    else if (kept !== row.id) {
+      repeated.add(row.id);
+      repeats.set(kept, [...(repeats.get(kept) ?? []), row.id]);
+    }
+  }
+  if (repeated.size === 0) return [...rows];
+  const visit = (nested: readonly TimelineRow[]): TimelineRow[] =>
+    nested.flatMap((row) =>
+      repeated.has(row.id)
+        ? []
+        : [
+            {
+              ...row,
+              children: visit(row.children),
+              aliases: [...(row.aliases ?? []), ...(repeats.get(row.id) ?? [])],
+            },
+          ],
+    );
+  return visit(rows);
+}
+
+/**
+ * One row per surface, one per refused edit with the surface it raised, and one per
+ * reason a turn recorded no changes.
+ */
 export function joinRows(rows: readonly TimelineRow[]): TimelineRow[] {
   // Read before the surfaces are joined: joining keeps one record of each, which
   // need not be the one naming the refusal.
-  return joinRefusals(joinSurfaces(rows), surfacesRaisedFor(rows));
+  return joinUnrecorded(
+    joinRefusals(joinSurfaces(rows), surfacesRaisedFor(rows)),
+  );
 }
 
 /**
@@ -1116,7 +1160,9 @@ function nextOccurrences(keys: readonly number[]): number[] {
 
 /** What makes two sibling rows the same thing happening again. */
 function sameness(row: TimelineRow): string {
-  return JSON.stringify([row.rowKind, row.kind, row.displayLabel]);
+  // Two changes worded alike are still two diffs, each opened from its own row.
+  const own = row.type === "file-change" ? row.id : undefined;
+  return JSON.stringify([row.rowKind, row.kind, row.displayLabel, own]);
 }
 
 /** The block standing for `members`, a loop of `length` rows gone round `count` times. */
@@ -1293,10 +1339,9 @@ export function eventAsRow(event: TimelineEvent): TimelineRow {
  * the order they were recorded.
  *
  * Every record naming a node is read on that node's list and nowhere else — but a
- * refused edit, which is read on both — and so is a record of a surface raised about
- * a node — the reply answering a node's
- * question is journalled at no node, and it is that question's row which says it
- * was answered.
+ * refused edit and a change to files, which are read on both — and so is a record of
+ * a surface raised about a node: the reply answering a node's question is journalled
+ * at no node, and it is that question's row which says it was answered.
  */
 export function runEventRows(
   timeline: RunTimeline | undefined,
@@ -1306,9 +1351,13 @@ export function runEventRows(
     .filter((span) => span.node_id === undefined)
     .flatMap((span) => span.events)
     .filter((event) => {
-      // A refused edit is the run's as well as its node's, so the run's span lists
-      // it whatever node it names, and so does this list.
-      if (event.node_id !== undefined && event.kind !== "edit-rejected")
+      // The run's span lists these two whatever node they name, and so does this
+      // list.
+      if (
+        event.node_id !== undefined &&
+        event.kind !== "edit-rejected" &&
+        !isFileChange(event)
+      )
         return false;
       if (event.surface_state?.node !== undefined) return false;
       const id = event.record_id ?? event.id;
@@ -1553,6 +1602,9 @@ function eventRow(event: TimelineEvent): TimelineRow {
         surfaced ??
         // A sealed node's record by its shape alone, which is all it was served.
         (event.sealed === undefined ? undefined : sealedLine(event.sealed)) ??
+        (event.file_change === undefined
+          ? undefined
+          : changeWords(event.file_change)) ??
         // A tool call's one line, exactly as the server described it: a shell
         // call's command, a file tool's verb and path, a search's pattern. Never
         // derived here, so this list and `onepipeline transcript` say the same.

@@ -1,7 +1,8 @@
 //! `GET /api/v2/runs/{run}/timeline/events`: the rows a span's list leaves out; and
 //! `GET /api/v2/runs/{run}/timeline/node-stream`: every row of one node's timeline;
 //! and `GET /api/v2/runs/{run}/artifacts/{id}`, answered from a run's live reading
-//! where the server holds one that names the artifact.
+//! where the server holds one that names the artifact; and
+//! `GET /api/v2/runs/{run}/file-changes/{id}`, one change whole.
 //!
 //! Before a run's complete read ends this reads one share of its journal alone
 //! and never waits on that read; after, it reads a share's timeline kept inside
@@ -14,10 +15,11 @@ use serde_json::{json, Map, Value};
 use super::{agents_of, lock, Held, Hub, LiveRun};
 use crate::api::RunApi as _;
 use crate::contract::{
-    ArtifactId, Envelope, NodeId, NodeStreamSplit, PageCursor, PageOwner, RunId,
+    ArtifactId, Envelope, FileChangeId, NodeId, NodeStreamSplit, PageCursor, PageOwner, RunId,
     TimelineEventsQuery,
 };
 use crate::error::ApiError;
+use crate::payload::file_changes::{self, Refused};
 use crate::payload::live::{Indexed, LiveTimeline, TimelineScope};
 use crate::payload::{self, ItemsWindow};
 use crate::store::RunStore;
@@ -46,6 +48,54 @@ impl Hub {
             }
         }
         shared.store.artifact(run, id)
+    }
+
+    /// One change a turn made to its files, its diff included, read out of the
+    /// history of the invocation that recorded it.
+    ///
+    /// The run's pointer file names that invocation, so opening a change of a long
+    /// run reads none of its journal; the run's records are asked only for one that
+    /// file does not name.
+    ///
+    /// # Errors
+    ///
+    /// `404` for a run or change the run does not hold and for a history file that
+    /// is gone, and `403` for a sealed node's change.
+    pub fn file_change(&self, run: &RunId, id: &FileChangeId) -> Result<Envelope<Value>, ApiError> {
+        let shared = &self.0;
+        let paths = shared.store.present(run)?;
+        let unknown = || ApiError::FileChangeNotFound(id.clone());
+        let (invocation, index) = id.event().ok_or_else(unknown)?;
+        let named = match file_changes::pointed(&paths, invocation) {
+            Some(named) => named,
+            None => {
+                let live = lock(&shared.runs).get(run).cloned();
+                let (held, complete) = live.map_or((None, false), |live| {
+                    let live = lock(&live);
+                    (
+                        file_changes::relayed(&live.view, invocation),
+                        live.complete(),
+                    )
+                });
+                match held {
+                    Some(named) => named,
+                    None if complete => return Err(unknown()),
+                    None => file_changes::relayed(&shared.store.view(run)?, invocation)
+                        .ok_or_else(unknown)?,
+                }
+            }
+        };
+        named
+            .and_then(|named| file_changes::open(named, index))
+            .map(RunStore::envelope)
+            .map_err(|refused| match refused {
+                Refused::NotFound => unknown(),
+                Refused::Unavailable => ApiError::FileChangeUnavailable(id.clone()),
+                Refused::Sealed(domain) => ApiError::FileChangeSealed {
+                    id: id.clone(),
+                    domain,
+                },
+            })
     }
 
     /// One page of a run's rows.
@@ -249,6 +299,14 @@ fn from_selected(
     // Every scope lays the run's harness sessions, as the timeline it pages does.
     if run.agents.is_none() {
         run.agents = agents_of(&run.view.paths);
+    }
+    // The run's own span lists each node's changes too, which its share does not hold.
+    if query.owner == PageOwner::Run {
+        if let Some(headed) = &mut run.headed {
+            headed
+                .hold_changes(&mut run.view)
+                .map_err(|error| ApiError::from_engine(&run.run, error))?;
+        }
     }
     let held = match &query.owner {
         PageOwner::Run => None,

@@ -1,6 +1,8 @@
 // llmlint: ignore-file[feature_code_colocated] the vocabulary is not this feature's to keep: `apps/dag-ui-e2e` reads the same categories to assert what the timeline plots, and a workspace project may not reach into another's source — so a copy here would be a second declaration of one closed set, and the two would drift silently in the direction of a journey that still passes. What is genuinely this feature's, the glyph and the styling each category is drawn as, is declared in this file and nowhere else; the import and the re-export below are one decision rather than two, which is why this is answered for the module rather than at either site.
 import {
+  EVENT_CATEGORIES,
   type EventCategory,
+  type EventType,
   eventCategoryLabel,
   isRowKind,
   type RowKind,
@@ -10,6 +12,7 @@ import {
   Brain,
   Circle,
   ClipboardList,
+  FileDiff,
   GitBranch,
   GitPullRequest,
   Hourglass,
@@ -83,13 +86,14 @@ export function EventCategoryIcon({
 }
 
 /**
- * The glyph each of a dispatch's four row kinds is drawn as — each its own, and
+ * The glyph each of a dispatch's row kinds is drawn as — each its own, and
  * none a category's, so a row's kind is told by its glyph as well as its colour.
  */
 const ROW_KIND_ICONS: Readonly<Record<RowKind, LucideIcon>> = {
   tool: Wrench,
   message: MessageSquareText,
   reasoning: Brain,
+  "file-change": FileDiff,
   "session-record": Power,
 };
 
@@ -99,25 +103,46 @@ export type RowLabelKind = RowKind | Exclude<EventCategory, "session">;
 /**
  * One row's label: its glyph before its whole word, both in its kind's colour,
  * in the small uppercase type the base `EVENT` label is set in. A category other
- * than the four kinds keeps its own glyph and the base label's colour.
+ * than a row kind keeps its own glyph and the base label's colour.
  *
  * The word is the label's accessible text; the glyph is presentational, as every
- * category glyph here is.
+ * category glyph here is. On a phone the glyph is all that is painted, and the word
+ * stays for a screen reader (`.row-label-word`).
  */
 export function RowLabel({
   kind,
   className = "",
+  id,
 }: {
   readonly kind: RowLabelKind;
   readonly className?: string;
+  /** What a row's button names this by, as its description. */
+  readonly id?: string;
 }) {
   const Icon = isRowKind(kind) ? ROW_KIND_ICONS[kind] : CATEGORY_ICONS[kind];
   return (
-    <span className={`eyebrow row-label row-label-${kind} ${className}`.trim()}>
+    <span
+      className={`eyebrow row-label row-label-${kind} ${className}`.trim()}
+      id={id}
+    >
       <Icon aria-hidden="true" className="size-3" />
-      {isRowKind(kind) ? rowKindWord(kind) : eventCategoryLabel(kind)}
+      <span className="row-label-word">
+        {isRowKind(kind) ? rowKindWord(kind) : eventCategoryLabel(kind)}
+      </span>
     </span>
   );
+}
+
+/**
+ * A span row's glyph, by the type its filter knows it by: painted where the row's
+ * word is not (`.row-icon-narrow`).
+ */
+export function RowIcon({ type }: { readonly type: EventType }) {
+  const category = EVENT_CATEGORIES.find((name) => name === type);
+  const Icon = isRowKind(type)
+    ? ROW_KIND_ICONS[type]
+    : CATEGORY_ICONS[category ?? "activity"];
+  return <Icon aria-hidden="true" className="row-icon-narrow size-3" />;
 }
 
 /** A row kind's glyph alone, for a folded group's per-kind counts. */

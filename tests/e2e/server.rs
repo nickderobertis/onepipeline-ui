@@ -48,7 +48,7 @@ fn two_runs() -> Serving {
 /// Run projections carry the schema-version preamble.
 fn assert_enveloped(body: &Value) {
     assert_eq!(body["api_version"], json!(2), "{body}");
-    assert_eq!(body["telemetry_schema_version"], json!(37), "{body}");
+    assert_eq!(body["telemetry_schema_version"], json!(38), "{body}");
     assert!(
         body["observed_at"]
             .as_str()
@@ -420,6 +420,9 @@ fn every_route_over(
         // Nor is there an llmlint result without the session it is asked by;
         // llmlint.rs drives it.
         .filter(|route| route.path != routes::RUN_LLMLINT)
+        // Nor a change to files without a turn that made one; file_changes.rs
+        // drives it.
+        .filter(|route| route.path != routes::RUN_FILE_CHANGE)
         .map(|route| route.path)
         .map(|template| {
             let path = template
@@ -1209,7 +1212,7 @@ fn the_node_timeline_describes_the_dispatch_that_did_the_work() {
     assert_eq!(response.status, 200);
     let body = response.json();
     assert_enveloped(&body);
-    assert_eq!(body["timeline_schema_version"], json!(19));
+    assert_eq!(body["timeline_schema_version"], json!(20));
     let spans = body["spans"].as_array().expect("spans");
     let dispatch = spans
         .iter()
@@ -5566,7 +5569,7 @@ fn a_notes_turn_is_served_where_the_record_names_one_and_nowhere_else() {
         &format!("/api/v2/runs/{}/timeline?scope=run", fixture_run::RUN_ID),
     )
     .json();
-    assert_eq!(timeline["timeline_schema_version"], json!(19));
+    assert_eq!(timeline["timeline_schema_version"], json!(20));
     // Every appended record is stamped at one instant, after everything the
     // live run wrote, so they are its last four edits in the order appended.
     let appended: Vec<Value> = events_on(&timeline)
@@ -7221,7 +7224,7 @@ fn a_green_change_kept_a_draft_for_review_is_served_done_with_its_change_request
         ),
     )
     .json();
-    assert_eq!(timeline["timeline_schema_version"], json!(19));
+    assert_eq!(timeline["timeline_schema_version"], json!(20));
     let drafted = review_events(&timeline, "change-drafted");
     assert_eq!(drafted.len(), 1, "{timeline}");
     assert_eq!(
@@ -14805,6 +14808,7 @@ fn harness_report(
             diagnostics: Vec::new(),
             overlay_env: std::collections::BTreeMap::new(),
             overlay_timings: None,
+            codex_reindex: None,
             skills: Vec::new(),
             session_id: Some("double-session".into()),
             events,
@@ -21104,8 +21108,8 @@ fn write_held_once_harness_standin(dir: &Path, log: &Path) -> PathBuf {
 #[cfg(unix)]
 const REDIRECT_DELIVERY_DEADLINE_SECONDS: u64 = 60;
 
-/// The mirrored deadline is the one the `oneharness-core` this lock resolves
-/// declares, read from that crate's own source where cargo unpacked it: the
+/// The mirrored deadline is the one the `oneharness-core` this crate links
+/// declares — llmlint's reader brings an older copy of its own — read from that crate's own source where cargo unpacked it: the
 /// constant is private, so its declaration is the one authority there is, and a
 /// release that moves or renames it fails here by name rather than leaving
 /// [`HELD_SHUTDOWN_PATIENCE`] derived from a bound nothing applies.
@@ -21124,19 +21128,24 @@ fn the_mirrored_redirect_delivery_deadline_is_the_linked_oneharness_one() {
         String::from_utf8_lossy(&metadata.stderr)
     );
     let metadata: Value = serde_json::from_slice(&metadata.stdout).expect("cargo metadata's JSON");
-    let manifests: Vec<&str> = metadata["packages"]
+    let linked = metadata["resolve"]["nodes"]
+        .as_array()
+        .expect("the resolved graph")
+        .iter()
+        .find(|node| node["id"] == metadata["resolve"]["root"])
+        .and_then(|root| root["deps"].as_array())
+        .expect("this crate's own dependencies")
+        .iter()
+        .find(|dependency| dependency["name"] == json!("oneharness_core"))
+        .expect("this crate links oneharness-core");
+    let manifest = metadata["packages"]
         .as_array()
         .expect("the resolved packages")
         .iter()
-        .filter(|package| package["name"] == json!("oneharness-core"))
-        .map(|package| package["manifest_path"].as_str().expect("a manifest path"))
-        .collect();
-    assert_eq!(
-        manifests.len(),
-        1,
-        "one oneharness-core resolution: {manifests:?}"
-    );
-    let control = Path::new(manifests[0])
+        .find(|package| package["id"] == linked["pkg"])
+        .and_then(|package| package["manifest_path"].as_str())
+        .expect("the linked package's manifest");
+    let control = Path::new(manifest)
         .parent()
         .expect("the crate's root")
         .join("src/io/control.rs");

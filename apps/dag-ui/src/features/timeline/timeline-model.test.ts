@@ -589,8 +589,20 @@ describe("one node's slice of the run timeline", () => {
         at: "2026-07-26T12:10:00.000Z",
         node_id: "dashboard",
       },
+      // A change to files is the run's as well as its step's.
+      {
+        id: "changed",
+        kind: "turn-activity",
+        at: "2026-07-26T12:20:00.000Z",
+        node_id: "dashboard",
+        fields: { kind: "files_changed" },
+      },
     ];
-    expect(runEventRows(run).map(({ id }) => id)).toEqual(["early", "late"]);
+    expect(runEventRows(run).map(({ id }) => id)).toEqual([
+      "early",
+      "changed",
+      "late",
+    ]);
     expect(runEventRows(undefined)).toEqual([]);
   });
 

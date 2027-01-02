@@ -44,6 +44,7 @@ import {
 } from "react";
 import { changeRequestId } from "../../lib/change-request";
 import { argvOf, commandLine } from "../../lib/command-line";
+import { cardTurn, isFileChange } from "../../lib/file-change";
 import { HarnessConversation } from "../../lib/HarnessConversation";
 import { SessionResult } from "../../lib/llmlint/SessionResult";
 import {
@@ -53,9 +54,15 @@ import {
 import type { NodeView } from "../../lib/run-model";
 import { StoredArtifact, servableArtifact } from "../../lib/StoredArtifact";
 import { Timestamp } from "../../lib/Timestamp";
+import { TurnFileChanges } from "../../lib/TurnFileChanges";
 import { formatDuration } from "../../lib/time";
 import { useRead } from "../../lib/useRead";
-import { conversationItemId, workerTurnNumber } from "./dispatch-list";
+import {
+  changeItemId,
+  conversationItemId,
+  workerTurnNumber,
+} from "./dispatch-list";
+import { FileChangeDetail } from "./FileChangeDetail";
 import { ItemHeading } from "./item-reading";
 import { MessageLetter } from "./MessageLetter";
 import { type MessageGraph, messageOf } from "./message";
@@ -142,7 +149,11 @@ export function TimelineItemDetail({
    */
   readonly onOpenItem?: (id: string) => void;
 }) {
-  const reference = row === undefined ? undefined : referenceOf(row);
+  // A change to files is read by its own route: its conversation is not.
+  const reference =
+    row === undefined || (row.rowKind === "event" && isFileChange(row.event))
+      ? undefined
+      : referenceOf(row);
   const message = row?.rowKind === "event" ? messageOf(row.event) : undefined;
   const conversationId =
     reference?.kind === "conversation" ? reference.value : undefined;
@@ -192,6 +203,16 @@ export function TimelineItemDetail({
               <ListTree size={30} />
               <p>Select an item in the timeline to read what it recorded.</p>
             </div>
+          ) : row.rowKind === "event" && isFileChange(row.event) ? (
+            <FileChangeDetail
+              client={client}
+              event={row.event}
+              key={row.id}
+              runId={runId}
+              {...(row.dispatch === undefined
+                ? {}
+                : { dispatch: row.dispatch.label })}
+            />
           ) : opensConversation(reference) ? (
             // One view per item, decided from what the row carries before
             // anything is read: a conversation item is read in its conversation
@@ -218,6 +239,11 @@ export function TimelineItemDetail({
               client={client}
               focusFirstPrompt={!opensOnResult}
               runId={runId}
+              {...(onOpenItem === undefined
+                ? {}
+                : {
+                    onOpenChange: (id: string) => onOpenItem(changeItemId(id)),
+                  })}
             />
           ) : message !== undefined && row.rowKind === "event" ? (
             <MessageLetter
@@ -597,6 +623,17 @@ function Session({
           ),
     [served],
   );
+  const openable = useMemo(
+    () =>
+      new Set(
+        (served?.conversation.turns ?? []).flatMap((turn) =>
+          (turn.fileChanges ?? []).flatMap(({ id }) =>
+            id === undefined ? [] : [id],
+          ),
+        ),
+      ),
+    [served],
+  );
   const drawnTurns = useMemo(
     () =>
       plotted.length === timed.length
@@ -725,6 +762,14 @@ function Session({
                         // its height when the turn arrives and takes the focus.
                         { expanded: !fromJudgeRow })}
                   focusExpands={!fromJudgeRow}
+                  {...(onOpenItem === undefined
+                    ? {}
+                    : {
+                        // A change with no history behind it has no diff to open.
+                        onOpenFileChange: ({ id }) => {
+                          if (openable.has(id)) onOpenItem(changeItemId(id));
+                        },
+                      })}
                   onSelectTurn={sync.scrollTo}
                   turns={[...drawnTurns]}
                 />
@@ -912,7 +957,7 @@ function ranBy(taker: string, harness: string): string {
 const SessionTurn = memo(
   function SessionTurn({ author, focus, onOpenItem, turn }: SessionTurnProps) {
     const kind = turn.judge?.kind;
-    const shown = useMemo(() => readable(turn), [turn]);
+    const shown = useMemo(() => cardTurn(readable(turn)), [turn]);
     return (
       <>
         <RecorderCut turn={turn} />
@@ -925,6 +970,12 @@ const SessionTurn = memo(
           }}
           {...(focus === undefined ? {} : { focus })}
           turn={shown}
+        />
+        <TurnFileChanges
+          changes={turn.fileChanges}
+          {...(onOpenItem === undefined
+            ? {}
+            : { onOpen: (id: string) => onOpenItem(changeItemId(id)) })}
         />
         {onOpenItem !== undefined && (
           <TurnLinks onOpenItem={onOpenItem} turn={turn} />

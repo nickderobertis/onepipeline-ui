@@ -163,7 +163,7 @@ llmlint-ui = "=0.4.30"
 # `REASONING` to it. Turned on here rather than beside the tests because it adds one module
 # and no dependency, and no binary keeps what it does not call, while a feature only the
 # tests turn on has the engine compiled a second time for them.
-oneharness-core = { version = "0.44.0", features = ["sdk-schema"] }
+oneharness-core = { version = "0.47.0", features = ["sdk-schema"] }
 # The run record `oneagentgraph` writes for every graph it runs, linked rather
 # than re-read by hand: a session's `agent_role` is served only where that
 # record's `declared_members` names the member the session was stamped with, so
@@ -177,10 +177,10 @@ oneharness-core = { version = "0.44.0", features = ["sdk-schema"] }
 # resolves two copies of `onejudge` outside its lock and fails to compile.
 # Tightening this line cannot fix that, because the requirement that drifted is
 # the engine's. `scripts/semver-check.sh` says what lets a release past it.
-oneagentgraph = "0.22.0"
+oneagentgraph = "0.22.1"
 # The document a settled member's report *is*, linked rather than copied — why,
 # and why it is unpinned, is in `src/AGENTS.md`.
-onejudge = "0.31.0"
+onejudge = "0.31.1"
 # This crate's own public surface is made of this library's types:
 # `error::ApiError::from_engine` and `from_engine_unscoped` take an
 # `onepipeline::Error`,
@@ -194,7 +194,7 @@ onejudge = "0.31.0"
 # it cannot notice, because both sides' rustdoc still spells the path
 # `onepipeline::Error` while the type behind it changed identity, so
 # `scripts/semver-check.sh` refuses a release that moved this line while the
-# commits release-plz versions from announce no break. At `=0.144.1` this crate's
+# commits release-plz versions from announce no break. At `=0.144.2` this crate's
 # surface follows onepipeline 0.144's, moved from v0.103.2's `=0.142.0`:
 # `error::ApiError::from_engine` and `from_engine_unscoped` take that release's
 # `onepipeline::Error`, and `payload::status` its `onepipeline::verbs::RunStatus`,
@@ -212,7 +212,7 @@ onejudge = "0.31.0"
 # The test-only sibling requirements follow its lock so the reader and fixture
 # producer share one resolution. Its native TLS requires OpenSSL's build tools (make and a C compiler).
 # Historical upgrade reasons: docs/engine-dependency-history.md.
-onepipeline = "=0.144.1"
+onepipeline = "=0.144.2"
 serde = { version = "1", features = ["derive"] }
 # `preserve_order` keeps JSON object keys in insertion order, which is what lets
 # a served payload round-trip byte for byte against the checked-in fixtures the
@@ -267,7 +267,7 @@ onebudgetspec-core = { version = "0.4.7", features = ["testing"] }
 # channel's records through the producer's own layout rather than by hand. Held
 # at the version the SDK's own requirement resolves to, so the tree links one
 # copy of this library rather than two.
-onemessagebus = "0.11.2"
+onemessagebus = "0.11.3"
 # The store a host renders its tasks into, linked for the journey that launches
 # a run from a real rendering: `onetaskgraph task create --template-loader` is a
 # call into `Engine::create_task`, so a journey makes that call rather than

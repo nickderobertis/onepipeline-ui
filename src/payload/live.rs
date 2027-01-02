@@ -241,37 +241,37 @@ impl Indexed {
                     .insert(node.to_owned(), (events, positions));
             }
             None => {
-                indexed.held_run = Some(self.with_refused_edits(view, events, positions));
+                indexed.held_run = Some(self.with_nodes_records(view, events, positions));
             }
         }
         indexed
     }
 
-    /// The run's own share with every refused edit naming a node that `view` holds,
-    /// in canonical order: the SDK's run-level selection holds no record naming a
-    /// node, and the run's own span lists a refusal whatever node it names.
-    fn with_refused_edits(
+    /// The run's own share with every record naming a node that `view` holds and the
+    /// run's own span lists too, in canonical order: the SDK's run-level selection
+    /// holds no record naming a node.
+    fn with_nodes_records(
         &self,
         view: &RunView,
         events: Vec<Envelope>,
         positions: Vec<usize>,
     ) -> (Vec<Envelope>, Vec<usize>) {
         let held: HashSet<usize> = positions.iter().copied().collect();
-        let refused: Vec<(usize, Envelope)> = view
+        let listed: Vec<(usize, Envelope)> = view
             .events
             .iter()
             .enumerate()
-            .filter(|(_, event)| event.labels.node.is_some() && super::is_refused_edit(event))
+            .filter(|(_, event)| event.labels.node.is_some() && super::is_also_the_runs(event))
             .filter_map(|(index, event)| {
                 let place = self.canonical.get(index).copied().flatten()?;
                 (!held.contains(&place)).then(|| (place, event.clone()))
             })
             .collect();
-        if refused.is_empty() {
+        if listed.is_empty() {
             return (events, positions);
         }
         let mut merged: Vec<(usize, Envelope)> = positions.into_iter().zip(events).collect();
-        merged.extend(refused);
+        merged.extend(listed);
         merged.sort_by_key(|(place, _)| *place);
         merged
             .into_iter()
@@ -386,11 +386,11 @@ impl Indexed {
                 self.index_raised_for_refusal(index, event, touched);
             }
             Some(node) => {
-                // A refused edit is the run's as well as its node's: the run's own
-                // span lists it whatever node it names.
-                if super::is_refused_edit(event) {
+                if super::is_also_the_runs(event) {
                     self.run.push(index);
                     touched.run = true;
+                }
+                if super::is_refused_edit(event) {
                     let stream = self.stream_of(event);
                     self.refusal_nodes
                         .insert((stream, event.seq), node.to_owned());
@@ -564,7 +564,7 @@ pub(crate) fn canonical_of(
     let mut positions = Vec::new();
     for (event, place) in selected.events.iter().zip(&selected.places) {
         let owned = event.labels.node.as_deref() == node
-            || (node.is_none() && super::is_refused_edit(event));
+            || (node.is_none() && super::is_also_the_runs(event));
         if owned {
             if let Some(place) = place {
                 events.push(event.clone());

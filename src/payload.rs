@@ -119,6 +119,7 @@ impl<'a> Run<'a> {
 }
 
 mod calls;
+pub(crate) mod file_changes;
 pub(crate) mod launching;
 pub(crate) mod live;
 pub(crate) mod transcript;
@@ -4407,7 +4408,7 @@ impl Words {
         let mut words = Self::default();
         for (index, event) in &session.events {
             if let Some(text) = event.text() {
-                if transcript::tool_kind(text).is_none() {
+                if transcript::tool_kind(text).is_none() && event.change().is_none() {
                     words.took(
                         transcript::words_kind(text),
                         Some(&event.words()),
@@ -4645,6 +4646,8 @@ fn reported_tools(message: &judge::Message, words: &mut Words) -> Vec<Value> {
     message
         .events
         .iter()
+        // A change is one of the turn's `fileChanges`, read out of its history.
+        .filter(|event| event.kind != oneharness_core::domain::file_changes::KIND)
         .filter(|event| {
             !words.took(
                 &event.kind,
@@ -5491,6 +5494,10 @@ fn conversation_document(
             if let Some(replied) = replied {
                 served["repliedAt"] = json!(replied);
             }
+            let changes = file_changes::of_turn(&clocks, summaries);
+            if !changes.is_empty() {
+                served["fileChanges"] = Value::Array(changes);
+            }
             // The decisions on the turn they judged, and no key at all on a turn
             // nothing decided on — a dispatch judged by a bare provider records
             // none, and is served exactly as it was before panels existed.
@@ -5644,6 +5651,11 @@ pub fn unsealed(
                     "name": name,
                     "input": input,
                     "output": output,
+                }),
+                Text::FileChanges { summary, patch } => json!({
+                    "kind": oneharness_core::domain::file_changes::KIND,
+                    "summary": summary,
+                    "patch": patch,
                 }),
                 _ => return None,
             };
@@ -6228,13 +6240,14 @@ fn judge_turn(
             judges.clock(&located.0),
         )
     });
-    let (user, assistant, tools, agent_events, replied) = match recorded {
+    let (user, assistant, tools, agent_events, replied, file_changes) = match recorded {
         Some(RecordedTurn {
             prompt,
             said,
             tools,
             agent_events,
             replied,
+            file_changes,
             unavailable: None,
         }) => (
             prompt,
@@ -6242,17 +6255,26 @@ fn judge_turn(
             tools,
             agent_events,
             replied,
+            file_changes,
         ),
         Some(RecordedTurn {
             unavailable: Some(note),
             ..
-        }) => (String::new(), Some(note), Vec::new(), None, None),
+        }) => (
+            String::new(),
+            Some(note),
+            Vec::new(),
+            None,
+            None,
+            Vec::new(),
+        ),
         None => (
             String::new(),
             Some(NO_JUDGE_HISTORY.to_owned()),
             Vec::new(),
             None,
             None,
+            Vec::new(),
         ),
     };
     // The bounds the report observed; where it observed none, the history
@@ -6307,6 +6329,9 @@ fn judge_turn(
     }
     if let Some(replied) = replied {
         turn["repliedAt"] = json!(replied);
+    }
+    if !file_changes.is_empty() {
+        turn["fileChanges"] = Value::Array(file_changes);
     }
     turn
 }
@@ -7016,6 +7041,8 @@ struct RecordedTurn {
     agent_events: Option<Value>,
     /// When it said what it closed with, where a record places that.
     replied: Option<String>,
+    /// What changed on disk while it ran.
+    file_changes: Vec<Value>,
     /// The resolver's line, where nothing at all of the invocation could be read.
     unavailable: Option<String>,
 }
@@ -7085,7 +7112,9 @@ impl RecordedTurn {
                 )),
             }
         }
-        let tools = calls::Calls::of(tools).timed(&[clock]);
+        let clocks = [clock];
+        let file_changes = file_changes::of_turn(&clocks, &[]);
+        let tools = calls::Calls::of(tools).timed(&clocks);
         let said = read.closed.as_ref().map(transcript::Read::words);
         let (agent_events, replied) =
             words.agent_events(said.as_deref().filter(|said| !said.is_empty()), &tools);
@@ -7095,6 +7124,7 @@ impl RecordedTurn {
             tools,
             agent_events,
             replied,
+            file_changes,
             unavailable,
         }
     }
@@ -7134,6 +7164,7 @@ fn harness_turn(
         tools,
         agent_events,
         replied,
+        file_changes,
         unavailable,
     } = RecordedTurn::of(&read, record, clock);
     let fact = |name: &str| {
@@ -7174,6 +7205,9 @@ fn harness_turn(
     }
     if let Some(replied) = replied {
         turn["repliedAt"] = json!(replied);
+    }
+    if !file_changes.is_empty() {
+        turn["fileChanges"] = Value::Array(file_changes);
     }
     HarnessTurn {
         turn,
@@ -7575,11 +7609,20 @@ pub(crate) fn share_spans(
     } else {
         Transcripts::of(view, declared)
     };
-    let turns = if no_records {
+    let mut turns = if no_records {
         Vec::new()
     } else {
         turn_ids(view, &transcripts)
     };
+    // A turn is numbered over its node's records, which the run's share does not hold:
+    // a node's record it lists names no turn there.
+    if matches!(share, Share::RunLevel { .. }) {
+        for (turn, event) in turns.iter_mut().zip(view.events) {
+            if event.labels.node.is_some() {
+                *turn = None;
+            }
+        }
+    }
     let since = match window {
         ItemsWindow::Page {
             before,
@@ -9145,6 +9188,9 @@ fn timeline_event(index: usize, position: usize, event: &Envelope, lens: &Lens<'
                 item.insert("description".into(), json!(read.description()));
             }
         }
+        if let Some(change) = file_changes::of_record(event, &read) {
+            item.insert("file_change".into(), change);
+        }
     }
     // Where a tool event sits in the conversation it is a turn of: the producer's
     // own index and, where the harness minted one, the call's identity — what a
@@ -9330,6 +9376,15 @@ pub(crate) fn is_refused_edit(event: &Envelope) -> bool {
     event.source == Source::Pipeline && event.kind.0 == PipelineKind::EditRejected.as_str()
 }
 
+/// Whether the run's own span lists `event` whatever node it names, as that node's
+/// does: a refused live edit, or a change a turn made to files.
+///
+/// A reading that holds a change as its head alone cannot tell it from a tool call,
+/// so a page of the run's own rows holds them whole first (`Headed::hold_changes`).
+pub(crate) fn is_also_the_runs(event: &Envelope) -> bool {
+    is_refused_edit(event) || file_changes::is_change(event)
+}
+
 /// The run's own span and the sessions it relayed at no node: everything a run
 /// timeline draws above the nodes.
 ///
@@ -9360,8 +9415,8 @@ fn run_level_spans(view: &Run<'_>, lens: &Lens<'_>, first: &Envelope, ends: &End
     let own: Vec<(usize, &Envelope)> = events
         .iter()
         .filter(|(_, event)| {
-            (event.labels.node.is_none() || is_refused_edit(event))
-                && event.source != Source::Agentgraph
+            (event.labels.node.is_some() && is_also_the_runs(event))
+                || (event.labels.node.is_none() && event.source != Source::Agentgraph)
         })
         .copied()
         .collect();

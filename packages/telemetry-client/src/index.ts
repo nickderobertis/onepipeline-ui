@@ -12,6 +12,8 @@ import {
   commitNodesSchema,
   type DagConversation,
   dagConversationSchema,
+  type FileChangeContent,
+  fileChangeContentSchema,
   type HostShutdownScope,
   HUMAN_ITEM_PATHS,
   type HumanItemBatchAnswer,
@@ -310,6 +312,20 @@ export class TelemetryClient {
     return this.#request(
       this.#url(API_V2_PATHS.conversation(runId, conversationId)),
       dagConversationSchema.parse,
+    );
+  }
+
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this repository keeps every read-API record's parser in `@onepipeline-ui/dag-model` and every route call in `@onepipeline-ui/telemetry-client` — `docs/dag-ui.md` holds the app to declaring no schema or API path of its own — and this is one more route of the runs, read over the one private `#request` that validates an answer.
+  /** One change a turn made to its files, its diff included. */
+  async getFileChange(
+    runId: string,
+    changeId: string,
+  ): Promise<FileChangeContent> {
+    requireOpaqueId(runId, "run ID");
+    requireOpaqueId(changeId, "file change ID");
+    return this.#request(
+      this.#url(API_V2_PATHS.fileChange(runId, changeId)),
+      fileChangeContentSchema.parse,
     );
   }
 

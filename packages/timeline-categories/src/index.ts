@@ -348,11 +348,12 @@ export function eventCategory(kind: string): EventCategory {
  * is this one.
  */
 /**
- * The four kinds a dispatch's rows are read under, in place of the one `session`
+ * The kinds a dispatch's rows are read under, in place of the one `session`
  * category every record of a conversation used to share: a tool call with its
- * result folded on, a message, a reasoning step, and the session's own lifecycle.
+ * result folded on, a message, a reasoning step, a change to files, and the
+ * session's own lifecycle.
  *
- * One list rather than four words scattered over the app, because three things
+ * One list rather than five words scattered over the app, because three things
  * read it — the event-type filter, each row's label, and each turn's per-kind
  * counts — and a kind added to one and not the others is a row the filter cannot
  * hide or a count that never matches the rows under it. Whose turn a row belongs
@@ -362,6 +363,8 @@ export const ROW_KINDS = [
   "tool",
   "message",
   "reasoning",
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this package owns the browser's row kinds and their words, which the filter, each row and each turn's counts all read from this one list; a kind declared elsewhere is a row the filter cannot hide.
+  "file-change",
   "session-record",
 ] as const;
 
@@ -372,6 +375,7 @@ const ROW_KIND_WORDS: Readonly<Record<RowKind, string>> = {
   tool: "Tool",
   message: "Message",
   reasoning: "Reasoning",
+  "file-change": "Change",
   "session-record": "Session",
 };
 
@@ -380,7 +384,7 @@ export function rowKindWord(kind: RowKind): string {
   return ROW_KIND_WORDS[kind];
 }
 
-/** Whether an event type is one of the four row kinds. */
+/** Whether an event type is one of the row kinds. */
 export function isRowKind(value: string): value is RowKind {
   return (ROW_KINDS as readonly string[]).includes(value);
 }
@@ -403,6 +407,11 @@ export type EventType = (typeof EVENT_TYPES)[number];
 /** The type every record of a conversation was read under before the split. */
 const RETIRED_SESSION_TYPE = "session";
 
+/** The kinds that type was split into; a change to files was not recorded then. */
+const SPLIT_FROM_SESSION: readonly RowKind[] = ROW_KINDS.filter(
+  (kind) => kind !== "file-change",
+);
+
 /**
  * What a word an address carries reads as now: the types it names, the retired
  * `session` type standing for all four kinds it was split into, so a filter a
@@ -412,7 +421,7 @@ export function eventTypesNamed(words: readonly string[]): EventType[] {
   const named = new Set<EventType>();
   for (const word of words) {
     if (word === RETIRED_SESSION_TYPE)
-      for (const kind of ROW_KINDS) named.add(kind);
+      for (const kind of SPLIT_FROM_SESSION) named.add(kind);
     else if (isEventType(word)) named.add(word);
   }
   return [...named];
@@ -429,6 +438,8 @@ const EVENT_TYPE_LABELS: Readonly<Partial<Record<EventType, string>>> = {
   tool: "Tool call",
   message: "Message",
   reasoning: "Reasoning",
+  // llmlint: ignore[code_lands_in_the_domain_that_owns_it] this package owns the browser's row kinds and their words, which the filter, each row and each turn's counts all read from this one list; a kind declared elsewhere is a row the filter cannot hide.
+  "file-change": "File changes",
   "session-record": "Session",
 };
 
@@ -484,7 +495,7 @@ export interface TypedRow {
   readonly note?: boolean;
   /**
    * What a `turn-activity` holds, in the producer's word: `tool_call`,
-   * `tool_result`, `message` or `reasoning`. The kind alone says only that the
+   * `tool_result`, `message`, `reasoning` or `files_changed`. The kind alone says only that the
    * agent did something inside its turn.
    */
   readonly activity?: string;
@@ -516,10 +527,12 @@ export function eventType(row: TypedRow): EventType {
   if (row.note === true || row.kind === "note-shown") return "note";
   if (EDIT_KINDS.has(row.kind)) return "edit";
   if (COMMAND_KINDS.has(row.kind)) return "command";
-  if (row.kind === "turn-activity")
+  if (row.kind === "turn-activity") {
+    if (row.activity === "files_changed") return "file-change";
     return row.activity === "message" || row.activity === "reasoning"
       ? row.activity
       : "tool";
+  }
   if (row.kind === "turn-message") return "message";
   const category = eventCategory(row.kind);
   return category === "session" ? "session-record" : category;

@@ -38,6 +38,10 @@ describe("a sealed record's line", () => {
     expect(sealedLine({ domain, kind: "reasoning", chars: 7 })).toBe(
       "7 characters",
     );
+    expect(sealedLine({ domain, kind: "files_changed", chars: 1512 })).toBe(
+      "file change · 1,512 characters",
+    );
+    expect(sealedLine({ domain, kind: "files_changed" })).toBe("file change");
     // A record whose shape says nothing more is left to the list's name for it.
     expect(sealedLine({ domain, kind: "turn-started" })).toBeUndefined();
   });

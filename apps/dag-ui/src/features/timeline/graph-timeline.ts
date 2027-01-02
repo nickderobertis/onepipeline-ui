@@ -4,6 +4,7 @@ import type {
   TimelineMarker,
 } from "@oneharness/ui";
 import type { RunTimeline, TimelineSpan } from "@onepipeline-ui/dag-model";
+import { isFileChange } from "../../lib/file-change";
 import type { NodeView } from "../../lib/run-model";
 import { formatDuration } from "../../lib/time";
 import {
@@ -311,25 +312,28 @@ function row({
     // screen than in time — and the silence that begins where it ended would cover it.
     items: [...idle, ...work],
     line: [...idle, ...compactTimelineItems(work, lanes)],
+    // A change to files the run's own span lists is plotted on its step's row alone.
     markers: spans.flatMap((span) =>
-      span.events.map(
-        (event): TimelineMarker<GraphSegment> => ({
-          id: event.record_id ?? event.id,
-          label: `${label} · ${event.step_id ?? event.kind}`,
-          at: Date.parse(event.at),
-          status: event.status,
-          payload: {
+      span.events
+        .filter((event) => nodeId !== undefined || !isFileChange(event))
+        .map(
+          (event): TimelineMarker<GraphSegment> => ({
             id: event.record_id ?? event.id,
-            kind: "record",
-            label: event.kind,
-            rowId: id,
-            ...(nodeId === undefined ? {} : { nodeId }),
-            startedAt: event.at,
-            endedAt: null,
-            durationMs: 0,
-          },
-        }),
-      ),
+            label: `${label} · ${event.step_id ?? event.kind}`,
+            at: Date.parse(event.at),
+            status: event.status,
+            payload: {
+              id: event.record_id ?? event.id,
+              kind: "record",
+              label: event.kind,
+              rowId: id,
+              ...(nodeId === undefined ? {} : { nodeId }),
+              startedAt: event.at,
+              endedAt: null,
+              durationMs: 0,
+            },
+          }),
+        ),
     ),
     workedMs,
     idleMs: idle.reduce((total, item) => total + item.payload.durationMs, 0),

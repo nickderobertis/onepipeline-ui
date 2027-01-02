@@ -21,6 +21,15 @@
     "refusals": {
       "records": 500,
       "full_reason_bytes": 65536
+    },
+    "file_changes": {
+      "records": 2000,
+      "opened": {
+        "patch_bytes": 262144,
+        "patch_lines": 5000,
+        "patch_files": 20,
+        "history_bytes": 50000000
+      }
     }
   },
   "relayed": {

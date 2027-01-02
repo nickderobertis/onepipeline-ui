@@ -596,6 +596,21 @@ back by scrolling: there is nothing left to page.
   until this repository's read model emits it,
   `src/features/timeline/timeline-model.ts` recovers the same grouping from the
   nesting and roles schema 9 does serve.
+- a **change to files** is a line of its own at the moment it was seen: lines added
+  and removed, then as many file names as fit and how many more there are. It reads
+  the same in the run's list, its step's list and under its turn in the conversation,
+  and has its own entry in the event filter. The records say which calls were running
+  and never which one made the change, so one call is named ("changed while `X`
+  ran") and several are counted on the line and listed alike in the detail. Opening a
+  line asks the server for that change alone and draws its whole diff in the
+  package's `DiffView`, at an address of its own; a list only ever holds the summary.
+  A file whose lines were not kept says why beside the files that have them, a turn
+  that could not record its changes says so once, and a change whose history file is
+  gone says that. A sealed step's change is its kind and size until the step is
+  unsealed.
+- at phone width a row's label is its **icon alone**, its word kept as the row's
+  description for a screen reader, and the row's text takes the room of the label's
+  word and of the hidden time.
 - whether the run **has a turn it can reach** for this node is stated in its header,
   beside the state badge, for as long as it is working. A planner deciding whether
   to redirect a running node or stop it needs that first, because absent an answer
@@ -788,6 +803,8 @@ being photographed.
 | `49-budgets-page` | the Budgets page: open regressions and the largest changes over every repository the runs changed |
 | `50-llmlint-session` | an llmlint session's panel: how the run it belongs to came out, its first failures and its rule set, above the transcript |
 | `51-llmlint-run` | the Rules page on one llmlint run: its failures, the diff they are in, and the node that made it |
+| `52-file-change-rows` | a worker turn's file changes among its calls: lines added and removed, then the file names that fit |
+| `53-file-change-diff` | one file change opened: what was running while it was made, and each file's highlighted diff |
 
 The tier asserts nothing beyond having reached each surface with its real reads landed:
 it is the operator's eyes, and `e2e/dag-ui-navigation.spec.ts` is what holds the

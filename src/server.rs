@@ -36,7 +36,7 @@ use crate::api::RunApi;
 use crate::budgets::{Budgets, NodeBudgetsQuery};
 use crate::contract::{
     routes, ArtifactId, CommitSha, ConversationId, Envelope, EventId, EventsPageLimit, EventsQuery,
-    HumanItemAnswerRequest, HumanItemAnswersRequest, HumanItemCompleteRequest,
+    FileChangeId, HumanItemAnswerRequest, HumanItemAnswersRequest, HumanItemCompleteRequest,
     HumanItemDismissRequest, HumanItemId, HumanItemNoteRequest, HumanItemReopenRequest, NodeId,
     NodeStreamLine, PageCursor, PageLimit, PageOwner, ProjectId, RunId, RunQuery, RunSelection,
     RunsPage, RunsQuery, ShutdownRequest, SpanId, StopRequest, SubscribeRequest, SubscriptionId,
@@ -190,6 +190,7 @@ fn router_stopping_on(store: RunStore, stopping: Arc<AtomicBool>, view: Option<V
         .route(routes::RUN_TIMELINE_NODE_STREAM, get(node_stream))
         .route(routes::RUN_CONVERSATION, get(conversation))
         .route(routes::RUN_ARTIFACT, get(artifact))
+        .route(routes::RUN_FILE_CHANGE, get(file_change))
         .route(routes::EVENTS, get(events))
         .route(routes::PROJECTS, get(projects))
         .route(routes::PROJECT, get(project))
@@ -538,6 +539,20 @@ async fn artifact(State(serving): Store, Path((run, id)): Path<(String, String)>
         Err(error) => return error.into_response(),
     };
     answer(move || serving.hub.artifact(&run, &id)).await
+}
+
+/// `GET /api/v2/runs/{run}/file-changes/{id}` — one change whole, its diff included.
+// llmlint: ignore[authorization_enforced_server_side] this is the read surface the artifact route beside it is: `docs/contract.md` has no caller principal, the history read is the one this run's own records name, held to its store before it is opened, and a sealed node's change is refused here.
+async fn file_change(State(serving): Store, Path((run, id)): Path<(String, String)>) -> Response {
+    let run = match run_id(&run) {
+        Ok(run) => run,
+        Err(error) => return error.into_response(),
+    };
+    let id = match FileChangeId::try_from(id.as_str()) {
+        Ok(id) => id,
+        Err(error) => return error.into_response(),
+    };
+    answer(move || serving.hub.file_change(&run, &id)).await
 }
 
 async fn events(

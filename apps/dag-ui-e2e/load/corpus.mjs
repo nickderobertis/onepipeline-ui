@@ -396,11 +396,60 @@ class Journal {
     }
   }
 
+  /**
+   * Turn `count` of the recorded calls, spread evenly over the run, into changes
+   * to files: each its summary and small diff in its session's file, seen while the
+   * call before it ran, and relayed as where it is recorded alone.
+   */
+  changeFiles(count) {
+    const relayed = [];
+    this.lines.forEach((line, at) => {
+      if (!line.includes('"kind":"turn-activity"')) return;
+      const record = JSON.parse(line);
+      const { index, transcript } = record.payload;
+      const held = this.sessionFiles.get(transcript.history_session);
+      // Calls are numbered over the run, so a file begins at any of them.
+      const place = index - JSON.parse(held[0]).event.index;
+      // A file's first event has no call before it to have been running.
+      if (place > 0) relayed.push({ at, record, held, place });
+    });
+    if (relayed.length < count * 2)
+      throw new Error(
+        `${relayed.length} recorded calls are too few for ${count} changes`,
+      );
+    for (let number = 0; number < count; number += 1) {
+      const { at, record, held, place } =
+        relayed[Math.floor((number * relayed.length) / count)];
+      const { index, transcript } = record.payload;
+      const before = JSON.parse(held[place - 1]);
+      before.event.tool_call_id = `call-${index - 1}`;
+      held[place - 1] = `${JSON.stringify(before)}\n`;
+      const line = JSON.parse(held[place]);
+      line.event = {
+        ...changeEvent(
+          patchOf({ files: 3, lines: 36, bytes: 1_400 }),
+          before.event.tool_call_id,
+        ),
+        index,
+      };
+      held[place] = `${JSON.stringify(line)}\n`;
+      this.lines[at] = JSON.stringify({
+        ...record,
+        payload: relayedChange(transcript),
+      });
+    }
+  }
+
   /** Grow the run's tool activity until its journal holds `target` bytes of real text. */
   pad(target) {
     const activities = [];
     this.lines.forEach((line, at) => {
-      if (line.includes('"kind":"turn-activity"')) activities.push(at);
+      // A change relays no text of its own, so none is grown on it.
+      if (
+        line.includes('"kind":"turn-activity"') &&
+        !line.includes('"kind":"files_changed"')
+      )
+        activities.push(at);
     });
     const size = () =>
       this.lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
@@ -505,6 +554,31 @@ function writeRun(
 /** The history project a harness's session files sit under. */
 const SESSION_STORE_PROJECT = "load-history-project";
 
+/** The line oneharness adds to a run's pointer file as an invocation begins. */
+function pointerLine({ store, runId, project, node, session, historyId, at }) {
+  return `${JSON.stringify({
+    schema_version: "1.0",
+    history_id: historyId,
+    history_dir: store,
+    history_project: SESSION_STORE_PROJECT,
+    history_session: session,
+    history_file: join(store, SESSION_STORE_PROJECT, `${session}.jsonl`),
+    name: session,
+    project: "/tmp/load",
+    harness: "claude-code",
+    harness_id: "claude-code",
+    started: stamp(at),
+    labels: {
+      "onepipeline.attempt": "1",
+      "onepipeline.node": node,
+      "onepipeline.project": project,
+      "onepipeline.run_id": runId,
+      "onepipeline.scope": "worker",
+      role: "engineer",
+    },
+  })}\n`;
+}
+
 /** The session and run files of a run's harness pointers, and the pointer lines. */
 function writeHarnessPointers(
   dir,
@@ -562,27 +636,7 @@ function writeHarnessPointers(
       })}\n`,
     ]);
     pointers.push(
-      `${JSON.stringify({
-        schema_version: "1.0",
-        history_id: historyId,
-        history_dir: store,
-        history_project: SESSION_STORE_PROJECT,
-        history_session: session,
-        history_file: join(sessionFile, `${session}.jsonl`),
-        name: session,
-        project: "/tmp/load",
-        harness: "claude-code",
-        harness_id: "claude-code",
-        started: stamp(at),
-        labels: {
-          "onepipeline.attempt": "1",
-          "onepipeline.node": node,
-          "onepipeline.project": project,
-          "onepipeline.run_id": runId,
-          "onepipeline.scope": "worker",
-          role: "engineer",
-        },
-      })}\n`,
+      pointerLine({ store, runId, project, node, session, historyId, at }),
     );
   }
   for (const [session, lines] of records)
@@ -690,11 +744,24 @@ function writeLargeRun(root, runId, project, scale, startMs, stepMs) {
       settled && last ? { status: "done", outcome: "merged" } : settlement,
     );
   }
+  if (large.file_changes !== undefined)
+    // All but the one `writeOpenedChange` appends.
+    journal.changeFiles(large.file_changes.records - 1);
   journal.pad(large.journal_bytes);
   const refusals =
     large.refusals === undefined
       ? undefined
       : refuseEdits(journal, dir, steps, large.refusals);
+  const openedChange =
+    large.file_changes === undefined
+      ? undefined
+      : writeOpenedChange(journal, {
+          dir,
+          store,
+          project,
+          node: steps[0],
+          opened: large.file_changes.opened,
+        });
   journal.writeSessionFiles();
   writeHarnessPointers(
     dir,
@@ -702,7 +769,8 @@ function writeLargeRun(root, runId, project, scale, startMs, stepMs) {
     runId,
     project,
     [...steps, busiest],
-    large.harness_spans,
+    // The opened change's invocation is one of them.
+    large.harness_spans - (openedChange === undefined ? 0 : 1),
     journal,
   );
   journal.write(dir);
@@ -726,7 +794,180 @@ function writeLargeRun(root, runId, project, scale, startMs, stepMs) {
     sessions: journal.large.sessions,
     settled,
     ...(refusals === undefined ? {} : { refusals }),
+    ...(openedChange === undefined ? {} : { openedChange }),
   };
+}
+
+/**
+ * A unified diff of `files` TypeScript files, `lines` lines and at most `bytes`
+ * bytes long: one hunk a file, most of its lines replaced by one of the same shape
+ * with a word changed, as an edit leaves them.
+ */
+function patchOf({ files, lines, bytes }) {
+  // A file's four header lines, and the rest its hunk's.
+  const body = Math.floor(lines / files) - 4;
+  const changed = [];
+  const text = [];
+  // What a line holds once the headers, its sign and its end are counted.
+  const width = Math.floor((bytes - files * 180) / (files * body)) - 2;
+  for (let file = 0; file < files; file += 1) {
+    const path = `src/generated/part-${String(file).padStart(2, "0")}.ts`;
+    const source = (line, word) => {
+      const head = `export const ${word}${line} = "`;
+      const tail = `"; // ${line % 7}`;
+      const words = toolOutput(file * 977 + line)
+        .replaceAll(/[^a-zA-Z0-9]+/g, " ")
+        .slice(0, Math.max(0, width - head.length - tail.length));
+      return `${head}${words}${tail}`;
+    };
+    const rows = [];
+    let [added, removed] = [0, 0];
+    for (let line = 0; rows.length < body; line += 1) {
+      if (line % 3 === 0 || rows.length + 2 > body)
+        rows.push(` ${source(line, "kept")}`);
+      else {
+        rows.push(`-${source(line, "was")}`, `+${source(line, "now")}`);
+        added += 1;
+        removed += 1;
+      }
+    }
+    text.push(
+      `diff --git a/${path} b/${path}`,
+      `--- a/${path}`,
+      `+++ b/${path}`,
+      `@@ -1,${body - added} +1,${body - removed} @@`,
+      ...rows,
+    );
+    changed.push({
+      path,
+      old_path: null,
+      status: "modified",
+      added,
+      removed,
+      omitted: null,
+    });
+  }
+  return { changed, patch: `${text.join("\n")}\n` };
+}
+
+/** One change as oneharness records it, seen while `during` ran. */
+function changeEvent({ changed, patch }, during) {
+  const total = (side) => changed.reduce((sum, file) => sum + file[side], 0);
+  return {
+    kind: "files_changed",
+    name: null,
+    input: {
+      files: changed,
+      files_total: changed.length,
+      added: total("added"),
+      removed: total("removed"),
+      tool_call_ids: during === undefined ? [] : [during],
+      unavailable: null,
+    },
+    output: patch,
+  };
+}
+
+/** What a journal relays of a change: where it is recorded, and nothing it says. */
+const relayedChange = (transcript) => ({
+  kind: "files_changed",
+  name: null,
+  detail: "",
+  index: transcript.index,
+  transcript,
+});
+
+/**
+ * The change the diff budget opens: one diff of the stated size, in the middle of a
+ * session file of `history_bytes`, relayed by a worker of its own at `node`.
+ */
+function writeOpenedChange(journal, { dir, store, project, node, opened }) {
+  const session = `${journal.runId}-opened-change`;
+  const { historyId } = journal.sessionRef(session);
+  const diff = patchOf({
+    files: opened.patch_files,
+    lines: opened.patch_lines,
+    bytes: opened.patch_bytes,
+  });
+  const line = (event) =>
+    `${JSON.stringify({
+      type: "event",
+      schema_version: "1.1",
+      run_id: historyId,
+      harness: "claude-code",
+      event,
+    })}\n`;
+  const call = (index) =>
+    line({
+      kind: "tool_call",
+      name: "Bash",
+      input: { command: `read part ${index}` },
+      output: Array.from({ length: 12 }, (_, draw) =>
+        toolOutput(index * 12 + draw),
+      ).join("\n"),
+      tool_call_id: `opened-${index}`,
+      index,
+    });
+  const lines = [];
+  let bytes = 0;
+  let at;
+  while (bytes < opened.history_bytes) {
+    const index = lines.length;
+    if (at === undefined && bytes >= opened.history_bytes / 2) at = index;
+    const written =
+      index === at
+        ? line({ ...changeEvent(diff, `opened-${index - 1}`), index })
+        : call(index);
+    lines.push(written);
+    bytes += Buffer.byteLength(written);
+  }
+  const path = join(store, SESSION_STORE_PROJECT, `${session}.jsonl`);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, lines.join(""));
+  appendFileSync(
+    join(dir, "oneharness-sessions.jsonl"),
+    pointerLine({
+      store,
+      runId: journal.runId,
+      project,
+      node,
+      session,
+      historyId,
+      at: journal.at,
+    }),
+  );
+  journal.at += 2_000;
+  journal.streamOverride = "node-scope-opened-change";
+  const member = {
+    node,
+    member: "worker",
+    persona: "worker",
+    session: `${journal.stream}-${node}.worker-opened-change`,
+  };
+  journal.emit("agentgraph", "member-heartbeat", member, {});
+  journal.emit("agentgraph", "turn-started", member, {
+    turn: 1,
+    role: "assistant",
+    instruction: "Carry on with the plan.",
+    started_at: stamp(journal.at),
+  });
+  journal.at += 2_000;
+  const seq = journal.seqs.get(journal.streamOverride) ?? 0;
+  const record = `${journal.streamOverride}.${seq}`;
+  journal.emit(
+    "agentgraph",
+    "turn-activity",
+    member,
+    relayedChange({
+      history_dir: store,
+      history_project: SESSION_STORE_PROJECT,
+      history_session: session,
+      history_id: historyId,
+      index: at,
+    }),
+  );
+  journal.streamOverride = null;
+  return { record, id: `${historyId}.${at}`, history: path };
 }
 
 /** The plan-edit hook the large run's refusals name. */
@@ -1007,6 +1248,18 @@ function scaleOfWorkload(path) {
           // Refused edits, each with its complete refusal kept at this size.
           refusals: z
             .object({ records: count.positive(), full_reason_bytes: count })
+            .optional(),
+          // Changes to files among the records, and the one the diff budget opens.
+          file_changes: z
+            .object({
+              records: count.positive(),
+              opened: z.object({
+                patch_bytes: count.positive(),
+                patch_lines: count.positive(),
+                patch_files: count.positive(),
+                history_bytes: count.positive(),
+              }),
+            })
             .optional(),
         })
         .optional(),
