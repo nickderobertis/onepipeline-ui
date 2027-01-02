@@ -1031,6 +1031,14 @@ p {
 .change-line > div > svg {
   display: none;
 }
+/* The design system's counts keep their words for a screen reader in a box placed
+   absolutely with nothing placed to hold it, so it stood outside the list it scrolls
+   in: every change below a phone's fold made the pane around the list taller, and
+   opening a row then scrolled the whole pane up and left that much of it empty. */
+.text-success:has(> .sr-only),
+.text-destructive:has(> .sr-only) {
+  position: relative;
+}
 
 /* The node's event list is one grid, and its first column is as wide as the
    widest label in use, glyph and all: every row, a dispatch's included, takes its

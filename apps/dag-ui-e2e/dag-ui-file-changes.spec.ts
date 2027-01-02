@@ -534,6 +534,26 @@ test("a change opens from its line, its address is shared, and back returns to t
   await reader.close();
 });
 
+test("on a phone, a change opened and closed leaves the list filling the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const list = await openNode(page);
+  const box = async () => {
+    const placed = await list.boundingBox();
+    return placed === null
+      ? undefined
+      : { top: placed.y, bottom: placed.y + placed.height };
+  };
+  const before = await box();
+  expect(before?.bottom).toBe(844);
+  await list.getByRole("button", { name: /totals\.ts/ }).click();
+  await expect(diff(page)).toContainText(facts.diffLine);
+  await page.getByRole("button", { name: "Close detail" }).click();
+  await expect(opened(page)).toHaveCount(0);
+  expect(await box()).toEqual(before);
+});
+
 test("a diff the connection dropped says so, and opens when tried again", async ({
   page,
 }) => {
