@@ -367,8 +367,14 @@ test("no route tells a sealed node's change before its key, and its diff is read
   await expect(drawer(page)).toContainText(`sealed in ${facts.domain}`);
   await domHoldsNoCanary(page);
 
-  // Its node unsealed as ever, the change is read there with its diff drawn.
-  const panel = await openSealed(page, node.id);
+  // Its own address, shared by someone who holds the key, asks for the key, and reads
+  // the change with its diff drawn once it is given.
+  await page.goto(
+    `${origin()}/?run=${facts.run}&node=${node.id}&event=~change~${node.change}`,
+  );
+  const panel = drawer(page);
+  await showsSealed(panel);
+  await domHoldsNoCanary(page);
   await unlock(panel, facts.key);
   await showsWhole(panel, node);
   await expect(

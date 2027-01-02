@@ -138,10 +138,6 @@ function Unopened({
       "Change no longer kept",
       `The history file that held this change is gone. ${UNREAD_CHANGE}`,
     ],
-    file_change_sealed: [
-      "Change sealed",
-      "This change is sealed. Open its step and enter its domain's key to read it.",
-    ],
   }[code ?? ""];
   return (
     <Alert variant="destructive">
