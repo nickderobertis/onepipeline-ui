@@ -528,12 +528,19 @@ async function openFileChanges(page: Page): Promise<Locator> {
     "file-changes-corpus",
     "/?run=dag-ui-file-changes&node=payment-form",
   );
+  // Put at a place of its own once the list is at rest. Left where the list had come to
+  // rest, at 1024 px a row's edge stood on the line the plot's cursor reads the list at,
+  // so a single pixel's difference in that place moved the cursor to another row. With
+  // this row in the middle no edge is near that line, and a phone draws the first change
+  // clear of "Jump to latest".
+  await settleReads(page);
   const turn = page.getByRole("region", { name: "Worker turn 1" });
   await turnGroupToggle(turn).click();
-  // What follows the changes, so a phone draws them clear of "Jump to latest".
   await turn
-    .getByRole("button", { name: /^Show \d+ more$/u })
-    .scrollIntoViewIfNeeded();
+    .getByRole("article", { name: /receipt\.ts/u })
+    .evaluate((row) =>
+      row.scrollIntoView({ behavior: "instant", block: "center" }),
+    );
   await settleReads(page);
   return turn;
 }
